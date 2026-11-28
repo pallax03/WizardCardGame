@@ -18,11 +18,7 @@ import org.scalatest.matchers.should.Matchers
 import org.scalatest.time.{Millis, Seconds, Span}
 import org.scalatest.wordspec.AnyWordSpec
 
-class TestRedisOutboundAdapter
-    extends AnyWordSpec
-    with Matchers
-    with ScalaFutures
-    with Eventually:
+class TestRedisOutboundAdapter extends AnyWordSpec with Matchers with ScalaFutures with Eventually:
 
   given PatienceConfig = PatienceConfig(timeout = Span(2, Seconds), interval = Span(15, Millis))
 
