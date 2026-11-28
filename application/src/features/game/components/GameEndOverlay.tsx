@@ -3,6 +3,7 @@
 import Confetti from "react-confetti";
 import { useWindowSize } from "react-use";
 import { GameScoreboard } from "./GameScoreboard";
+import { isWinningPlayer } from "../state/gameReducer";
 import { Trophy, ArrowLeft, Loader2 } from "lucide-react";
 import type { Scoreboard } from "../types";
 import { t } from "@/ui/i18n/core";
@@ -63,16 +64,19 @@ export function GameEndOverlay({
     );
 
   const winner = sortedScoreboard[0];
+  const isWinner = isWinningPlayer(sortedScoreboard, playerId);
 
   return (
     <div className="fixed inset-0 z-200 grid place-items-center bg-zinc-950/80 backdrop-blur-md p-3 sm:p-6 overflow-y-auto">
-      <Confetti
-        width={width || 1920}
-        height={height || 1080}
-        numberOfPieces={250}
-        recycle={false}
-        style={{ zIndex: 110, position: "fixed", top: 0, left: 0 }}
-      />
+      {isWinner && (
+        <Confetti
+          width={width || 1920}
+          height={height || 1080}
+          numberOfPieces={250}
+          recycle={false}
+          style={{ zIndex: 110, position: "fixed", top: 0, left: 0 }}
+        />
+      )}
 
       <div className="relative w-full max-w-lg bg-zinc-900/90 border border-zinc-800 shadow-2xl rounded-2xl overflow-hidden flex flex-col z-10 my-auto">
         {/* Intestazione stile Lobby */}

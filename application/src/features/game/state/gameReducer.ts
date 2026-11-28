@@ -3,6 +3,7 @@ import type {
   CardColor,
   EventMessage,
   GameBoardState,
+  PlayedCardEntry,
   Scoreboard,
   Trump,
 } from "../types";
@@ -189,6 +190,67 @@ const PHASE_ORDER: Record<GameBoardState["status"], number> = {
   ABORTED: 5,
 };
 
+function isTerminalStatus(status: GameBoardState["status"]): boolean {
+  return status === "GAME_ENDED" || status === "ABORTED";
+}
+
+export function resolveTrickStarterId(params: {
+  status: GameBoardState["status"];
+  round: number;
+  table: PlayedCardEntry[];
+  currentTurnPlayerId: number | null;
+  lastTrickWinnerId: number | null;
+  revealedTrickEntries?: PlayedCardEntry[] | null;
+  players: ReadonlyArray<{ id: number }>;
+}): number | null {
+  const {
+    status,
+    round,
+    table,
+    currentTurnPlayerId,
+    lastTrickWinnerId,
+    revealedTrickEntries,
+    players,
+  } = params;
+  if (revealedTrickEntries && revealedTrickEntries.length > 0) {
+    return revealedTrickEntries[0].playerId;
+  }
+  if (status === "PLAYING") {
+    return (
+      table[0]?.playerId ??
+      currentTurnPlayerId ??
+      lastTrickWinnerId ??
+      (players.length > 0
+        ? (players[(round - 1) % players.length]?.id ?? null)
+        : null)
+    );
+  }
+  if (
+    (status === "BIDDING" || status === "CHOOSING_TRUMP") &&
+    players.length > 0
+  ) {
+    return players[(round - 1) % players.length]?.id ?? null;
+  }
+  return null;
+}
+
+export function isWinningPlayer(
+  sortedScoreboard: ReadonlyArray<{ id: number; score: number }>,
+  playerId?: number | null,
+): boolean {
+  if (
+    playerId === null ||
+    playerId === undefined ||
+    sortedScoreboard.length === 0
+  ) {
+    return false;
+  }
+  const topScore = sortedScoreboard[0].score;
+  return sortedScoreboard.some(
+    (item) => item.id === playerId && item.score === topScore,
+  );
+}
+
 /**
  * Pure reducer function that advances GameBoardState based on an incoming EventMessage.
  *
@@ -272,6 +334,9 @@ export function gameReducer(
     }
 
     case "WaitingForTrump": {
+      if (isTerminalStatus(state.status)) {
+        return { ...state, eventsHistory: updatedHistory };
+      }
       const dealerId = destinationPlayerId;
       if (dealerId === undefined)
         return { ...state, eventsHistory: updatedHistory };
@@ -313,6 +378,9 @@ export function gameReducer(
     }
 
     case "PhaseChanged": {
+      if (isTerminalStatus(state.status)) {
+        return { ...state, eventsHistory: updatedHistory };
+      }
       const phaseName = String(fields.phaseName ?? "");
       let newStatus = state.status;
       if (phaseName === "ChoosingTrump") newStatus = "CHOOSING_TRUMP";
@@ -365,6 +433,9 @@ export function gameReducer(
     }
 
     case "WaitingForBid": {
+      if (isTerminalStatus(state.status)) {
+        return { ...state, eventsHistory: updatedHistory };
+      }
       const bidderId = destinationPlayerId;
       if (bidderId === undefined)
         return { ...state, eventsHistory: updatedHistory };
@@ -403,6 +474,9 @@ export function gameReducer(
     }
 
     case "WaitingForCard": {
+      if (isTerminalStatus(state.status)) {
+        return { ...state, eventsHistory: updatedHistory };
+      }
       const activePlayerId = destinationPlayerId;
       if (activePlayerId === undefined)
         return { ...state, eventsHistory: updatedHistory };
@@ -431,14 +505,6 @@ export function gameReducer(
       const followingColor =
         (fields.followingColor as CardColor | undefined) ?? null;
 
-      const alreadyOnTable = state.table.some(
-        (entry) =>
-          entry.playerId === cardPlayerId && cardEquals(entry.card, playedCard),
-      );
-      const newTable = alreadyOnTable
-        ? state.table
-        : [...state.table, { playerId: cardPlayerId, card: playedCard }];
-
       // If it was my card, remove it from my hand and clear legalCards
       let newHand = state.hand;
       let newLegal = state.legalCards;
@@ -448,6 +514,49 @@ export function gameReducer(
       }
 
       const isTurnHolder = state.currentTurn.playerId === cardPlayerId;
+      const nextTurn = isTurnHolder
+        ? { actionType: "NONE" as const, playerId: null, isMyTurn: false }
+        : state.currentTurn;
+
+      // Defensive guard: if TrickWon arrived before this CardPlayed, attach it to lastTrick instead of the new table.
+      if (
+        state.lastTrick !== null &&
+        state.table.length === 0 &&
+        isCardInList(playedCard, state.lastTrick.cards)
+      ) {
+        const alreadyInLastTrick = state.lastTrick.entries.some(
+          (entry) =>
+            entry.playerId === cardPlayerId &&
+            cardEquals(entry.card, playedCard),
+        );
+        const updatedEntries = alreadyInLastTrick
+          ? state.lastTrick.entries
+          : [
+              ...state.lastTrick.entries,
+              { playerId: cardPlayerId, card: playedCard },
+            ];
+        return {
+          ...state,
+          hand: newHand,
+          legalCards: newLegal,
+          lastTrick: {
+            ...state.lastTrick,
+            entries: updatedEntries,
+            winningCard: state.lastTrick.winningCard ?? winningCard,
+          },
+          currentTurn: nextTurn,
+          lastError: null,
+          eventsHistory: updatedHistory,
+        };
+      }
+
+      const alreadyOnTable = state.table.some(
+        (entry) =>
+          entry.playerId === cardPlayerId && cardEquals(entry.card, playedCard),
+      );
+      const newTable = alreadyOnTable
+        ? state.table
+        : [...state.table, { playerId: cardPlayerId, card: playedCard }];
 
       return {
         ...state,
@@ -457,9 +566,7 @@ export function gameReducer(
         hand: newHand,
         legalCards: newLegal,
         lastTrick: null,
-        currentTurn: isTurnHolder
-          ? { actionType: "NONE", playerId: null, isMyTurn: false }
-          : state.currentTurn,
+        currentTurn: nextTurn,
         lastError: null,
         eventsHistory: updatedHistory,
       };
@@ -498,6 +605,13 @@ export function gameReducer(
 
     case "RoundScored": {
       const scoreboard = (fields.scoreboard ?? {}) as Scoreboard;
+      if (isTerminalStatus(state.status)) {
+        return {
+          ...state,
+          scoreboard: state.scoreboard ?? scoreboard,
+          eventsHistory: updatedHistory,
+        };
+      }
       return {
         ...state,
         status: "ROUND_SCORED",
@@ -518,6 +632,7 @@ export function gameReducer(
         ...state,
         status: "GAME_ENDED",
         scoreboard: finalScores,
+        lastTrick: null,
         currentTurn: {
           actionType: "NONE",
           playerId: null,

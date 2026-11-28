@@ -84,6 +84,7 @@ export function useGameBoard(customPlayerId?: number) {
   const [hintError, setHintError] = useState<string | null>(null);
 
   const [revealedTrick, setRevealedTrick] = useState<{
+    id: number;
     entries: PlayedCardEntry[];
     winningCard: Card | null;
     winnerId: number;
@@ -93,6 +94,7 @@ export function useGameBoard(customPlayerId?: number) {
   } | null>(null);
   const [revealSecondsLeft, setRevealSecondsLeft] = useState(0);
   const trickWonCountRef = useRef(0);
+  const revealIdRef = useRef(0);
 
   const dismissRevealedTrick = useCallback(() => {
     setRevealedTrick(null);
@@ -301,6 +303,17 @@ export function useGameBoard(customPlayerId?: number) {
   ]);
 
   useEffect(() => {
+    if (gameState.status === "GAME_ENDED" || gameState.status === "ABORTED") {
+      trickWonCountRef.current = trickWonCount;
+      queueMicrotask(() => {
+        setRevealedTrick(null);
+        setRevealSecondsLeft(0);
+      });
+      return;
+    }
+
+    const snapshot = gameState.lastTrick;
+
     if (trickWonCount <= trickWonCountRef.current) {
       if (trickWonCount < trickWonCountRef.current) {
         trickWonCountRef.current = trickWonCount;
@@ -308,16 +321,44 @@ export function useGameBoard(customPlayerId?: number) {
           setRevealedTrick(null);
           setRevealSecondsLeft(0);
         });
+      } else if (
+        revealedTrick &&
+        snapshot &&
+        snapshot.round === revealedTrick.round &&
+        snapshot.winnerId === revealedTrick.winnerId &&
+        snapshot.entries.length > revealedTrick.entries.length
+      ) {
+        queueMicrotask(() => {
+          setRevealedTrick((prev) =>
+            prev &&
+            prev.round === snapshot.round &&
+            prev.winnerId === snapshot.winnerId
+              ? {
+                  ...prev,
+                  entries: snapshot.entries,
+                  winningCard: snapshot.winningCard ?? prev.winningCard,
+                }
+              : prev,
+          );
+        });
       }
       return;
     }
-    const snapshot = gameState.lastTrick;
-    if (!snapshot || !snapshot.entries || snapshot.entries.length === 0) return;
+
+    if (
+      !snapshot ||
+      (snapshot.entries.length === 0 && snapshot.cards.length === 0)
+    ) {
+      return;
+    }
     trickWonCountRef.current = trickWonCount;
+    revealIdRef.current += 1;
+    const nextRevealId = revealIdRef.current;
     const { entries, winningCard, winnerId, bids, tricksSnapshot, round } =
       snapshot;
     queueMicrotask(() => {
       setRevealedTrick({
+        id: nextRevealId,
         entries,
         winningCard,
         winnerId,
@@ -327,10 +368,12 @@ export function useGameBoard(customPlayerId?: number) {
       });
       setRevealSecondsLeft(TRICK_REVEAL_SECONDS);
     });
-  }, [trickWonCount, gameState.lastTrick]);
+  }, [trickWonCount, gameState.lastTrick, gameState.status, revealedTrick]);
+
+  const activeRevealId = revealedTrick?.id ?? null;
 
   useEffect(() => {
-    if (!revealedTrick) return;
+    if (activeRevealId === null) return;
     const deadline = Date.now() + TRICK_REVEAL_SECONDS * 1000;
     const interval = setInterval(() => {
       const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
@@ -347,13 +390,23 @@ export function useGameBoard(customPlayerId?: number) {
       clearInterval(interval);
       clearTimeout(timeout);
     };
-  }, [revealedTrick]);
+  }, [activeRevealId]);
 
   useEffect(() => {
-    if (revealedTrick && !gameState.lastTrick) {
+    if (
+      revealedTrick &&
+      (!gameState.lastTrick ||
+        gameState.status === "GAME_ENDED" ||
+        gameState.status === "ABORTED")
+    ) {
       queueMicrotask(() => dismissRevealedTrick());
     }
-  }, [gameState.lastTrick, revealedTrick, dismissRevealedTrick]);
+  }, [
+    gameState.lastTrick,
+    gameState.status,
+    revealedTrick,
+    dismissRevealedTrick,
+  ]);
 
   const isMyTurn = gameState.currentTurn.isMyTurn && playerId !== null;
   const hasAlreadyBid =
