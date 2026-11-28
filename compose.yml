@@ -46,7 +46,7 @@ services:
       - wizard-engine
     restart: on-failure
     deploy:
-      replicas: 3
+      replicas: 1
 
   application:
     build:
