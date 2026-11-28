@@ -376,18 +376,6 @@ pick_cheapest(Cards, TrumpColor, BestCard) :-
     findall(pair(Cost, Card), (member(Card, Cards), play_cost(Card, TrumpColor, Cost)), Pairs),
     min_scored(Pairs, BestCard).
 
-has_secure_winner(Winners, Ctx) :-
-    member(Card, Winners),
-    is_secure_winner(Card, Ctx), !.
-
-is_secure_winner(wizard, _) :- !.
-is_secure_winner(card(_, TrumpColor), play_ctx(_, _, _, _, TrumpColor, _, _, _, _)) :-
-    valid_color(TrumpColor), !.
-is_secure_winner(Card, play_ctx(Hand, TableCards, _, _, _, _, _, _, _)) :-
-    is_suit_boss(Card, Hand, TableCards), !.
-is_secure_winner(card(Rank, _), _) :-
-    Rank >= 10.
-
 secure_win_score(card(Rank, FollowingColor), play_ctx(Hand, TableCards, _, FollowingColor, TrumpColor, _, _, _, _), 450) :-
     FollowingColor \= TrumpColor,
     is_suit_boss(card(Rank, FollowingColor), Hand, TableCards), !.

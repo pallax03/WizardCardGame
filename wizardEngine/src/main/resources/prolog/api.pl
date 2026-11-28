@@ -27,3 +27,7 @@ best_playable_card(Hand, TableCards, WinningCard, FollowingColor, TrumpColor, Bi
 % best_playable_card(+Hand, +WinningCard, +FollowingColor, +TrumpColor, +Bids, +Tricks, -BestCard) -> legacy compatibility
 best_playable_card(Hand, WinningCard, FollowingColor, TrumpColor, Bids, Tricks, BestCard) :-
     best_playable_card(Hand, [], WinningCard, FollowingColor, TrumpColor, Bids, Tricks, 0, 0, BestCard).
+
+% best_impossible_card(+Hand, +TableCards, +TrickHistory, +TrumpCard, +WinningCard, +FollowingColor, +TrumpColor, +Bids, +Tricks, +RemainingOpps, +AllOpps, +TableOverbid, -BestCard)
+best_impossible_card(Hand, TableCards, TrickHistory, TrumpCard, WinningCard, FollowingColor, TrumpColor, Bids, Tricks, RemainingOpps, AllOpps, TableOverbid, BestCard) :-
+    imp_strategy_best_card(Hand, TableCards, TrickHistory, TrumpCard, WinningCard, FollowingColor, TrumpColor, Bids, Tricks, RemainingOpps, AllOpps, TableOverbid, BestCard), !.

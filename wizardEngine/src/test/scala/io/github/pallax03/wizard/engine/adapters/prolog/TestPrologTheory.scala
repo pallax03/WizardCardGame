@@ -308,8 +308,174 @@ class TestPrologTheory extends AnyWordSpec with Matchers with TableDrivenPropert
           tableOverbid = 0
         ) shouldBe Some(Three of Red)
 
+      "use trick history, void inference, opponent needs, and endgame lookahead in Impossible mode" in:
+        val trump = Option(Five of Red).asTrump
+        val p2 = PlayerId(2)
+        val p3 = PlayerId(3)
+
+        val liveBossHand =
+          ((Eleven of Yellow) - wizard - (Two of Blue) - (Three of Blue) - (Four of Blue)).asHand
+        val histWithBosses = List(
+          gameplay.Table.empty + (p2 plays (Thirteen of Yellow)) + (p3 plays (Twelve of Yellow))
+        )
+        engine.bestImpossibleCard(
+          hand = liveBossHand,
+          tableCards = List(Ten of Yellow),
+          trickHistory = histWithBosses,
+          trumpCard = trump.card,
+          winningCard = Some(Ten of Yellow),
+          followingColor = Some(Yellow),
+          trump = trump,
+          playerBid = 2,
+          playerTrick = 0,
+          remainingOpps = List(p2 -> 1, p3 -> 1),
+          allOpps = List(p2 -> 1, p3 -> 1)
+        ) shouldBe Some(Eleven of Yellow)
+
+        val cheapHand =
+          ((Eleven of Yellow) - (Thirteen of Yellow) - wizard - (Two of Blue) - (Three of Blue)).asHand
+        engine.bestImpossibleCard(
+          hand = cheapHand,
+          tableCards = List(Ten of Yellow),
+          trickHistory = Nil,
+          trumpCard = trump.card,
+          winningCard = Some(Ten of Yellow),
+          followingColor = Some(Yellow),
+          trump = trump,
+          playerBid = 2,
+          playerTrick = 0,
+          remainingOpps = List(p2 -> 0, p3 -> 0),
+          allOpps = List(p2 -> 0, p3 -> 0)
+        ) shouldBe Some(Eleven of Yellow)
+
+        val excessHand =
+          (wizard(0) - wizard(1) - (Two of Blue) - (Three of Green) - (Four of Blue)).asHand
+        engine
+          .bestImpossibleCard(
+            hand = excessHand,
+            tableCards = List(wizard(2)),
+            trickHistory = Nil,
+            trumpCard = trump.card,
+            winningCard = Some(wizard(2)),
+            followingColor = None,
+            trump = trump,
+            playerBid = 1,
+            playerTrick = 0,
+            remainingOpps = List(p2 -> 1),
+            allOpps = List(p2 -> 1, p3 -> 1)
+          )
+          .exists(_.isWizard) shouldBe true
+
+        val endgameHand = ((Nine of Yellow) - (Two of Blue) - jester).asHand
+        val allYellowHighPlayed = List(
+          gameplay.Table.empty + (p2 plays (Ten of Yellow)) + (p3 plays (Eleven of Yellow)),
+          gameplay.Table.empty + (p2 plays (Twelve of Yellow)) + (p3 plays (Thirteen of Yellow))
+        )
+        engine.bestImpossibleCard(
+          hand = endgameHand,
+          tableCards = Nil,
+          trickHistory = allYellowHighPlayed,
+          trumpCard = trump.card,
+          winningCard = None,
+          followingColor = None,
+          trump = trump,
+          playerBid = 0,
+          playerTrick = 0,
+          remainingOpps = List(p2 -> 0, p3 -> 0),
+          allOpps = List(p2 -> 0, p3 -> 0)
+        ) shouldBe Some(Two of Blue)
+
+      "avoid winning trumps at 0/0 and take non-guaranteed wins at 1/0 in Impossible endgame" in:
+        val jester = Card.jester(0)
+        val trump = Option(Two of Red).asTrump
+        val p2 = PlayerId(2)
+
+        // 1) 0/0 (want_lose) with trump + losing card + jester: must NOT play winning trump
+        val loseChoice = engine.bestImpossibleCard(
+          hand = ((Five of Red) - (Four of Blue) - jester).asHand,
+          tableCards = List(Ten of Yellow),
+          trickHistory = Nil,
+          trumpCard = trump.card,
+          winningCard = Some(Ten of Yellow),
+          followingColor = Some(Yellow),
+          trump = trump,
+          playerBid = 0,
+          playerTrick = 0,
+          remainingOpps = List(p2 -> 1),
+          allOpps = List(p2 -> 1)
+        )
+        loseChoice should not be Some(Five of Red)
+        loseChoice should (be(Some(Four of Blue)) or be(Some(jester)))
+
+        engine.bestImpossibleCard(
+          hand = ((Five of Red) - jester).asHand,
+          tableCards = List(Ten of Yellow),
+          trickHistory = Nil,
+          trumpCard = trump.card,
+          winningCard = Some(Ten of Yellow),
+          followingColor = Some(Yellow),
+          trump = trump,
+          playerBid = 0,
+          playerTrick = 0,
+          remainingOpps = List(p2 -> 1),
+          allOpps = List(p2 -> 1)
+        ) shouldBe Some(jester)
+
+        // 2) 0/0 (want_lose) forced-win with hungry opponent behind: play cheapest winner
+        engine.bestImpossibleCard(
+          hand = ((Five of Red) - (Twelve of Red)).asHand,
+          tableCards = List(Two of Red),
+          trickHistory = Nil,
+          trumpCard = trump.card,
+          winningCard = Some(Two of Red),
+          followingColor = Some(Red),
+          trump = trump,
+          playerBid = 0,
+          playerTrick = 0,
+          remainingOpps = List(p2 -> 1),
+          allOpps = List(p2 -> 1)
+        ) shouldBe Some(Five of Red)
+
+        // 3) 1/0 (want_win) with non-guaranteed winner vs low loser: must take the win
+        engine.bestImpossibleCard(
+          hand = ((Eleven of Yellow) - (Two of Yellow)).asHand,
+          tableCards = List(Ten of Yellow),
+          trickHistory = Nil,
+          trumpCard = trump.card,
+          winningCard = Some(Ten of Yellow),
+          followingColor = Some(Yellow),
+          trump = trump,
+          playerBid = 1,
+          playerTrick = 0,
+          remainingOpps = List(p2 -> 1),
+          allOpps = List(p2 -> 1)
+        ) shouldBe Some(Eleven of Yellow)
+
     "evaluating determinism, rules, and 20-card performance" should:
       val solver = PrologEngine.buildEngine(WizardPrologEngine.defaultTheory)
+
+      "preserve Jester on 0/0 opening when a low non-trump exit card exists" in:
+        val jester = Card.jester(0)
+        val trump = Option(Two of Red).asTrump
+        val p2 = PlayerId(2)
+        engine.bestImpossibleCard(
+          hand = ((Two of Blue) - jester).asHand,
+          tableCards = Nil,
+          trickHistory = Nil,
+          trumpCard = trump.card,
+          winningCard = None,
+          followingColor = None,
+          trump = trump,
+          playerBid = 0,
+          playerTrick = 0,
+          remainingOpps = List(p2 -> 0),
+          allOpps = List(p2 -> 0)
+        ) shouldBe Some(Two of Blue)
+
+      "detect opponent void in trick_lead_color even when a later player plays a Wizard" in:
+        solver(
+          "player_void_in(2, blue, [[play(1, card(10, blue)), play(2, card(3, green)), play(3, wizard)]])"
+        ).headOption.exists(_.isSuccess) shouldBe true
 
       "produce exactly one solution for every public API predicate" in:
         val goals = List(
@@ -321,7 +487,13 @@ class TestPrologTheory extends AnyWordSpec with Matchers with TableDrivenPropert
           "adjust_bid([card(1,red),jester,wizard], red, 4, 2, 1, 1, B)",
           "best_playable_card([card(11,yellow),wizard], card(10,yellow), yellow, red, 2, 0, C)",
           "best_playable_card([card(11,yellow),wizard], [card(10,yellow)], card(10,yellow), yellow, red, 2, 0, 2, 1, C)",
-          "best_playable_card([card(2,blue),card(10,red)], none, none, green, 0, 0, C)"
+          "best_playable_card([card(2,blue),card(10,red)], none, none, green, 0, 0, C)",
+          "basic_choose_trump([card(1,red),card(2,blue),card(3,blue)], T)",
+          "basic_place_bid([card(13,red),wizard,jester], blue, B)",
+          "basic_place_bid([card(13,red),wizard,jester], blue, 4, 2, 1, B)",
+          "basic_adjust_bid([card(1,red),jester,wizard], 1, B)",
+          "basic_best_card([card(11,yellow),wizard], card(10,yellow), yellow, red, 2, 0, C)",
+          "best_impossible_card([card(11,yellow),wizard], [card(10,yellow)], [], card(5,red), card(10,yellow), yellow, red, 2, 0, [opp(2,1)], [opp(2,1)], 0, C)"
         )
         goals.foreach: goal =>
           solver(goal).take(2).count(_.isSuccess) shouldBe 1
