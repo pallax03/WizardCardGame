@@ -1,3 +1,13 @@
+# [1.6.0](https://github.com/pallax03/WizardCardGame/compare/v1.5.1...v1.6.0) (2026-11-28)
+
+
+### Features
+
+* **ai:** add basic and Impossible Prolog theories with trick-history memory ([d39f136](https://github.com/pallax03/WizardCardGame/commit/d39f136e7d3c7a45f1bfbe86d90a4bda687fe846))
+* **ai:** unify 3-tier bot difficulties across AIPort, Prolog adapter, and lobby ([1840daa](https://github.com/pallax03/WizardCardGame/commit/1840daa4afa35a8d4ee4928d8c6b6a42731c58ec))
+* **application:** support 3-tier bot difficulties and responsive lobby selector ([a095c2a](https://github.com/pallax03/WizardCardGame/commit/a095c2a3cb3b65c3b2e4cbf35c8c13213ef8797a))
+* **domain:** track trick history in Playing state and hide it from player JSON ([bd6c24f](https://github.com/pallax03/WizardCardGame/commit/bd6c24f0802b58ef1aec370c2b51660a48e69ab9))
+
 ## [1.5.1](https://github.com/pallax03/WizardCardGame/compare/v1.5.0...v1.5.1) (2026-11-28)
 
 
