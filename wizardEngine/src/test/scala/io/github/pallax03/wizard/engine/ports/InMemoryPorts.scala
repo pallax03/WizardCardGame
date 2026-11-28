@@ -194,17 +194,20 @@ class StubAIPort(
     card: Option[Card] = None
 ) extends AIPort(inbound):
   override protected def resolveTrumpColorLogic(
-      playerId: PlayerId
+      playerId: PlayerId,
+      difficulty: io.github.pallax03.wizard.engine.lobby.BotsDifficulty
   ): PartialFunction[PlayerGameState, Option[Card.Color]] =
     case _: GameState.ChoosingTrump[?] => trump
 
   override protected def placeBidLogic(
-      playerId: PlayerId
+      playerId: PlayerId,
+      difficulty: io.github.pallax03.wizard.engine.lobby.BotsDifficulty
   ): PartialFunction[PlayerGameState, Option[Bid]] =
     case _: GameState.Bidding[?] => bid
 
   override protected def bestCardLogic(
-      playerId: PlayerId
+      playerId: PlayerId,
+      difficulty: io.github.pallax03.wizard.engine.lobby.BotsDifficulty
   ): PartialFunction[PlayerGameState, Option[Card]] =
     case _: GameState.Playing[?] => card
 

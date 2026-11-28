@@ -34,12 +34,12 @@ class TestHttpCodecs extends AnyWordSpec with Matchers:
         PublicPlayerInfo(
           PlayerId(2),
           "Bot-1",
-          Some(BotsDifficulty.Prolog),
+          Some(BotsDifficulty.Hard),
           isOnline = true,
           strikes = 1
         )
       val jsonString = info.toJson
-      jsonString shouldBe """{"id":2,"name":"Bot-1","difficulty":"Prolog","isOnline":true,"strikes":1}"""
+      jsonString shouldBe """{"id":2,"name":"Bot-1","difficulty":"Hard","isOnline":true,"strikes":1}"""
       jsonString.decodeAs[PublicPlayerInfo].value shouldBe info
 
     "encode and decode LobbyStateResponse correctly" in:

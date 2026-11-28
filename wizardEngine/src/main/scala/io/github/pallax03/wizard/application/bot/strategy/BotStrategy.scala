@@ -44,6 +44,5 @@ trait BotStrategy(inboundPort: InboundPort):
         .getOrElseF(Future.failed(new IllegalStateException(s"No fallback move for $invitation")))
 
 object BotStrategy:
-  def apply(difficulty: BotsDifficulty, port: AIPort): BotStrategy = difficulty match
-    case BotsDifficulty.Dumb   => new DumbBotStrategy(port.inboundPort)
-    case BotsDifficulty.Prolog => new PrologBotStrategy(port)
+  def apply(difficulty: BotsDifficulty, port: AIPort): BotStrategy =
+    new PrologBotStrategy(port, difficulty)

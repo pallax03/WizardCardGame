@@ -43,7 +43,7 @@ class TestBotStrategy extends AnyWordSpec with Matchers with ScalaFutures:
         bid: Option[Bid] = None,
         card: Option[Card] = None
     ): BotStrategy =
-      BotStrategy(BotsDifficulty.Prolog, StubAIPort(inbound, trump, bid, card))
+      BotStrategy(BotsDifficulty.Hard, StubAIPort(inbound, trump, bid, card))
 
     "using Dumb difficulty" should:
       "resolve trump, bid, and card moves using PlayerGameState" in:
