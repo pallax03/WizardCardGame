@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useGameBoard } from "../hooks/useGameBoard";
-import { cardEquals } from "../state/gameReducer";
+import { cardEquals, resolveTrickStarterId } from "../state/gameReducer";
 import type { Card, CardColor } from "../types";
 import { GameCardView } from "./GameCardView";
 import { GameScoreboard } from "./GameScoreboard";
@@ -127,31 +127,27 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
   const maxRound =
     totalPlayersCount > 0 ? Math.floor(60 / totalPlayersCount) : 0;
 
-  const trickStarterId = useMemo<number | null>(() => {
-    if (revealedTrick && revealedTrick.entries.length > 0) {
-      return revealedTrick.entries[0].playerId;
-    }
-    if (gameState.status === "PLAYING") {
-      return (
-        gameState.table[0]?.playerId ?? gameState.currentTurn.playerId ?? null
-      );
-    }
-    if (
-      (gameState.status === "BIDDING" ||
-        gameState.status === "CHOOSING_TRUMP") &&
-      players.length > 0
-    ) {
-      return players[(gameState.round - 1) % players.length]?.id ?? null;
-    }
-    return null;
-  }, [
-    revealedTrick,
-    gameState.status,
-    gameState.table,
-    gameState.currentTurn.playerId,
-    gameState.round,
-    players,
-  ]);
+  const trickStarterId = useMemo<number | null>(
+    () =>
+      resolveTrickStarterId({
+        status: gameState.status,
+        round: gameState.round,
+        table: gameState.table,
+        currentTurnPlayerId: gameState.currentTurn.playerId,
+        lastTrickWinnerId: gameState.lastTrick?.winnerId ?? null,
+        revealedTrickEntries: revealedTrick?.entries ?? null,
+        players,
+      }),
+    [
+      revealedTrick,
+      gameState.status,
+      gameState.table,
+      gameState.currentTurn.playerId,
+      gameState.lastTrick?.winnerId,
+      gameState.round,
+      players,
+    ],
+  );
 
   const sortedScoreboard = useMemo(() => {
     if (!gameState.scoreboard) return [];
