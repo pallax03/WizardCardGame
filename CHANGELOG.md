@@ -1,3 +1,11 @@
+## [1.5.1](https://github.com/pallax03/WizardCardGame/compare/v1.5.0...v1.5.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **application:** stabilize trick reveal, turn leader, final scoreboard, and winner confetti ([e9e4bd1](https://github.com/pallax03/WizardCardGame/commit/e9e4bd188b1315b58b3605fe58e1b886f48e1235))
+* **redis:** publish outbound game events sequentially in fifo order ([57ff835](https://github.com/pallax03/WizardCardGame/commit/57ff83571879bb80916e14744f3ad1f95b2fb23a))
+
 # [1.5.0](https://github.com/pallax03/WizardCardGame/compare/v1.4.0...v1.5.0) (2026-11-28)
 
 
