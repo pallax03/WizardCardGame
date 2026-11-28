@@ -85,7 +85,7 @@ class TestGameState extends AnyWordSpec with Matchers:
         val serverState = GameState.Playing(core, Bids.empty, Table.empty, p1, Tricks.empty)
         players.foreach: pId =>
           PlayerGameState.from(serverState, pId) match
-            case GameState.Playing(pCore, _, _, _, _) =>
+            case GameState.Playing(pCore, _, _, _, _, _) =>
               pCore.hand.toList shouldBe core.hands.getHand(pId).toList
             case _ => fail("Not valid Hand for " + pId)
 

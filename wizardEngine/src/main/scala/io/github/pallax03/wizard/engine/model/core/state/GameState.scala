@@ -18,10 +18,10 @@ import io.github.pallax03.wizard.engine.model.rules.TableRules.legalCards
 sealed trait GameState[+C <: CoreState] extends Product:
   /** Returns the list of participating players in the match. */
   def playersIds: List[PlayerId] = this match
-    case GameState.ChoosingTrump(core)       => core.playersIds
-    case GameState.Bidding(core, _, _)       => core.playersIds
-    case GameState.Playing(core, _, _, _, _) => core.playersIds
-    case GameState.Ended(ids, _)             => ids
+    case GameState.ChoosingTrump(core)          => core.playersIds
+    case GameState.Bidding(core, _, _)          => core.playersIds
+    case GameState.Playing(core, _, _, _, _, _) => core.playersIds
+    case GameState.Ended(ids, _)                => ids
 
 object GameState:
   case class ChoosingTrump[C <: CoreState](core: C) extends GameState[C]
@@ -31,7 +31,8 @@ object GameState:
       bids: Bids,
       table: Table,
       playerTurn: PlayerId,
-      tricksWon: Tricks
+      tricksWon: Tricks,
+      trickHistory: List[Table] = List.empty
   ) extends GameState[C]
   case class Ended(override val playersIds: List[PlayerId], scoreboard: Scoreboard)
       extends GameState[Nothing]
@@ -56,7 +57,7 @@ object GameState:
               isFirstBid = bids.isEmpty && core.round > Round.start
             )
           )
-        case GameState.Playing(core: ServerCoreState, _, table, turn, _) if turn == playerId =>
+        case GameState.Playing(core: ServerCoreState, _, table, turn, _, _) if turn == playerId =>
           Some(
             InvitationEvent.WaitingForCard(
               playerId,
@@ -64,7 +65,7 @@ object GameState:
               table.playedCards.isEmpty
             )
           )
-        case GameState.Playing(core: PlayerCoreState, _, table, turn, _) if turn == playerId =>
+        case GameState.Playing(core: PlayerCoreState, _, table, turn, _, _) if turn == playerId =>
           Some(
             InvitationEvent.WaitingForCard(
               playerId,

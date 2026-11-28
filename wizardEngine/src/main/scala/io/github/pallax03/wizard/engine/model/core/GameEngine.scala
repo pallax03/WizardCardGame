@@ -92,7 +92,7 @@ object GameEngine:
           case GameAction.PlaceBid(playerId, bid) => handlePlaceBid(currentState, playerId, bid)
           case _ => Left(GameActionError.InvalidAction(state.pendingInvitation(action.playerId)))
 
-      case currentState @ GameState.Playing(_, _, _, _, _) =>
+      case currentState @ GameState.Playing(_, _, _, _, _, _) =>
         action match
           case GameAction.PlayCard(playerId, card) => handlePlayCard(currentState, playerId, card)
           case _ => Left(GameActionError.InvalidAction(state.pendingInvitation(action.playerId)))
@@ -266,7 +266,7 @@ object GameEngine:
 
     val flow =
       if isRoundComplete(updatedCore.hands) then completeRound(state, updatedCore, updatedTricks)
-      else advanceToNextTrickTurn(state, updatedCore, updatedTricks, winnerId)
+      else advanceToNextTrickTurn(state, updatedCore, updatedTricks, winnerId, completedTable)
     flow.prepend(
       ProgressEvent.TrickWon(
         winnerId,
@@ -281,14 +281,16 @@ object GameEngine:
       state: GameState.Playing[ServerCoreState],
       updatedCore: ServerCoreState,
       updatedTricks: Tricks,
-      winnerId: PlayerId
+      winnerId: PlayerId,
+      completedTable: Table
   ): GameEngine =
     state
       .copy(
         core = updatedCore,
         table = Table.empty,
         playerTurn = winnerId,
-        tricksWon = updatedTricks
+        tricksWon = updatedTricks,
+        trickHistory = state.trickHistory :+ completedTable
       )
       .toGameEngine(
         ProgressEvent.TurnOf(winnerId, GameAction.PlayCard.toString),
