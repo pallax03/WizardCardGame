@@ -54,7 +54,7 @@ class WizardPrologAdapter(
   override protected def bestCardLogic(
       playerId: PlayerId
   ): PartialFunction[PlayerGameState, Option[Card]] =
-    case state @ GameState.Playing(_, _, _, _, _) =>
+    case state @ GameState.Playing(_, _, _, _, _, _) =>
       val hand = state.core.hand
       val tableCards = state.table.playedCards
       val remainingPlayers = (state.core.playersIds.size - tableCards.size - 1).max(0)

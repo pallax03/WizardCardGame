@@ -41,7 +41,7 @@ object FallbackStrategy:
       val bid = (0 to core.round).filterNot(forbidden.contains).minBy(b => math.abs(b - target))
       GameAction.PlaceBid(playerId, bid).some
 
-    case GameState.Playing(core, bids, table, turn, tricksWon) if turn == playerId =>
+    case GameState.Playing(core, bids, table, turn, tricksWon, _) if turn == playerId =>
       val legal = core.hand.legalCards(table)
       val wantWin = tricksWon(playerId) < bids(playerId)
       val chosen =

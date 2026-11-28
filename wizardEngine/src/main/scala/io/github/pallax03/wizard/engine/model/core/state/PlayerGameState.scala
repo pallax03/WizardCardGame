@@ -30,7 +30,14 @@ object PlayerGameState:
         GameState.ChoosingTrump(PlayerCoreState.from(core, playerId))
       case GameState.Bidding(core, bids, turn) =>
         GameState.Bidding(PlayerCoreState.from(core, playerId), bids, turn)
-      case GameState.Playing(core, bids, table, turn, tricks) =>
-        GameState.Playing(PlayerCoreState.from(core, playerId), bids, table, turn, tricks)
+      case GameState.Playing(core, bids, table, turn, tricks, trickHistory) =>
+        GameState.Playing(
+          PlayerCoreState.from(core, playerId),
+          bids,
+          table,
+          turn,
+          tricks,
+          trickHistory
+        )
       case GameState.Ended(playersIds, scoreboard) =>
         GameState.Ended(playersIds, scoreboard)

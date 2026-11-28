@@ -49,7 +49,7 @@ class RedisGameRecoveryAdapter(
               recoverCheckpointWithNewRound(lobbyId, core)
             case Right(GameState.Bidding(core, _, _)) =>
               recoverCheckpointWithNewRound(lobbyId, core)
-            case Right(GameState.Playing(core, _, _, _, _)) =>
+            case Right(GameState.Playing(core, _, _, _, _, _)) =>
               recoverCheckpointWithNewRound(lobbyId, core)
 
             case Right(GameState.Ended(_, _)) =>

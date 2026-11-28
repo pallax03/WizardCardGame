@@ -46,7 +46,7 @@ object GameStateCodecs:
       Encoder.instance { playing =>
         val baseJson = derivedCodec(playing)
         val winner = playing.table.evaluateTrick(playing.core.trump).map(playing.table.playerOf)
-        baseJson.mapObject(_.add("currentWinner", winner.asJson))
+        baseJson.mapObject(_.remove("trickHistory").add("currentWinner", winner.asJson))
       }
     )
   given playerGameStateCodec: Codec[PlayerGameState] = Codec.AsObject.derived
