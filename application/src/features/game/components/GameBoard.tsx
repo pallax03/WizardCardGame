@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useGameBoard } from "../hooks/useGameBoard";
+import { formatBotDifficulty } from "@/features/lobby-session/presence";
 import { cardEquals, resolveTrickStarterId } from "../state/gameReducer";
 import type { Card, CardColor } from "../types";
 import { GameCardView } from "./GameCardView";
@@ -423,11 +424,10 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
                   <span className="text-[8px] md:text-[10px] text-zinc-500 uppercase font-bold truncate min-h-3 md:min-h-3.5 leading-tight">
                     {Boolean(player.difficulty)
                       ? player.name.toLowerCase().includes("bot")
-                        ? player.difficulty === "Dumb"
-                          ? lobbyI18n.botSelection.dumb.toUpperCase()
-                          : player.difficulty === "Prolog"
-                            ? lobbyI18n.botSelection.prolog.toUpperCase()
-                            : player.difficulty
+                        ? formatBotDifficulty(
+                            player.difficulty,
+                            lobbyI18n.botSelection,
+                          ).toUpperCase()
                         : "BOT"
                       : ""}
                   </span>
@@ -764,12 +764,10 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
                       const p = lobby?.players.find((x) => x.id === wId);
                       if (!p) return playersMap.get(wId)?.name ?? `P${wId}`;
                       const isRealBot = p.name.toLowerCase().includes("bot");
-                      const diff2 =
-                        p.difficulty === "Dumb"
-                          ? lobbyI18n.botSelection.dumb
-                          : p.difficulty === "Prolog"
-                            ? lobbyI18n.botSelection.prolog
-                            : p.difficulty;
+                      const diff2 = formatBotDifficulty(
+                        p.difficulty,
+                        lobbyI18n.botSelection,
+                      );
                       return p.difficulty
                         ? `${p.name} ${isRealBot ? diff2 : "BOT"}`
                         : p.name;

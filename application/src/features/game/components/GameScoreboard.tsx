@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/ui/components/button";
 import { X, Trophy } from "lucide-react";
 import type { Scoreboard, ScoreEntry } from "../types";
+import { formatBotDifficulty } from "@/features/lobby-session/presence";
 import { t } from "@/ui/i18n/core";
 
 interface GameScoreboardProps {
@@ -85,11 +86,7 @@ export function GameScoreboard({
     if (!p?.difficulty || typeof p.name !== "string") return null;
     const isRealBot = p.name.toLowerCase().includes("bot");
     if (!isRealBot) return "BOT";
-    return p.difficulty === "Dumb"
-      ? "Stupido"
-      : p.difficulty === "Prolog"
-        ? "Normale"
-        : String(p.difficulty);
+    return formatBotDifficulty(String(p.difficulty), t("lobby").botSelection);
   };
 
   const selectedP = Array.isArray(players)

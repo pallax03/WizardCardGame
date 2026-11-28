@@ -80,7 +80,7 @@ export async function joinLobbyAction(
 
 export async function addBotAction(
   lobbyId: string,
-  botDifficulty: "Dumb" | "Prolog",
+  botDifficulty: "Dumb" | "Hard" | "Impossible",
 ): Promise<{ success?: boolean; error?: string }> {
   const { error } = await safeApiFetch(`/api/v1/lobbies/${lobbyId}`, {
     method: "POST",

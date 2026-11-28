@@ -92,12 +92,17 @@ export function useLobby() {
 
   const handleAddBot = async (difficulty: string) => {
     if (!lobby?.lobbyId) return;
-    if (difficulty !== "Dumb" && difficulty !== "Prolog") return;
+    if (
+      difficulty !== "Dumb" &&
+      difficulty !== "Hard" &&
+      difficulty !== "Impossible"
+    )
+      return;
     setActionError(null);
     setIsAddingBot(true);
     const result = await addBotAction(
       lobby.lobbyId,
-      difficulty as "Dumb" | "Prolog",
+      difficulty as "Dumb" | "Hard" | "Impossible",
     );
 
     if (result.error) {

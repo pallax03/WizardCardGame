@@ -53,8 +53,9 @@ export const it = {
     },
     botSelection: {
       label: "Difficoltà:",
-      dumb: "Stupido",
-      prolog: "Normale",
+      easy: "Stupido",
+      normal: "Difficile",
+      impossible: "Impossibile",
     },
     waitingSlot: {
       waiting: "In attesa...",
@@ -283,8 +284,9 @@ export const en = {
     },
     botSelection: {
       label: "Difficulty:",
-      dumb: "Dumb",
-      prolog: "Normal",
+      easy: "Dumb",
+      normal: "Hard",
+      impossible: "Impossible",
     },
     waitingSlot: {
       waiting: "Waiting...",

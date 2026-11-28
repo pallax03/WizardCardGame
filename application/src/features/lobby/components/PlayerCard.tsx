@@ -4,6 +4,7 @@ import { X, Loader2, ChevronDown, ChevronUp, Check } from "lucide-react";
 import { t } from "@/ui/i18n/core";
 const lobbyI18n = t("lobby");
 import { PlayerCardProps } from "../types";
+import { formatBotDifficulty } from "@/features/lobby-session/presence";
 import { GameCardView } from "@/features/game/components/GameCardView";
 
 import { PlayerAvatar } from "@/ui/components/player-avatar";
@@ -59,11 +60,7 @@ export function PlayerCard({
             </p>
             <span className="text-xs text-zinc-400 font-mono">
               {isBot
-                ? player.difficulty === "Dumb"
-                  ? lobbyI18n.botSelection.dumb
-                  : player.difficulty === "Prolog"
-                    ? lobbyI18n.botSelection.prolog
-                    : player.difficulty
+                ? formatBotDifficulty(player.difficulty, lobbyI18n.botSelection)
                 : isOnline
                   ? "Online"
                   : "Offline"}
