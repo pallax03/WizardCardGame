@@ -41,7 +41,7 @@ class TestGameConfiguration extends AnyWordSpec with Matchers:
       val defaultConfig = GameConfiguration(timer = 30)
       val slowConfig = GameConfiguration(timer = 90)
       val human = Player.human(PlayerId(0), "Alice", Some("secret"))
-      val nativeBot = Player.bot(PlayerId(1), BotsDifficulty.Prolog)
+      val nativeBot = Player.bot(PlayerId(1), BotsDifficulty.Hard)
       val replacedHuman = human.replaceWithABot()
 
       "apply strike decay for active human players" in:

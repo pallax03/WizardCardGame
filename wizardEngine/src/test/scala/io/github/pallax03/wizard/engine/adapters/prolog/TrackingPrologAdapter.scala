@@ -2,6 +2,7 @@ package io.github.pallax03.wizard.engine.adapters.prolog
 
 import java.util.concurrent.atomic.AtomicInteger
 
+import io.github.pallax03.wizard.engine.lobby.BotsDifficulty
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.model.basic.bidding.Bid
 import io.github.pallax03.wizard.engine.model.basic.cards.Card
@@ -25,16 +26,19 @@ final class TrackingPrologAdapter(
     res
 
   override protected def resolveTrumpColorLogic(
-      playerId: PlayerId
+      playerId: PlayerId,
+      difficulty: BotsDifficulty
   ): PartialFunction[PlayerGameState, Option[Card.Color]] =
-    super.resolveTrumpColorLogic(playerId).andThen(track)
+    super.resolveTrumpColorLogic(playerId, difficulty).andThen(track)
 
   override protected def placeBidLogic(
-      playerId: PlayerId
+      playerId: PlayerId,
+      difficulty: BotsDifficulty
   ): PartialFunction[PlayerGameState, Option[Bid]] =
-    super.placeBidLogic(playerId).andThen(track)
+    super.placeBidLogic(playerId, difficulty).andThen(track)
 
   override protected def bestCardLogic(
-      playerId: PlayerId
+      playerId: PlayerId,
+      difficulty: BotsDifficulty
   ): PartialFunction[PlayerGameState, Option[Card]] =
-    super.bestCardLogic(playerId).andThen(track)
+    super.bestCardLogic(playerId, difficulty).andThen(track)

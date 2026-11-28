@@ -1,11 +1,8 @@
 package io.github.pallax03.wizard.application.bot.strategy.arena
 
-import io.github.pallax03.wizard.application.bot.strategy.{
-  BotStrategy,
-  DumbBotStrategy,
-  PrologBotStrategy
-}
+import io.github.pallax03.wizard.application.bot.strategy.{BotStrategy, PrologBotStrategy}
 import io.github.pallax03.wizard.engine.adapters.prolog.{TrackingPrologAdapter, WizardPrologEngine}
+import io.github.pallax03.wizard.engine.lobby.BotsDifficulty
 import io.github.pallax03.wizard.engine.ports.InboundPort
 
 import alice.tuprolog.Theory
@@ -20,21 +17,34 @@ final case class ArenaSeat(name: String, instantiate: InboundPort => SeatInstanc
 
 object ArenaSeat:
   val dumbName = "DumbBot"
-  def dumb: ArenaSeat = ArenaSeat(dumbName, inbound => SeatInstance(new DumbBotStrategy(inbound)))
+  def dumb: ArenaSeat = prolog(dumbName, difficulty = BotsDifficulty.Dumb)
   val prologName = "PrologBot"
   def prolog: ArenaSeat = prolog(prologName)
 
-  def prolog(name: String, theory: Theory = WizardPrologEngine.defaultTheory): ArenaSeat =
+  def prolog(
+      name: String,
+      theory: Theory = WizardPrologEngine.defaultTheory,
+      difficulty: BotsDifficulty = BotsDifficulty.Hard
+  ): ArenaSeat =
+    val theorySource = theory.toString
+    val localEngine = ThreadLocal.withInitial(() =>
+      WizardPrologEngine(Theory.parseWithStandardOperators(theorySource))
+    )
     ArenaSeat(
       name,
       inbound =>
-        val adapter = new TrackingPrologAdapter(inbound, WizardPrologEngine(theory))
+        val adapter = new TrackingPrologAdapter(inbound, localEngine.get())
         SeatInstance(
-          new PrologBotStrategy(adapter),
+          new PrologBotStrategy(adapter, difficulty),
           () => adapter.decisions,
           () => adapter.fallbacks
         )
     )
+
+  val impossibleName = "Impossible"
+  def impossible: ArenaSeat = impossible(impossibleName)
+  def impossible(name: String, theory: Theory = WizardPrologEngine.defaultTheory): ArenaSeat =
+    prolog(name, theory, BotsDifficulty.Impossible)
 
   extension (seat: ArenaSeat)
     infix def named(label: String): ArenaSeat = seat.copy(name = label)

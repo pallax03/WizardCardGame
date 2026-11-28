@@ -28,7 +28,11 @@ object LobbyCodecs:
 
   given Encoder[BotsDifficulty] = Encoder.encodeString.contramap(_.toString)
   given Decoder[BotsDifficulty] =
-    Decoder.decodeString.emapTry(s => Try(BotsDifficulty.valueOf(s)))
+    Decoder.decodeString.emapTry:
+      case "Dumb" | "Easy"              => scala.util.Success(BotsDifficulty.Dumb)
+      case "Hard" | "Prolog" | "Normal" => scala.util.Success(BotsDifficulty.Hard)
+      case "Impossible"                 => scala.util.Success(BotsDifficulty.Impossible)
+      case other                        => Try(BotsDifficulty.valueOf(other))
 
   given Encoder[Player] =
     Encoder.forProduct6("id", "name", "difficulty", "isOnline", "strikes", "secret")(p =>

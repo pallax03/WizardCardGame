@@ -3,7 +3,7 @@ package io.github.pallax03.wizard.engine.ports
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
-import io.github.pallax03.wizard.engine.lobby.LobbyId
+import io.github.pallax03.wizard.engine.lobby.{BotsDifficulty, LobbyId}
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.model.basic.bidding.Bid
 import io.github.pallax03.wizard.engine.model.basic.cards.Card
@@ -53,10 +53,17 @@ trait AIPort(val inboundPort: InboundPort):
           Left(AIError.NoHintFound)
 
   protected def resolveTrumpColorLogic(
-      playerId: PlayerId
+      playerId: PlayerId,
+      difficulty: BotsDifficulty
   ): PartialFunction[PlayerGameState, Option[Card.Color]]
-  protected def placeBidLogic(playerId: PlayerId): PartialFunction[PlayerGameState, Option[Bid]]
-  protected def bestCardLogic(playerId: PlayerId): PartialFunction[PlayerGameState, Option[Card]]
+  protected def placeBidLogic(
+      playerId: PlayerId,
+      difficulty: BotsDifficulty
+  ): PartialFunction[PlayerGameState, Option[Bid]]
+  protected def bestCardLogic(
+      playerId: PlayerId,
+      difficulty: BotsDifficulty
+  ): PartialFunction[PlayerGameState, Option[Card]]
 
   /**
    * Evaluates the optimal trump color when a Wizard card is revealed as the trump at round start.
@@ -65,14 +72,23 @@ trait AIPort(val inboundPort: InboundPort):
    */
   final def resolvedTrumpColor(
       lobbyId: LobbyId,
-      playerId: PlayerId
+      playerId: PlayerId,
+      difficulty: BotsDifficulty = BotsDifficulty.Impossible
   ): Future[Either[AIError, Option[Card.Color]]] =
-    onRunningPhase(lobbyId)(playerId)(resolveTrumpColorLogic(playerId))
+    onRunningPhase(lobbyId)(playerId)(resolveTrumpColorLogic(playerId, difficulty))
 
   /** Evaluates the optimal bid for the current round given the player's dealt hand and trump suit. */
-  final def placeBid(lobbyId: LobbyId, playerId: PlayerId): Future[Either[AIError, Option[Bid]]] =
-    onRunningPhase(lobbyId)(playerId)(placeBidLogic(playerId))
+  final def placeBid(
+      lobbyId: LobbyId,
+      playerId: PlayerId,
+      difficulty: BotsDifficulty = BotsDifficulty.Impossible
+  ): Future[Either[AIError, Option[Bid]]] =
+    onRunningPhase(lobbyId)(playerId)(placeBidLogic(playerId, difficulty))
 
   /** Selects the optimal legal card to play given current table plays, trick history, and trump suit. */
-  final def bestCard(lobbyId: LobbyId, playerId: PlayerId): Future[Either[AIError, Option[Card]]] =
-    onRunningPhase(lobbyId)(playerId)(bestCardLogic(playerId))
+  final def bestCard(
+      lobbyId: LobbyId,
+      playerId: PlayerId,
+      difficulty: BotsDifficulty = BotsDifficulty.Impossible
+  ): Future[Either[AIError, Option[Card]]] =
+    onRunningPhase(lobbyId)(playerId)(bestCardLogic(playerId, difficulty))
