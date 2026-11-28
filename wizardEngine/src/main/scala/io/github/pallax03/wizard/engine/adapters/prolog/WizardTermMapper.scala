@@ -1,7 +1,8 @@
 package io.github.pallax03.wizard.engine.adapters.prolog
 
+import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.model.basic.cards.*
-import io.github.pallax03.wizard.engine.model.basic.gameplay.Trump
+import io.github.pallax03.wizard.engine.model.basic.gameplay.{Table, Trump}
 
 /**
  * Translates Scala card domain entities into Prolog term representations for the 2P-Kt engine.
@@ -31,3 +32,14 @@ object WizardTermMapper:
   def colorTerm(color: Card.Color): String = color.toString.toLowerCase
 
   def colorTerm(color: Option[Card.Color]): String = color.map(colorTerm).getOrElse(NO_VALUE)
+
+  def trickHistoryTerm(history: List[Table]): String =
+    history
+      .map: t =>
+        t.playedCards
+          .map(c => s"play(${t.playerOf(c).toInt},${cardTerm(c)})")
+          .mkString("[", ",", "]")
+      .mkString("[", ",", "]")
+
+  def opponentsTerm(opps: List[(PlayerId, Int)]): String =
+    opps.map((pid, needed) => s"opp(${pid.toInt},$needed)").mkString("[", ",", "]")
