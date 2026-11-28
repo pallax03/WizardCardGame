@@ -88,34 +88,54 @@ function EmptySlot({
 }: EmptySlotProps) {
   if (isSelecting) {
     return (
-      <div className="flex items-center justify-between p-2.5 gap-2 rounded-xl border border-dashed border-cyan-800/80 bg-zinc-950/50 text-zinc-300 text-xs font-medium">
-        <span className="text-cyan-400 pl-1">
-          {lobbyI18n.botSelection.label}
-        </span>
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between p-2.5 gap-2 rounded-xl border border-dashed border-cyan-800/80 bg-zinc-950/50 text-zinc-300 text-xs font-medium min-w-0">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-cyan-400 pl-1 shrink-0">
+            {lobbyI18n.botSelection.label}
+          </span>
+          <Button
+            size="icon"
+            variant="ghost"
+            disabled={isAddingBot}
+            className="xl:hidden h-6 w-6 shrink-0"
+            onClick={onCloseSelect}
+          >
+            <X className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+        <div className="flex items-center gap-1.5 min-w-0">
           <Button
             size="sm"
             variant="outline"
             disabled={isAddingBot}
-            className="h-7 px-2 border-zinc-700 bg-zinc-800 text-xs"
+            className="h-7 px-2 flex-1 xl:flex-initial min-w-0 truncate border-zinc-700 bg-zinc-800 text-xs"
             onClick={() => onAddBot("Dumb")}
           >
-            {lobbyI18n.botSelection.dumb}
+            {lobbyI18n.botSelection.easy}
           </Button>
           <Button
             size="sm"
             variant="outline"
             disabled={isAddingBot}
-            className="h-7 px-2 border-zinc-700 bg-zinc-800 text-xs"
-            onClick={() => onAddBot("Prolog")}
+            className="h-7 px-2 flex-1 xl:flex-initial min-w-0 truncate border-zinc-700 bg-zinc-800 text-xs"
+            onClick={() => onAddBot("Hard")}
           >
-            {lobbyI18n.botSelection.prolog}
+            {lobbyI18n.botSelection.normal}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={isAddingBot}
+            className="h-7 px-2 flex-1 xl:flex-initial min-w-0 truncate border-cyan-800/70 bg-cyan-950/40 text-cyan-200 text-xs"
+            onClick={() => onAddBot("Impossible")}
+          >
+            {lobbyI18n.botSelection.impossible}
           </Button>
           <Button
             size="icon"
             variant="ghost"
             disabled={isAddingBot}
-            className="h-7 w-7"
+            className="hidden xl:inline-flex h-7 w-7 shrink-0"
             onClick={onCloseSelect}
           >
             <X className="w-3.5 h-3.5" />

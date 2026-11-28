@@ -4,6 +4,31 @@ export function isBotPlayer(player: Pick<LobbyPlayer, "difficulty">): boolean {
   return player.difficulty !== undefined && player.difficulty !== null;
 }
 
+export type BotDifficultyLabels = {
+  easy: string;
+  normal: string;
+  impossible: string;
+};
+
+export function formatBotDifficulty(
+  difficulty: string | null | undefined,
+  labels: BotDifficultyLabels,
+): string {
+  switch (difficulty) {
+    case "Easy":
+    case "Dumb":
+      return labels.easy;
+    case "Normal":
+    case "Hard":
+    case "Prolog":
+      return labels.normal;
+    case "Impossible":
+      return labels.impossible;
+    default:
+      return difficulty ?? "";
+  }
+}
+
 export function isPlayerOnline(
   player: LobbyPlayer,
   connectedPlayerIds: number[],
