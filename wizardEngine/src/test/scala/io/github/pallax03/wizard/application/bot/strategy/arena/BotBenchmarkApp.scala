@@ -27,14 +27,32 @@ object BotBenchmarkApp:
     val cfg = parseArgs(args.toList, Config())
     if cfg.showHelp then
       println(
-        """sbt "benchmark [prolog-vs-dumb|prolog-mirror|dumb-mirror|vs-git <ref>] [--deals N] [--seed L] [--players P] [--rounds R]"
+        """sbt "benchmark [ladder|tiers-3p|tiers-4p|hard-vs-dumb|impossible-vs-hard|impossible-vs-dumb|prolog-vs-dumb|prolog-mirror|dumb-mirror|vs-git <ref>] [--deals N] [--seed L] [--players P] [--rounds R]"
           |Defaults: prolog-vs-dumb --deals 30 --seed 42 --players 4""".stripMargin
       )
+    else if cfg.preset == "ladder" then
+      List(
+        ("tiers-3p", List(impossible, prolog named "Hard", dumb), 3),
+        ("hard-vs-dumb", (prolog named "Hard").versus(dumb, cfg.players), cfg.players),
+        ("impossible-vs-hard", impossible.versus(prolog named "Hard", cfg.players), cfg.players)
+      ).foreach: (label, seats, players) =>
+        val totalRounds = cfg.rounds.getOrElse(Deck.TOTAL_SIZE / players)
+        println(
+          s"\n=== Benchmark [$label] | ${cfg.deals} deals (${cfg.deals * players} games) | ${players}p x ${totalRounds}r | seed=${cfg.seed} ==="
+        )
+        println(seats.playReport(cfg.deals, cfg.seed, cfg.rounds).report)
     else
       val seats = cfg.preset match
-        case "prolog-vs-dumb" => (prolog named "Prolog").versus(dumb, cfg.players)
-        case "prolog-mirror"  => cfg.players x (prolog named "Prolog")
-        case "dumb-mirror"    => cfg.players x dumb
+        case "tiers-3p"     => List(impossible, prolog named "Hard", dumb)
+        case "tiers-4p"     => List(impossible, prolog named "Hard", prolog named "Hard", dumb)
+        case "hard-vs-dumb" => (prolog named "Hard").versus(dumb, cfg.players)
+        case "impossible-vs-hard"   => impossible.versus(prolog named "Hard", cfg.players)
+        case "impossible-vs-dumb"   => impossible.versus(dumb, cfg.players)
+        case "prolog-vs-dumb"       => (prolog named "Prolog").versus(dumb, cfg.players)
+        case "prolog-mirror"        => cfg.players x (prolog named "Prolog")
+        case "dumb-mirror"          => cfg.players x dumb
+        case "impossible-vs-normal" => impossible.versus(prolog named "Normal", cfg.players)
+        case "impossible-mirror"    => cfg.players x impossible
         case "vs-git" =>
           val ref =
             cfg.gitRef.getOrElse(throw new IllegalArgumentException("vs-git requires <ref>"))
@@ -47,18 +65,21 @@ object BotBenchmarkApp:
             s"Unknown preset: $other (run: sbt \"benchmark help\")"
           )
 
-      val totalRounds = cfg.rounds.getOrElse(Deck.TOTAL_SIZE / cfg.players)
+      val effectivePlayers = seats.size
+      val totalRounds = cfg.rounds.getOrElse(Deck.TOTAL_SIZE / effectivePlayers)
       val presetDesc = cfg.gitRef.fold(cfg.preset)(r => s"${cfg.preset} ($r)")
       println(
-        s"=== Benchmark [$presetDesc] | ${cfg.deals} deals (${cfg.deals * cfg.players} games) | ${cfg.players}p x ${totalRounds}r | seed=${cfg.seed} ==="
+        s"=== Benchmark [$presetDesc] | ${cfg.deals} deals (${cfg.deals * effectivePlayers} games) | ${effectivePlayers}p x ${totalRounds}r | seed=${cfg.seed} ==="
       )
-      println(seats.play(cfg.deals, cfg.seed, cfg.rounds).report)
+      println(seats.playReport(cfg.deals, cfg.seed, cfg.rounds).report)
 
   @scala.annotation.tailrec
   private def parseArgs(args: List[String], acc: Config): Config = args match
     case Nil                             => acc
     case ("help" | "--help" | "-h") :: _ => acc.copy(showHelp = true)
-    case ("prolog-vs-dumb" | "prolog-mirror" | "dumb-mirror") :: tail =>
+    case ("ladder" | "tiers-3p" | "tiers-4p" | "hard-vs-dumb" | "impossible-vs-hard" |
+        "impossible-vs-dumb" | "prolog-vs-dumb" | "prolog-mirror" | "dumb-mirror" |
+        "impossible-vs-normal" | "impossible-mirror") :: tail =>
       parseArgs(tail, acc.copy(preset = args.head))
     case "vs-git" :: ref :: tail => parseArgs(tail, acc.copy(preset = "vs-git", gitRef = Some(ref)))
     case "--deals" :: n :: tail  => parseArgs(tail, acc.copy(deals = n.toInt))

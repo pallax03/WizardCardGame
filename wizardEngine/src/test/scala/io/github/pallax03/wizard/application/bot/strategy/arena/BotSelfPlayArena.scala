@@ -1,8 +1,10 @@
 package io.github.pallax03.wizard.application.bot.strategy.arena
 
+import java.util.concurrent.Executors
+
 import scala.collection.mutable
 import scala.concurrent.duration.*
-import scala.concurrent.{Await, ExecutionContext}
+import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.util.Random
 
 import io.github.pallax03.wizard.engine.lobby.defaultLobbyId
@@ -22,7 +24,8 @@ object BotSelfPlayArena:
   def playMatch(
       seats: List[ArenaSeat],
       decks: IndexedSeq[Deck],
-      maxRounds: Option[Int] = None
+      maxRounds: Option[Int] = None,
+      dealId: Int = 0
   )(using ExecutionContext): List[SeatMatchResult] =
     require(seats.size >= 3 && seats.size <= 6, s"Wizard requires 3-6 players, got ${seats.size}")
     val totalRounds = maxRounds.getOrElse(Deck.TOTAL_SIZE / seats.size)
@@ -111,8 +114,32 @@ object BotSelfPlayArena:
           bidBiasSum = bidBiases(pid),
           aiDecisions = inst.decisions(),
           aiFallbacks = inst.fallbacks(),
-          latenciesNanos = latencies(pid).toVector
+          latenciesNanos = latencies(pid).toVector,
+          dealId = dealId
         )
+
+  private def runDuplicateMatches(
+      seats: List[ArenaSeat],
+      deals: Int,
+      seed: Long,
+      maxRounds: Option[Int]
+  )(using ExecutionContext): Seq[SeatMatchResult] =
+    val rng = new Random(seed)
+    val totalRounds = maxRounds.getOrElse(Deck.TOTAL_SIZE / seats.size)
+    val dealDecks = (0 until deals).map(d => d -> IndexedSeq.fill(totalRounds)(Deck.create(rng)))
+    val runDeal: ((Int, IndexedSeq[Deck])) => Seq[SeatMatchResult] = (dealId, decks) =>
+      seats.indices.flatMap: rot =>
+        playMatch(seats.drop(rot) ++ seats.take(rot), decks, maxRounds, dealId)
+
+    if deals <= 1 then dealDecks.flatMap(runDeal)
+    else
+      val workers = math.min(deals, math.max(1, Runtime.getRuntime.availableProcessors() - 1))
+      val pool = Executors.newFixedThreadPool(workers)
+      val poolEc = ExecutionContext.fromExecutorService(pool)
+      try
+        val tasks = dealDecks.map(d => Future(runDeal(d))(using poolEc))
+        Await.result(Future.sequence(tasks), Duration.Inf).flatten
+      finally pool.shutdown()
 
   def runDuplicateTournament(
       seats: List[ArenaSeat],
@@ -120,13 +147,15 @@ object BotSelfPlayArena:
       seed: Long = 42L,
       maxRounds: Option[Int] = None
   )(using ExecutionContext): List[BotBenchmarkStats] =
-    val rng = new Random(seed)
-    val totalRounds = maxRounds.getOrElse(Deck.TOTAL_SIZE / seats.size)
-    val allResults = (0 until deals).flatMap: _ =>
-      val decks = IndexedSeq.fill(totalRounds)(Deck.create(rng))
-      seats.indices.flatMap: rot =>
-        playMatch(seats.drop(rot) ++ seats.take(rot), decks, maxRounds)
-    ArenaMetrics.aggregate(allResults)
+    ArenaMetrics.aggregate(runDuplicateMatches(seats, deals, seed, maxRounds))
+
+  def runTournamentReport(
+      seats: List[ArenaSeat],
+      deals: Int,
+      seed: Long = 42L,
+      maxRounds: Option[Int] = None
+  )(using ExecutionContext): TournamentReport =
+    ArenaMetrics.aggregateReport(runDuplicateMatches(seats, deals, seed, maxRounds))
 
   extension (seats: List[ArenaSeat])
     def play(
@@ -135,5 +164,12 @@ object BotSelfPlayArena:
         maxRounds: Option[Int] = None
     )(using ExecutionContext): List[BotBenchmarkStats] =
       runDuplicateTournament(seats, deals, seed, maxRounds)
+
+    def playReport(
+        deals: Int,
+        seed: Long = 42L,
+        maxRounds: Option[Int] = None
+    )(using ExecutionContext): TournamentReport =
+      runTournamentReport(seats, deals, seed, maxRounds)
 
 export BotSelfPlayArena.*
