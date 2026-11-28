@@ -3,7 +3,6 @@ package io.github.pallax03.wizard.engine.adapters.redis
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
-import cats.data.{EitherT, OptionT}
 import cats.syntax.all.*
 
 import io.vertx.redis.client.{Command, Redis, Request}
@@ -23,18 +22,15 @@ import io.github.pallax03.wizard.util.{ChannelsKeys, RedisUtil}
 /**
  * Redis adapter for [[io.github.pallax03.wizard.engine.ports.InboundPort]].
  *
- * Persists active game sessions in Redis Key-Value and coordinates state transitions:
- *  - Round Checkpointing: Persists stable checkpoints upon [[io.github.pallax03.wizard.engine.model.events.ProgressEvent.RoundScored]]
- *    and deletes them on [[io.github.pallax03.wizard.engine.model.core.state.GameState.Ended]].
- *  - Fault Escalation: Intercepts [[GameException]] with `withRecovery`, delegating to [[GameRecoveryPort]]
- *    to roll back to the latest checkpoint or abort the game.
- *  - Turn Timer Eviction: Automatically clears the player's Redis turn deadline key upon valid move submission.
- *  - Fallback Execution: Maps expired turn timeouts to valid fallback moves via [[FallbackStrategy]].
+ * Persists active game sessions in Redis Key-Value with optimistic CAS writes ([[RedisCasScripts.casGameScript]]),
+ * round checkpointing for [[GameRecoveryPort]] rollback, turn timer eviction, and AFK/recovery fallback execution.
  */
 class RedisInboundAdapter(
     private val redisClient: Redis,
     private val outboundPort: OutboundPort,
-    private val recoveryPort: GameRecoveryPort
+    private val recoveryPort: GameRecoveryPort,
+    private val fallbackMove: (PlayerGameState, PlayerId) => Option[GameAction] = (state, pid) =>
+      FallbackStrategy.fallbackMove(state, pid)
 ) extends InboundPort:
 
   private def decodeGameState(rawGameState: String): ServerGameState =
@@ -42,11 +38,14 @@ class RedisInboundAdapter(
       case Right(state) => state
       case Left(err)    => throw GameException.CorruptedState(s"redis: ${err.toString}")
 
-  private def fetchGameState(lobbyId: LobbyId): Future[Option[ServerGameState]] =
+  private def fetchRawGameState(lobbyId: LobbyId): Future[Option[(String, ServerGameState)]] =
     redisClient
       .send(Request.cmd(Command.GET).arg(ChannelsKeys.game(lobbyId)))
       .asScala
-      .map(Option(_).map(r => decodeGameState(r.toString)))
+      .map(Option(_).map { r =>
+        val raw = r.toString
+        (raw, decodeGameState(raw))
+      })
 
   private def withRecovery[T](lobbyId: LobbyId)(action: => Future[T]): Future[T] =
     action.recoverWith:
@@ -58,20 +57,54 @@ class RedisInboundAdapter(
               if recovered then RecoveredGameException(ge) else AbortedGameException(ge)
             )
 
-  private def saveState(lobbyId: LobbyId, newState: GameEngine): Future[Unit] =
+  private def commitSideEffects(
+      lobbyId: LobbyId,
+      playerId: PlayerId,
+      newState: GameEngine
+  ): Future[Unit] =
     val checkpointKey = ChannelsKeys.gameCheckpoint(lobbyId)
-    val mainSave = RedisUtil.setWithDefaultTTL(ChannelsKeys.game(lobbyId), newState.state.toJson)
-    val checkpointSave = newState.state match
+    val checkpointOp = newState.state match
       case _: GameState.Ended => List(Request.cmd(Command.DEL).arg(checkpointKey))
       case _ if newState.events.exists(_.isInstanceOf[ProgressEvent.RoundScored]) =>
         List(RedisUtil.setWithDefaultTTL(checkpointKey, newState.state.toJson))
       case _ => List.empty
-    (mainSave +: checkpointSave).traverse_(r => redisClient.send(r).asScala)
+    val clearTimer = Request.cmd(Command.DEL).arg(ChannelsKeys.turnTimer(lobbyId, playerId))
+    (clearTimer +: checkpointOp)
+      .traverse_(r => redisClient.send(r).asScala)
+      .flatMap(_ => outboundPort.publish(lobbyId, newState.events*))
+
+  private def applyWithCas[A](
+      lobbyId: LobbyId,
+      onMissing: => Future[A],
+      onExhausted: => Future[A],
+      attemptsLeft: Int = RedisCasScripts.MaxRetries
+  )(
+      compute: ServerGameState => Future[Either[A, (GameEngine, PlayerId, A)]]
+  ): Future[A] =
+    fetchRawGameState(lobbyId).flatMap:
+      case None => onMissing
+      case Some((raw, state)) =>
+        compute(state).flatMap:
+          case Left(shortCircuit) => Future.successful(shortCircuit)
+          case Right((newState, pid, result)) =>
+            RedisCasScripts
+              .tryCas(
+                redisClient,
+                RedisCasScripts.casGameScript,
+                ChannelsKeys.game(lobbyId),
+                raw,
+                newState.state.toJson
+              )
+              .flatMap:
+                case true => commitSideEffects(lobbyId, pid, newState).as(result)
+                case false if attemptsLeft > 1 =>
+                  applyWithCas(lobbyId, onMissing, onExhausted, attemptsLeft - 1)(compute)
+                case false => onExhausted
 
   /** @inheritdoc */
   override def getState(lobbyId: LobbyId, playerId: PlayerId): Future[Option[PlayerGameState]] =
     withRecovery(lobbyId):
-      fetchGameState(lobbyId).map(_.map(PlayerGameState.from(_, playerId)))
+      fetchRawGameState(lobbyId).map(_.map((_, state) => PlayerGameState.from(state, playerId)))
 
   /** @inheritdoc */
   override def startGame(
@@ -85,14 +118,13 @@ class RedisInboundAdapter(
         RedisUtil.setWithDefaultTTL(ChannelsKeys.game(lobbyId), initialState.state.toJson)
       )
       .asScala
-      .map: _ =>
-        outboundPort.publish(lobbyId, initialState.events*)
+      .map(_ => outboundPort.publish(lobbyId, initialState.events*))
 
   /** @inheritdoc */
   override def resumeGame(lobbyId: LobbyId): Future[Unit] =
     withRecovery(lobbyId):
-      fetchGameState(lobbyId).flatMap:
-        case Some(state) =>
+      fetchRawGameState(lobbyId).flatMap:
+        case Some((_, state)) =>
           val invitations =
             state.playersIds.flatMap(id => PlayerGameState.from(state, id).pendingInvitation(id))
           outboundPort.publish(
@@ -105,25 +137,9 @@ class RedisInboundAdapter(
 
   /** @inheritdoc */
   override def deleteGame(lobbyId: LobbyId): Future[Unit] =
-    val key = ChannelsKeys.game(lobbyId)
-    val checkpointKey = ChannelsKeys.gameCheckpoint(lobbyId)
-    List(key, checkpointKey)
+    List(ChannelsKeys.game(lobbyId), ChannelsKeys.gameCheckpoint(lobbyId))
       .traverse_(k => redisClient.send(Request.cmd(Command.DEL).arg(k)).asScala)
       .flatMap(_ => outboundPort.publish(lobbyId, LifecycleEvent.GameCancelled(None)))
-
-  private def applyAndPersistAction(
-      lobbyId: LobbyId,
-      state: ServerGameState,
-      action: GameAction
-  ): Future[Either[GameActionError, Unit]] =
-    (for
-      newState <- EitherT.fromEither[Future](GameEngine.processAction(state, action))
-      clearTimer = redisClient
-        .send(Request.cmd(Command.DEL).arg(ChannelsKeys.turnTimer(lobbyId, action.playerId)))
-        .asScala
-      _ <- EitherT.right[GameActionError](saveState(lobbyId, newState).zip(clearTimer))
-      _ <- EitherT.right[GameActionError](outboundPort.publish(lobbyId, newState.events*))
-    yield ()).value
 
   /** @inheritdoc */
   override def submitAction(
@@ -131,17 +147,27 @@ class RedisInboundAdapter(
       action: GameAction
   ): Future[Either[GameActionError, Unit]] =
     withRecovery(lobbyId):
-      fetchGameState(lobbyId).flatMap:
-        case None        => Future.successful(Right(()))
-        case Some(state) => applyAndPersistAction(lobbyId, state, action)
+      applyWithCas(
+        lobbyId,
+        onMissing = Future.successful(Right(())),
+        onExhausted = Future.failed(GameException.CorruptedState("CAS conflict limit exceeded"))
+      ): state =>
+        Future.successful:
+          GameEngine.processAction(state, action) match
+            case Left(err)       => Left(Left(err))
+            case Right(newState) => Right((newState, action.playerId, Right(())))
 
   /** @inheritdoc */
   override def forceFallbackAction(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
-    OptionT(getState(lobbyId, playerId))
-      .subflatMap(FallbackStrategy.fallbackMove(_, playerId))
-      .semiflatMap: action =>
-        submitAction(lobbyId, action).flatMap:
-          case Left(err) =>
-            Future.failed(GameException.CorruptedState(s"Fallback failed: $err"))
-          case Right(_) => Future.unit
-      .getOrElse(())
+    withRecovery(lobbyId):
+      applyWithCas(lobbyId, onMissing = Future.unit, onExhausted = Future.unit): state =>
+        fallbackMove(PlayerGameState.from(state, playerId), playerId) match
+          case None => Future.successful(Left(()))
+          case Some(action) =>
+            GameEngine.processAction(state, action) match
+              case Left(_: GameActionError.NotYourTurn | _: GameActionError.InvalidAction) =>
+                Future.successful(Left(()))
+              case Left(err) =>
+                Future.failed(GameException.CorruptedState(s"Fallback failed: $err"))
+              case Right(newState) =>
+                Future.successful(Right((newState, action.playerId, ())))

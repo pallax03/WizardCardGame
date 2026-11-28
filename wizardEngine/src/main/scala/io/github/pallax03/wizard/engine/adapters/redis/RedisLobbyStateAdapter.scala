@@ -21,7 +21,7 @@ import io.github.pallax03.wizard.util.{ChannelsKeys, RedisUtil}
  * Redis adapter for [[io.github.pallax03.wizard.engine.ports.LobbyStatePort]].
  *
  * Implements distributed lobby storage using Redis Key-Value and atomic Compare-And-Swap (CAS)
- * mutations via [[RedisLobbyScripts.casLobbyScript]].
+ * mutations via [[RedisCasScripts.casLobbyScript]].
  *
  * Concurrency Model:
  *  - On mutation (`updateLobby`, `addPlayer`, `setPlayerOnlineStatus`), reads current version.
@@ -63,20 +63,6 @@ class RedisLobbyStateAdapter(redisClient: Redis) extends LobbyStatePort:
         redisClient.send(req).asScala.void
       case None => Future.unit
 
-  private def tryCasWrite(
-      lobbyId: LobbyId,
-      expectedVersion: Int,
-      newLobby: Lobby
-  ): Future[Boolean] =
-    val req = Request
-      .cmd(Command.EVAL)
-      .arg(RedisLobbyScripts.casLobbyScript)
-      .arg("1")
-      .arg(ChannelsKeys.lobby(lobbyId))
-      .arg(expectedVersion.toString)
-      .arg(newLobby.toJson)
-    redisClient.send(req).asScala.map(_.toBoolean)
-
   private def upsertLobby[A](lobbyId: LobbyId)(
       f: Option[Lobby] => Either[LobbyError, (A, Lobby, Option[SystemEvent])]
   ): Future[Either[LobbyError, A]] =
@@ -86,9 +72,17 @@ class RedisLobbyStateAdapter(redisClient: Redis) extends LobbyStatePort:
       f(optLobby) match
         case Left(err) => Future.successful(Left(err))
         case Right((res, newLobby, eventOpt)) =>
-          tryCasWrite(lobbyId, expectedVersion, newLobby).flatMap: updated =>
-            if updated then publishEventIfPresent(lobbyId, eventOpt).as(Right(res))
-            else upsertLobby(lobbyId)(f)
+          RedisCasScripts
+            .tryCas(
+              redisClient,
+              RedisCasScripts.casLobbyScript,
+              ChannelsKeys.lobby(lobbyId),
+              expectedVersion.toString,
+              newLobby.toJson
+            )
+            .flatMap: updated =>
+              if updated then publishEventIfPresent(lobbyId, eventOpt).as(Right(res))
+              else upsertLobby(lobbyId)(f)
 
   /** @inheritdoc */
   override def updateLobby[A](lobbyId: LobbyId)(
