@@ -1,3 +1,10 @@
+## [1.6.1](https://github.com/pallax03/WizardCardGame/compare/v1.6.0...v1.6.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **redis:** wrap forceFallbackAction in withRecovery, ignore benign races, and guard writes with CAS ([#234](https://github.com/pallax03/WizardCardGame/issues/234)) ([2c647a0](https://github.com/pallax03/WizardCardGame/commit/2c647a0cf01c5bc51b58e71ecf5733d61c613076)), closes [#228](https://github.com/pallax03/WizardCardGame/issues/228)
+
 # [1.6.0](https://github.com/pallax03/WizardCardGame/compare/v1.5.1...v1.6.0) (2026-11-28)
 
 
