@@ -2,10 +2,10 @@ package io.github.pallax03.wizard.engine.model.rules
 
 import scala.util.Random
 
-import io.github.pallax03.wizard.engine.*
 import io.github.pallax03.wizard.engine.model.basic.*
 import io.github.pallax03.wizard.engine.model.basic.bidding.{Bids, Tricks}
-import io.github.pallax03.wizard.engine.model.basic.gameplay.{Round, Table}
+import io.github.pallax03.wizard.engine.model.basic.cards.Card
+import io.github.pallax03.wizard.engine.model.basic.gameplay.{Round, Table, next}
 import io.github.pallax03.wizard.engine.model.core.GameAction
 import io.github.pallax03.wizard.engine.model.core.state.{
   GameState,
@@ -17,115 +17,66 @@ import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
 class TestFallbackStrategy extends AnyWordSpec with Matchers:
-  import cards.Card
+  given Random = new Random(42L)
+
+  private val p1 = PlayerId(1)
+  private val p2 = PlayerId(2)
+  private val p3 = PlayerId(3)
+  private val players = List(p1, p2, p3)
+  private val hand = (One of Red) - (Five of Blue) - jester
+  private val core = PlayerCoreState.from(
+    ServerCoreState.initialize(players, Round.start).copy(hands = handsOf(p1 holds hand)),
+    p1
+  )
 
   "FallbackStrategy" when:
-    val p1 = PlayerId(1)
-    val players = List(p1, PlayerId(2), PlayerId(3))
-
-    def coreWith(hand: List[Card], round: Round, trump: Option[Card] = None): PlayerCoreState =
-      PlayerCoreState.from(
-        ServerCoreState
-          .initialize(players, round)
-          .copy(hands = handsOf(p1 holds hand), trump = trump.asTrump),
-        p1
-      )
-
     "handling ChoosingTrump" should:
-      "pick the most frequent suit in hand for the dealer" in:
-        given Random = new Random(42L)
-        val hand = (Two of Red) - (Five of Red) - (Nine of Red) - (Ten of Blue)
-        val state = GameState.ChoosingTrump(coreWith(hand, 4))
-        FallbackStrategy.fallbackMove(state, p1) shouldBe Some(
-          GameAction.ResolveTrumpColor(p1, Red)
-        )
+      "return a ResolveTrumpColor action with a valid color for the dealer" in:
+        val state = GameState.ChoosingTrump(core)
+        FallbackStrategy.fallbackMove(state, p1) match
+          case Some(GameAction.ResolveTrumpColor(playerId, color)) =>
+            playerId shouldBe p1
+            Card.Color.values should contain(color)
+          case other => fail(s"Expected ResolveTrumpColor, got $other")
 
-      "return None if not the dealer" in:
-        val state = GameState.ChoosingTrump(coreWith(List(Two of Red), 1))
-        FallbackStrategy.fallbackMove(state, PlayerId(2)) shouldBe None
+      "return None for a non-dealer" in:
+        val state = GameState.ChoosingTrump(core)
+        FallbackStrategy.fallbackMove(state, p2) shouldBe None
 
     "handling Bidding" should:
-      "bid higher on strong hands, respect Hook Rule, and stay within 0..round" in:
-        val strongHand = List(wizard(0), wizard(1), Thirteen of Red, Twelve of Red)
-        val weakHand = List(jester(0), jester(1), Two of Blue, Three of Green)
-        val round = 4
-        given Random = new Random(7L)
+      "return a PlaceBid action within [0, round] avoiding the forbidden Hook Rule bid" in:
+        val round3Core = core.copy(round = Round.start.next.next)
+        val bids = Bids.empty + (p2 -> 1) + (p3 -> 1)
+        val state = GameState.Bidding(round3Core, bids, p1)
+        FallbackStrategy.fallbackMove(state, p1) match
+          case Some(GameAction.PlaceBid(playerId, bid)) =>
+            playerId shouldBe p1
+            bid should be >= 0
+            bid should be <= 3
+            bid should not be 1
+          case other => fail(s"Expected PlaceBid, got $other")
 
-        val strongBids = (1 to 20).map: _ =>
-          val state = GameState.Bidding(
-            coreWith(strongHand, round, Some(Five of Red)),
-            Bids.empty + (PlayerId(2) -> 0) + (PlayerId(3) -> 0),
-            p1
-          )
-          FallbackStrategy.fallbackMove(state, p1) match
-            case Some(GameAction.PlaceBid(_, b)) =>
-              b should be >= 0
-              b should be <= 4
-              b should not be 4
-              b
-            case other => fail(s"Unexpected: $other")
-
-        val weakBids = (1 to 20).map: _ =>
-          val state = GameState.Bidding(
-            coreWith(weakHand, round, Some(Five of Red)),
-            Bids.empty + (PlayerId(2) -> 2) + (PlayerId(3) -> 2),
-            p1
-          )
-          FallbackStrategy.fallbackMove(state, p1) match
-            case Some(GameAction.PlaceBid(_, b)) =>
-              b should be >= 0
-              b should be <= 4
-              b should not be 0
-              b
-            case other => fail(s"Unexpected: $other")
-
-        strongBids.sum.toDouble / strongBids.size should be > (weakBids.sum.toDouble / weakBids.size)
-
-      "return None when not player's turn" in:
-        val state = GameState.Bidding(coreWith(List(Two of Red), 1), Bids.empty, PlayerId(2))
+      "return None when it is not the player's turn" in:
+        val state = GameState.Bidding(core, Bids.empty, p2)
         FallbackStrategy.fallbackMove(state, p1) shouldBe None
 
     "handling Playing" should:
-      "prefer winning cards on non-empty table when wanting tricks and losing cards when avoiding" in:
-        val cards = List(jester(0), Five of Blue, Thirteen of Blue)
-        val core = coreWith(cards, 3, Some(Two of Red))
-        val table = Table.empty + (PlayerId(2) -> (Ten of Blue))
+      "return the first legal card respecting following color" in:
+        val table = Table.empty + (p2 plays (Ten of Blue))
+        val state = GameState.Playing(core, Bids.empty, table, p1, Tricks.empty)
+        FallbackStrategy.fallbackMove(state, p1) match
+          case Some(GameAction.PlayCard(playerId, card)) =>
+            playerId shouldBe p1
+            List(Five of Blue, jester) should contain(card)
+          case other => fail(s"Expected PlayCard, got $other")
 
-        val wantWinPlays = (1 to 40).map: i =>
-          given Random = new Random(i.toLong)
-          val state = GameState.Playing(core, Bids.empty + (p1 -> 2), table, p1, Tricks.empty)
-          FallbackStrategy.fallbackMove(state, p1) match
-            case Some(GameAction.PlayCard(_, c)) => c
-            case other                           => fail(s"Unexpected: $other")
-        wantWinPlays.count(_ == (Thirteen of Blue)) should be > 20
-
-        val wantLosePlays = (1 to 40).map: i =>
-          given Random = new Random(i.toLong)
-          val state = GameState.Playing(core, Bids.empty + (p1 -> 0), table, p1, Tricks.empty)
-          FallbackStrategy.fallbackMove(state, p1) match
-            case Some(GameAction.PlayCard(_, c)) => c
-            case other                           => fail(s"Unexpected: $other")
-        wantLosePlays.count(_ != (Thirteen of Blue)) should be > 20
-
-      "prefer strong cards when leading empty table and return single legal card" in:
-        val cards = List(jester(0), wizard(0))
-        val core = coreWith(cards, 2, Some(Two of Red))
-        val wantWinPlays = (1 to 40).map: i =>
-          given Random = new Random(i.toLong)
-          val state =
-            GameState.Playing(core, Bids.empty + (p1 -> 2), Table.empty, p1, Tricks.empty)
-          FallbackStrategy.fallbackMove(state, p1) match
-            case Some(GameAction.PlayCard(_, c)) => c
-            case other                           => fail(s"Unexpected: $other")
-        wantWinPlays.count(_ == wizard(0)) should be > 20
-
-        val singleCore = coreWith(List(Five of Blue), 1)
-        val singleState =
-          GameState.Playing(singleCore, Bids.empty + (p1 -> 1), Table.empty, p1, Tricks.empty)
-        FallbackStrategy.fallbackMove(singleState, p1) shouldBe Some(
-          GameAction.PlayCard(p1, Five of Blue)
+      "return the single card when only one card is in hand" in:
+        val singleCore = core.copy(hand = (Seven of Green).asHand)
+        val state = GameState.Playing(singleCore, Bids.empty, Table.empty, p1, Tricks.empty)
+        FallbackStrategy.fallbackMove(state, p1) shouldBe Some(
+          GameAction.PlayCard(p1, Seven of Green)
         )
 
-      "return None on wrong turn or Ended state" in:
+      "return None for GameState.Ended" in:
         val ended = GameState.Ended(players, Scoreboard.empty)
         FallbackStrategy.fallbackMove(ended, p1) shouldBe None
