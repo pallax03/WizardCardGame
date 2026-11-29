@@ -34,6 +34,7 @@ jobs:
 
       - name: Check & Build Application
         run: |
+          npm run check:protocol
           npm run check:client
           npm run build:client
 

@@ -37,7 +37,9 @@ export function ChatMessageList({
 
   const filteredMessages = messages.filter(
     (message): message is ChatMessage | SystemMessage => {
-      if (message.type === "event") return false;
+      if (message.type === "event" || message.type === "bot_message") {
+        return false;
+      }
       if (message.type === "system") {
         if (message.playerId === playerId) return false;
         if (botIds?.has(message.playerId)) return false;

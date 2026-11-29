@@ -1,9 +1,9 @@
-import type {
-  ChatMessage,
-  EventMessage,
-  SystemMessage,
-} from "@/features/chat/types";
-import type { ConnectionState, ServerEvent } from "./types";
+import {
+  parseServerEvent,
+  type ChatMessage,
+  type ServerEvent,
+} from "@wizard/protocol";
+import type { ConnectionState } from "./types";
 
 type LobbySocketOptions = {
   lobbyId: string;
@@ -17,75 +17,6 @@ export type LobbySocket = {
   send: (message: ChatMessage) => boolean;
   close: () => void;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function parseServerEvent(rawData: string): ServerEvent | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(rawData);
-  } catch {
-    return null;
-  }
-
-  if (!isRecord(raw)) return null;
-  const timestamp =
-    typeof raw.timestamp === "string"
-      ? raw.timestamp
-      : new Date().toISOString();
-
-  if (
-    raw.type === "message" &&
-    typeof raw.playerId === "number" &&
-    typeof raw.text === "string"
-  ) {
-    return {
-      type: "message",
-      playerId: raw.playerId,
-      destinationId:
-        typeof raw.destinationId === "number" ? raw.destinationId : undefined,
-      text: raw.text,
-      timestamp,
-    } satisfies ChatMessage;
-  }
-
-  if (
-    raw.type === "system" &&
-    typeof raw.playerId === "number" &&
-    typeof raw.action === "string" &&
-    raw.action.length > 0
-  ) {
-    return {
-      type: "system",
-      playerId: raw.playerId,
-      action: raw.action,
-      timestamp,
-    } satisfies SystemMessage;
-  }
-
-  if (
-    isRecord(raw.event) &&
-    typeof raw.event.type === "string" &&
-    typeof raw.event.action === "string"
-  ) {
-    const event: EventMessage["event"] = {
-      type: raw.event.type,
-      action: raw.event.action,
-      playerId:
-        typeof raw.event.playerId === "number" ? raw.event.playerId : undefined,
-      destinationId:
-        typeof raw.event.destinationId === "number"
-          ? raw.event.destinationId
-          : undefined,
-      fields: isRecord(raw.event.fields) ? raw.event.fields : undefined,
-    };
-    return { type: "event", event, timestamp } satisfies EventMessage;
-  }
-
-  return null;
-}
 
 export function connectLobbySocket({
   lobbyId,
