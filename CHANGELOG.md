@@ -1,3 +1,10 @@
+# [1.7.0](https://github.com/pallax03/WizardCardGame/compare/v1.6.1...v1.7.0) (2026-11-29)
+
+
+### Features
+
+* **dialogue-core:** add KISS @wizard/bot-dialogue pure domain package ([e392cd7](https://github.com/pallax03/WizardCardGame/commit/e392cd70ae665e606b76b9a6aefa4c206c203849))
+
 ## [1.6.1](https://github.com/pallax03/WizardCardGame/compare/v1.6.0...v1.6.1) (2026-11-28)
 
 
