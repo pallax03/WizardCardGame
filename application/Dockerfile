@@ -3,7 +3,9 @@ FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY application/package.json ./application/
-RUN npm ci --workspace=application
+COPY packages/protocol/package.json ./packages/protocol/
+RUN npm ci --workspace=application --workspace=@wizard/protocol
+COPY packages/protocol ./packages/protocol
 COPY application ./application
 ENV STANDALONE_BUILD=true
 RUN npm run build:client

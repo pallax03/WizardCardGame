@@ -12,10 +12,12 @@
   },
   "scripts": {
     "prepare": "husky || true",
-    "check": "npm run check:engine && npm run check:client",
+    "check": "npm run check:engine && npm run check:protocol && npm run check:client",
     "check:engine": "cd wizardEngine && sbt --batch check",
+    "check:protocol": "npm -w @wizard/protocol run check",
     "check:client": "npm -w application run check",
     "format:engine": "cd wizardEngine && sbt --batch format",
+    "format:protocol": "npm -w @wizard/protocol run format",
     "format:client": "npm -w application run format",
     "build:engine": "cd wizardEngine && sbt --batch stage",
     "build:client": "npm -w application run build"

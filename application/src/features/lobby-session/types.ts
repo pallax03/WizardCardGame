@@ -1,34 +1,24 @@
 import type {
   AnyMessage,
+  BotTone,
   ChatMessage,
-  EventMessage,
-  SystemMessage,
-} from "@/features/chat/types";
+  GameConfiguration,
+  LobbyPlayer,
+  LobbyState,
+  LobbyStatus,
+  ServerEvent,
+} from "@wizard/protocol";
+
+export type {
+  BotTone,
+  GameConfiguration,
+  LobbyPlayer,
+  LobbyState,
+  LobbyStatus,
+  ServerEvent,
+};
 
 export type ConnectionState = "connecting" | "open" | "reconnecting" | "closed";
-
-export type LobbyPlayer = {
-  id: number;
-  name: string;
-  difficulty?: string | null;
-  isOnline?: boolean;
-  strikes?: number;
-};
-
-export type GameConfiguration = {
-  timer: number;
-  maxStrikes: number;
-};
-
-export type LobbyState = {
-  lobbyId: string;
-  players: LobbyPlayer[];
-  status?: "WAITING" | "IN_GAME" | "DISCONNECTING" | "PAUSED" | "FINISHED";
-  configuration?: GameConfiguration;
-  createdAt: number;
-};
-
-export type ServerEvent = ChatMessage | SystemMessage | EventMessage;
 
 export type LobbySessionState = {
   lobbyId: string;

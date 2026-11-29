@@ -44,6 +44,7 @@ export function ChatSheet() {
       messages.filter(
         (message) =>
           message.type !== "event" &&
+          message.type !== "bot_message" &&
           (message.type !== "system" ||
             (!botIds.has(message.playerId) && message.playerId !== playerId)),
       ),
