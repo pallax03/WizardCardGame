@@ -1,9 +1,4 @@
-node_modules
-.next
-out
-build
-wizardEngine
-CHANGELOG.md
+**/coverage/
+**/dist/
+**/.next/
 package-lock.json
-*.tsbuildinfo
-application/next-env.d.ts

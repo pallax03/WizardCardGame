@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, expect, it } from "vitest";
 
 import { asPublicWizardEvent, parseServerEvent } from "../src/index.ts";
 
@@ -18,7 +17,7 @@ describe("@wizard/protocol wire contracts", () => {
       }),
       FIXED_NOW,
     );
-    assert.deepEqual(parsed, {
+    expect(parsed).toEqual({
       type: "event",
       event: {
         type: "ActionEvent",
@@ -29,7 +28,7 @@ describe("@wizard/protocol wire contracts", () => {
       timestamp: "2026-11-29T00:00:00.000Z",
     });
 
-    assert.equal(parseServerEvent("{broken", FIXED_NOW), null);
+    expect(parseServerEvent("{broken", FIXED_NOW)).toBeNull();
   });
 
   it("normalizes BotMessage defaults (params and timestamp)", () => {
@@ -41,7 +40,7 @@ describe("@wizard/protocol wire contracts", () => {
       }),
       FIXED_NOW,
     );
-    assert.deepEqual(parsed, {
+    expect(parsed).toEqual({
       type: "bot_message",
       playerId: 3,
       lineId: "hello_1",
@@ -62,7 +61,7 @@ describe("@wizard/protocol wire contracts", () => {
         futureEngineField: "ignored-safely",
       },
     });
-    assert.equal(cardPlayed?.action, "CardPlayed");
+    expect(cardPlayed?.action).toBe("CardPlayed");
   });
 
   it("enforces Fog of War by returning null for DestinationScoped events", () => {
@@ -72,6 +71,6 @@ describe("@wizard/protocol wire contracts", () => {
       destinationId: 0,
       fields: { round: 1 },
     });
-    assert.equal(privateCards, null);
+    expect(privateCards).toBeNull();
   });
 });

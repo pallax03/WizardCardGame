@@ -12,15 +12,14 @@
   },
   "scripts": {
     "prepare": "husky || true",
-    "check": "npm run check:engine && npm run check:protocol && npm run check:client",
+    "check": "npm run check:engine && npm run check:node",
     "check:engine": "cd wizardEngine && sbt --batch check",
-    "check:protocol": "npm -w @wizard/protocol run check",
-    "check:client": "npm -w application run check",
-    "format:engine": "cd wizardEngine && sbt --batch format",
-    "format:protocol": "npm -w @wizard/protocol run format",
-    "format:client": "npm -w application run format",
-    "build:engine": "cd wizardEngine && sbt --batch stage",
-    "build:client": "npm -w application run build"
+    "check:node": "npm run check --workspaces --if-present && vitest run --coverage",
+    "build:node": "npm run build --workspaces --if-present",
+    "format": "npm run format --workspaces --if-present && (cd wizardEngine && sbt --batch format)",
+    "docker:dev_client": "npm -w application run dev | docker compose up --build --force-recreate --remove-orphans",
+    "docker:full": "docker compose --profile frontend up --build --force-recreate --remove-orphans",
+    "docker:clean": "docker compose --profile frontend down -v --remove-orphans"
   },
   "commitlint": {
     "extends": [
@@ -32,10 +31,12 @@
     "@commitlint/config-conventional": "^19.8.0",
     "@semantic-release/changelog": "^6.0.3",
     "@semantic-release/git": "^10.0.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "husky": "^9.1.7",
     "lint-staged": "^15.5.0",
     "prettier": "^3.5.3",
-    "semantic-release": "^24.2.3"
+    "semantic-release": "^24.2.3",
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "postcss": "^8.5.18",
