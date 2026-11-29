@@ -5,6 +5,7 @@ export default defineConfig({
     projects: ["packages/*"],
     coverage: {
       provider: "v8",
+      reporter: ["text"],
       include: ["packages/*/src/**/*.ts"],
       exclude: ["packages/*/src/index.ts"],
     },
