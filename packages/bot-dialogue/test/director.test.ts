@@ -172,4 +172,101 @@ describe("DialogueDirector", () => {
     );
     expect(offlineTarget?.destinationId).toBeUndefined();
   });
+
+  it("reacts to human BID_PLACED via the first active bot and populates bid params", async () => {
+    const bidRule = DialogueRuleSchema.parse({
+      id: "high-bid",
+      factType: "BID_PLACED",
+      roleFilter: "OPPONENT",
+      where: { bid: { $gte: 3 } },
+      lines: [{ lineId: "high_bid_1", tone: "Friendly", delivery: "public" }],
+    });
+
+    const director = new DialogueDirector({
+      catalog: { getRules: async () => [bidRule] },
+      memory: new InMemoryLobbyMemory(),
+      clock: () => 2_000,
+      random: () => 0,
+    });
+
+    const result = await director.react(
+      {
+        type: "BID_PLACED",
+        lobbyId: "banana",
+        actorId: 0,
+        bid: 4,
+        round: 4,
+        totalBidsSoFar: 5,
+        isLastBidder: true,
+      },
+      {
+        lobbyId: "banana",
+        onlineHumanIds: [0],
+        players: [
+          { playerId: 0, name: "Alex", isBot: false },
+          { playerId: 1, name: "SilentBot", isBot: true, botTone: "Silent" },
+          { playerId: 2, name: "Bot-2", isBot: true, botTone: "Friendly" },
+        ],
+      },
+    );
+
+    expect(result?.playerId).toBe(2);
+    expect(result?.lineId).toBe("high_bid_1");
+    expect(result?.params).toMatchObject({
+      bot_name: "Bot-2",
+      actor: "Alex",
+      bid: 4,
+      round: 4,
+      total_bids_so_far: 5,
+    });
+  });
+
+  it("returns null without consuming cooldown when no rule matches", async () => {
+    const memory = new InMemoryLobbyMemory();
+    const director = new DialogueDirector({
+      catalog: { getRules: async () => [trickRule] },
+      memory,
+      cooldownMs: 5_000,
+      clock: () => 10_000,
+      random: () => 0,
+    });
+
+    const noMatch = await director.react(
+      {
+        type: "TRICK_ENDED",
+        lobbyId: "banana",
+        actorId: 1,
+        winningCard: { kind: "JESTER" },
+      },
+      baseLobby,
+    );
+    expect(noMatch).toBeNull();
+    expect((await memory.get("banana")).lastSpokenAt).toBeUndefined();
+  });
+
+  it("defaults AFK-replacement bots to Toxic and recycles lines once pool is exhausted", async () => {
+    const memory = new InMemoryLobbyMemory();
+    await memory.save("banana", {
+      recentLineIds: ["wizard_toxic_1", "wizard_toxic_2"],
+    });
+
+    const director = new DialogueDirector({
+      catalog: { getRules: async () => [trickRule] },
+      memory,
+      clock: () => 1_000,
+      random: () => 0,
+    });
+
+    const result = await director.react(trickFact, {
+      lobbyId: "banana",
+      onlineHumanIds: [0],
+      players: [
+        { playerId: 0, name: "Alex", isBot: false },
+        { playerId: 1, name: "AFK-Bot", isBot: true, isAfkReplacement: true },
+      ],
+    });
+
+    expect(result?.tone).toBe("Toxic");
+    expect(result?.lineId).toBe("wizard_toxic_1");
+  });
 });
