@@ -8,7 +8,7 @@ RUN npm ci --workspace=application --workspace=@wizard/protocol
 COPY packages/protocol ./packages/protocol
 COPY application ./application
 ENV STANDALONE_BUILD=true
-RUN npm run build:client
+RUN npm -w application run build
 
 # Stage 2: Run standalone Next.js
 FROM node:24-alpine AS runner

@@ -23,6 +23,7 @@ out/
 ### Node ###
 **/node_modules/
 **/dist/
+**/coverage/
 
 ### Assets & Images (CDN) ###
 /**/*.png
