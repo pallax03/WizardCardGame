@@ -7,7 +7,10 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text"],
       include: ["packages/*/src/**/*.ts"],
-      exclude: ["packages/*/src/index.ts"],
+      exclude: [
+        "packages/*/src/index.ts",
+        "packages/bot-dialogue/src/ports/ports.ts",
+      ],
     },
   },
 });
