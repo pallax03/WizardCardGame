@@ -1,6 +1,7 @@
 package io.github.pallax03.wizard.engine.adapters.prolog
 
 import io.github.pallax03.wizard.engine.adapters.prolog.WizardTermMapper.*
+import io.github.pallax03.wizard.engine.lobby.BotsDifficulty
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.model.basic.bidding.{Bid, Trick}
 import io.github.pallax03.wizard.engine.model.basic.cards.{Card, Hand}
@@ -10,179 +11,141 @@ import io.github.pallax03.wizard.util.PrologEngine
 import alice.tuprolog.{Term, Theory}
 
 /**
- * Low-level Prolog integration engine delegating bot reasoning to a 2P-Kt knowledge base.
+ * Low-level Prolog integration engine delegating bot reasoning to the modular tuProlog knowledge base.
  *
- * Loads modular Prolog theories (`domain.pl`, `rules.pl`, `strategy.pl`, `api.pl`)
- * and executes declarative queries, mapping solutions back into typed domain models.
- * Returns `Option` to enable robust fallback handling when Prolog queries fail.
+ * Supports both a single unified [[WizardPrologEngine.defaultTheory]] (all tiers loaded together)
+ * and isolated per-difficulty engines via [[WizardPrologEngine.forDifficulty]] for concurrent bot pools.
  */
 class WizardPrologEngine(theory: Theory = WizardPrologEngine.defaultTheory):
   private val prologEngine = PrologEngine.buildEngine(theory)
 
-  /** Queries `basic_choose_trump/2` for Dumb tier trump selection. */
-  def basicChooseTrumpColor(hand: Hand): Option[Card.Color] =
-    query(s"basic_choose_trump(${cardsTerm(hand.toList)}, TrumpColor)", "TrumpColor").flatMap(
-      term => Card.Color.values.find(colorTerm(_) == term.toString)
-    )
-
-  /** Queries `basic_place_bid/6` (falling back to `basic_place_bid/3`) for Dumb tier bidding. */
-  def basicPlaceBid(
+  /** Queries `choose_trump/5` for the given difficulty tier. */
+  def chooseTrumpColor(
+      difficulty: BotsDifficulty,
       hand: Hand,
-      trump: Trump,
-      totalPlayers: Int = 4,
-      bidsPlaced: Int = 0,
-      otherBidsSum: Int = 0
-  ): Option[Bid] =
-    val h = cardsTerm(hand.toList)
-    val t = trumpColorTerm(trump)
-    query(s"basic_place_bid($h, $t, $totalPlayers, $bidsPlaced, $otherBidsSum, Bid)", "Bid")
-      .orElse(query(s"basic_place_bid($h, $t, Bid)", "Bid"))
-      .map(_.toString.toInt)
+      roundNumber: Int,
+      maxRounds: Int,
+      turnOrder: List[PlayerId],
+      myPid: PlayerId,
+      scores: List[(PlayerId, Int)],
+      seed: Int
+  ): Option[Card.Color] =
+    val diffT = difficultyTerm(difficulty)
+    val handT = cardsTerm(hand.toList)
+    val ctxT = gameCtxTerm(roundNumber, maxRounds, turnOrder, myPid, scores)
+    query(s"choose_trump($diffT, $handT, $ctxT, $seed, TrumpColor)", "TrumpColor")
+      .flatMap(term => Card.Color.values.find(colorTerm(_) == normalizeTerm(term)))
 
-  /** Queries `basic_adjust_bid/3` for Dumb tier Hook Rule recovery. */
-  def basicAdjustBid(hand: Hand, rejectedBid: Bid): Option[Bid] =
-    query(s"basic_adjust_bid(${cardsTerm(hand.toList)}, $rejectedBid, FinalBid)", "FinalBid")
-      .map(_.toString.toInt)
-
-  /** Queries `basic_best_card/7` for Dumb tier card play. */
-  def basicBestCard(
-      hand: Hand,
-      winningCard: Option[Card],
-      followingColor: Option[Card.Color],
-      trump: Trump,
-      playerBid: Bid,
-      playerTrick: Trick
-  ): Option[Card] =
-    val h = cardsTerm(hand.toList)
-    val w = cardTerm(winningCard)
-    val f = colorTerm(followingColor)
-    val t = trumpColorTerm(trump)
-    query(
-      s"basic_best_card($h, $w, $f, $t, $playerBid, $playerTrick, BestCard)",
-      "BestCard"
-    ).flatMap(term => hand.toList.find(cardTerm(_) == term.toString))
-
-  /** Queries Prolog goal `choose_trump/2` to select the color maximizing hand potential. */
-  def chooseTrumpColor(hand: Hand): Option[Card.Color] =
-    query(s"choose_trump(${cardsTerm(hand.toList)}, TrumpColor)", "TrumpColor").flatMap(term =>
-      Card.Color.values.find(colorTerm(_) == term.toString)
-    )
-
-  /** Queries Prolog goal `place_bid/6` (falling back to `place_bid/3`) for contextual bidding. */
+  /** Queries `place_bid/5` for the given difficulty tier. */
   def placeBid(
+      difficulty: BotsDifficulty,
       hand: Hand,
       trump: Trump,
-      totalPlayers: Int = 4,
-      bidsPlaced: Int = 0,
-      otherBidsSum: Int = 0
+      seatIndex: Int,
+      bidsPlaced: Int,
+      otherBidsSum: Int,
+      oppBids: List[(PlayerId, Bid)],
+      roundNumber: Int,
+      maxRounds: Int,
+      turnOrder: List[PlayerId],
+      myPid: PlayerId,
+      scores: List[(PlayerId, Int)],
+      seed: Int
   ): Option[Bid] =
-    val h = cardsTerm(hand.toList)
-    val t = trumpColorTerm(trump)
-    query(s"place_bid($h, $t, $totalPlayers, $bidsPlaced, $otherBidsSum, Bid)", "Bid")
-      .orElse(query(s"place_bid($h, $t, Bid)", "Bid"))
-      .map(_.toString.toInt)
+    val diffT = difficultyTerm(difficulty)
+    val bsT = bidStateTerm(hand.toList, trump, seatIndex, bidsPlaced, otherBidsSum, oppBids)
+    val ctxT = gameCtxTerm(roundNumber, maxRounds, turnOrder, myPid, scores)
+    query(s"place_bid($diffT, $bsT, $ctxT, $seed, Bid)", "Bid")
+      .flatMap(term => normalizeTerm(term).toIntOption)
 
-  /** Queries Prolog goal `adjust_bid/7` (falling back to `adjust_bid/3`) for Hook Rule recovery. */
+  /** Queries `adjust_bid/6` for Hook Rule recovery. */
   def adjustBid(
+      difficulty: BotsDifficulty,
       hand: Hand,
+      trump: Trump,
+      seatIndex: Int,
+      bidsPlaced: Int,
+      otherBidsSum: Int,
+      oppBids: List[(PlayerId, Bid)],
       rejectedBid: Bid,
-      trump: Trump = Trump.Absent,
-      totalPlayers: Int = 4,
-      bidsPlaced: Int = 0,
-      otherBidsSum: Int = 0
+      roundNumber: Int,
+      maxRounds: Int,
+      turnOrder: List[PlayerId],
+      myPid: PlayerId,
+      scores: List[(PlayerId, Int)],
+      seed: Int
   ): Option[Bid] =
-    val h = cardsTerm(hand.toList)
-    val t = trumpColorTerm(trump)
+    val bsT = bidStateTerm(hand.toList, trump, seatIndex, bidsPlaced, otherBidsSum, oppBids)
+    val ctxT = gameCtxTerm(roundNumber, maxRounds, turnOrder, myPid, scores)
     query(
-      s"adjust_bid($h, $t, $totalPlayers, $bidsPlaced, $otherBidsSum, $rejectedBid, FinalBid)",
+      s"adjust_bid(${difficultyTerm(difficulty)}, $bsT, $ctxT, $rejectedBid, $seed, FinalBid)",
       "FinalBid"
-    ).orElse(query(s"adjust_bid($h, $rejectedBid, FinalBid)", "FinalBid"))
-      .map(_.toString.toInt)
+    )
+      .flatMap(term => normalizeTerm(term).toIntOption)
 
-  /** Queries Prolog goal `best_playable_card/10` (falling back to `/7`) for contextual card play. */
-  def bestPlayableCard(
+  /** Queries `play_card/5` for the given difficulty tier. */
+  def bestCard(
+      difficulty: BotsDifficulty,
       hand: Hand,
-      winningCard: Option[Card],
-      followingColor: Option[Card.Color],
-      trump: Trump,
-      playerBid: Bid,
-      playerTrick: Trick,
-      tableCards: List[Card] = Nil,
-      remainingPlayers: Int = 0,
-      tableOverbid: Int = 0
-  ): Option[Card] =
-    val h = cardsTerm(hand.toList)
-    val tbl = cardsTerm(tableCards)
-    val w = cardTerm(winningCard)
-    val f = colorTerm(followingColor)
-    val t = trumpColorTerm(trump)
-    query(
-      s"best_playable_card($h, $tbl, $w, $f, $t, $playerBid, $playerTrick, $remainingPlayers, $tableOverbid, BestCard)",
-      "BestCard"
-    ).orElse(
-      query(
-        s"best_playable_card($h, $w, $f, $t, $playerBid, $playerTrick, BestCard)",
-        "BestCard"
-      )
-    ).flatMap(term => hand.toList.find(cardTerm(_) == term.toString))
-
-  /** Queries `best_impossible_card/13` (falling back to `bestPlayableCard`) with trick history & void inference. */
-  def bestImpossibleCard(
-      hand: Hand,
-      tableCards: List[Card],
+      tablePlays: List[(PlayerId, Card)],
       trickHistory: List[Table],
-      trumpCard: Option[Card],
-      winningCard: Option[Card],
-      followingColor: Option[Card.Color],
       trump: Trump,
-      playerBid: Bid,
-      playerTrick: Trick,
-      remainingOpps: List[(PlayerId, Int)],
-      allOpps: List[(PlayerId, Int)],
-      tableOverbid: Int = 0
+      myBid: Bid,
+      myTricks: Trick,
+      remainingOpps: List[PlayerId],
+      allOpps: List[OppSnapshot],
+      roundNumber: Int,
+      maxRounds: Int,
+      turnOrder: List[PlayerId],
+      myPid: PlayerId,
+      scores: List[(PlayerId, Int)],
+      seed: Int
   ): Option[Card] =
-    val h = cardsTerm(hand.toList)
-    val tbl = cardsTerm(tableCards)
-    val hist = trickHistoryTerm(trickHistory)
-    val tc = cardTerm(trumpCard)
-    val w = cardTerm(winningCard)
-    val f = colorTerm(followingColor)
-    val t = trumpColorTerm(trump)
-    val remOpps = opponentsTerm(remainingOpps)
-    val allOppsT = opponentsTerm(allOpps)
-    query(
-      s"best_impossible_card($h, $tbl, $hist, $tc, $w, $f, $t, $playerBid, $playerTrick, $remOpps, $allOppsT, $tableOverbid, BestCard)",
-      "BestCard"
-    ).flatMap(term => hand.toList.find(cardTerm(_) == term.toString))
-      .orElse(
-        bestPlayableCard(
-          hand = hand,
-          winningCard = winningCard,
-          followingColor = followingColor,
-          trump = trump,
-          playerBid = playerBid,
-          playerTrick = playerTrick,
-          tableCards = tableCards,
-          remainingPlayers = remainingOpps.size,
-          tableOverbid = tableOverbid
-        )
-      )
+    val psT = playStateTerm(
+      hand = hand.toList,
+      tablePlays = tablePlays,
+      trickHistory = trickHistory,
+      trump = trump,
+      myBid = myBid,
+      myTricks = myTricks,
+      remainingOpps = remainingOpps,
+      allOpps = allOpps
+    )
+    val ctxT = gameCtxTerm(roundNumber, maxRounds, turnOrder, myPid, scores)
+    query(s"play_card(${difficultyTerm(difficulty)}, $psT, $ctxT, $seed, BestCard)", "BestCard")
+      .flatMap: term =>
+        val normalized = normalizeTerm(term)
+        hand.toList.find(cardTerm(_) == normalized)
 
-  /** Helper to execute a goal and extract a specific variable from the solution. */
-  private def query[B](goal: String, extractTerm: String): Option[Term] =
-    prologEngine(goal)
-      .find(_.isSuccess)
-      .flatMap(solution => PrologEngine.extractVars(solution).get(extractTerm))
+  /** Executes a synchronized Prolog query and extracts the requested variable binding. */
+  private def query(goal: String, extractTerm: String): Option[Term] =
+    prologEngine.synchronized:
+      prologEngine(goal)
+        .find(_.isSuccess)
+        .flatMap(solution => PrologEngine.extractVars(solution).get(extractTerm))
+
+  private def normalizeTerm(term: Term): String =
+    term.toString.replace(" ", "").replace("'", "")
 
 object WizardPrologEngine:
-  val theoryResources: Seq[String] = Seq(
-    "prolog/utils.pl",
-    "prolog/domain.pl",
-    "prolog/rules.pl",
-    "prolog/basic_strategy.pl",
-    "prolog/strategy.pl",
-    "prolog/impossible.pl",
-    "prolog/api.pl"
+  private val coreResources: Seq[String] = Seq(
+    "prolog/core/utils.pl",
+    "prolog/core/domain.pl",
+    "prolog/core/rules.pl",
+    "prolog/core/belief.pl"
   )
+
+  private val engineResources: Seq[String] = Seq(
+    "prolog/engines/bidding_ev.pl",
+    "prolog/engines/tree_search.pl"
+  )
+
+  val theoryResources: Seq[String] =
+    coreResources ++ engineResources ++ Seq(
+      "prolog/tiers/tier_dumb.pl",
+      "prolog/tiers/tier_hard.pl",
+      "prolog/tiers/tier_impossible.pl",
+      "prolog/api.pl"
+    )
 
   lazy val defaultTheory: Theory = PrologEngine.loadFromResources(theoryResources)

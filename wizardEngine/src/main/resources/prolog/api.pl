@@ -1,33 +1,21 @@
-% WIZARD API -> Thin deterministic facade exposed to WizardPrologEngine
+% WIZARD API -> Unified facade for dumb / hard / impossible tiers
 
-% choose_trump(+Hand, -TrumpColor)
-choose_trump(Hand, TrumpColor) :-
-    strategy_choose_trump(Hand, TrumpColor), !.
+% choose_trump(+Difficulty, +Hand, +GameCtx, +Seed, -TrumpColor).
+choose_trump(dumb, Hand, GameCtx, Seed, TrumpColor) :- !, dumb_tier_choose_trump(Hand, GameCtx, Seed, TrumpColor).
+choose_trump(hard, Hand, GameCtx, Seed, TrumpColor) :- !, hard_tier_choose_trump(Hand, GameCtx, Seed, TrumpColor).
+choose_trump(impossible, Hand, GameCtx, Seed, TrumpColor) :- !, impossible_tier_choose_trump(Hand, GameCtx, Seed, TrumpColor).
 
-% place_bid(+Hand, +TrumpColor, +TotalPlayers, +BidsPlaced, +OtherBidsSum, -Bid)
-place_bid(Hand, TrumpColor, TotalPlayers, BidsPlaced, OtherBidsSum, Bid) :-
-    strategy_place_bid(Hand, TrumpColor, TotalPlayers, BidsPlaced, OtherBidsSum, Bid), !.
+% place_bid(+Difficulty, +BidState, +GameCtx, +Seed, -Bid).
+place_bid(dumb, BidState, GameCtx, Seed, Bid) :- !, dumb_tier_place_bid(BidState, GameCtx, Seed, Bid).
+place_bid(hard, BidState, GameCtx, Seed, Bid) :- !, hard_tier_place_bid(BidState, GameCtx, Seed, Bid).
+place_bid(impossible, BidState, GameCtx, Seed, Bid) :- !, impossible_tier_place_bid(BidState, GameCtx, Seed, Bid).
 
-% place_bid(+Hand, +TrumpColor, -Bid) -> legacy compatibility
-place_bid(Hand, TrumpColor, Bid) :-
-    place_bid(Hand, TrumpColor, 4, 0, 0, Bid).
+% adjust_bid(+Difficulty, +BidState, +GameCtx, +RejectedBid, +Seed, -FinalBid).
+adjust_bid(dumb, BidState, GameCtx, RejectedBid, Seed, FinalBid) :- !, dumb_tier_adjust_bid(BidState, GameCtx, RejectedBid, Seed, FinalBid).
+adjust_bid(hard, BidState, GameCtx, RejectedBid, Seed, FinalBid) :- !, hard_tier_adjust_bid(BidState, GameCtx, RejectedBid, Seed, FinalBid).
+adjust_bid(impossible, BidState, GameCtx, RejectedBid, Seed, FinalBid) :- !, impossible_tier_adjust_bid(BidState, GameCtx, RejectedBid, Seed, FinalBid).
 
-% adjust_bid(+Hand, +TrumpColor, +TotalPlayers, +BidsPlaced, +OtherBidsSum, +RejectedBid, -FinalBid)
-adjust_bid(Hand, TrumpColor, TotalPlayers, BidsPlaced, OtherBidsSum, RejectedBid, FinalBid) :-
-    strategy_adjust_bid(Hand, TrumpColor, TotalPlayers, BidsPlaced, OtherBidsSum, RejectedBid, FinalBid), !.
-
-% adjust_bid(+Hand, +RejectedBid, -FinalBid) -> legacy compatibility
-adjust_bid(Hand, RejectedBid, FinalBid) :-
-    adjust_bid(Hand, none, 4, 0, 0, RejectedBid, FinalBid).
-
-% best_playable_card(+Hand, +TableCards, +WinningCard, +FollowingColor, +TrumpColor, +Bids, +Tricks, +RemainingPlayers, +TableOverbid, -BestCard)
-best_playable_card(Hand, TableCards, WinningCard, FollowingColor, TrumpColor, Bids, Tricks, RemainingPlayers, TableOverbid, BestCard) :-
-    strategy_best_card(Hand, TableCards, WinningCard, FollowingColor, TrumpColor, Bids, Tricks, RemainingPlayers, TableOverbid, BestCard), !.
-
-% best_playable_card(+Hand, +WinningCard, +FollowingColor, +TrumpColor, +Bids, +Tricks, -BestCard) -> legacy compatibility
-best_playable_card(Hand, WinningCard, FollowingColor, TrumpColor, Bids, Tricks, BestCard) :-
-    best_playable_card(Hand, [], WinningCard, FollowingColor, TrumpColor, Bids, Tricks, 0, 0, BestCard).
-
-% best_impossible_card(+Hand, +TableCards, +TrickHistory, +TrumpCard, +WinningCard, +FollowingColor, +TrumpColor, +Bids, +Tricks, +RemainingOpps, +AllOpps, +TableOverbid, -BestCard)
-best_impossible_card(Hand, TableCards, TrickHistory, TrumpCard, WinningCard, FollowingColor, TrumpColor, Bids, Tricks, RemainingOpps, AllOpps, TableOverbid, BestCard) :-
-    imp_strategy_best_card(Hand, TableCards, TrickHistory, TrumpCard, WinningCard, FollowingColor, TrumpColor, Bids, Tricks, RemainingOpps, AllOpps, TableOverbid, BestCard), !.
+% play_card(+Difficulty, +PlayState, +GameCtx, +Seed, -BestCard).
+play_card(dumb, PlayState, GameCtx, Seed, BestCard) :- !, dumb_tier_play_card(PlayState, GameCtx, Seed, BestCard).
+play_card(hard, PlayState, GameCtx, Seed, BestCard) :- !, hard_tier_play_card(PlayState, GameCtx, Seed, BestCard).
+play_card(impossible, PlayState, GameCtx, Seed, BestCard) :- !, impossible_tier_play_card(PlayState, GameCtx, Seed, BestCard).

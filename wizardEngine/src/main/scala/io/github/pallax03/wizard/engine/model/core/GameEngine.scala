@@ -318,7 +318,7 @@ object GameEngine:
       .prepend(ProgressEvent.RoundScored(updatedCore.playersIds, updatedScoreboard))
 
   private def nextRoundOrEnd(core: ServerCoreState): GameEngine =
-    if core.round.isLastRound(core.playersIds) then
+    if core.round.isLastRound(core.playersIds.size) then
       GameState
         .Ended(core.playersIds, core.scoreboard)
         .toGameEngine(LifecycleEvent.GameEnded(core.playersIds, core.scoreboard))

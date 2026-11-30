@@ -53,7 +53,7 @@ class TestRoundManager extends AnyWordSpec with Matchers:
         hands.getHand(p1).toList should have length 20
         trump shouldBe Trump.Absent
         deckAfter.cards shouldBe empty
-        maxRound.isLastRound(playersIds) shouldBe true
+        maxRound.isLastRound(playersIds.size) shouldBe true
 
       "popped trump should not be in deck or in any player's hand" in:
         val initialDeck = Deck.create()

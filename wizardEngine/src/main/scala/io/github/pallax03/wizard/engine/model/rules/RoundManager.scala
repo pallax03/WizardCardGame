@@ -13,6 +13,9 @@ import io.github.pallax03.wizard.engine.model.core.{GameActionError, GameExcepti
 /** Manages game round lifecycle operations, player turns, card dealing, and state initialization. */
 object RoundManager:
 
+  def getMaxRound(totPlayers: Int): Round =
+    Deck.TOTAL_SIZE / totPlayers
+
   extension (playersIds: List[PlayerId])
     /**
      * Returns the next player in clockwise cyclic turn order.
@@ -43,11 +46,11 @@ object RoundManager:
      * Wizard matches end when the entire 60-card deck is distributed as evenly as possible:
      * `Deck.TOTAL_SIZE / playerCount` (e.g. 20 rounds for 3 players, 15 for 4, 12 for 5, 10 for 6).
      *
-     * @param playersIds the list of participating player IDs.
+     * @param totPlayers number of the total players.
      * @return `true` if this is the final round of the game, `false` otherwise.
      */
-    def isLastRound(playersIds: List[PlayerId]): Boolean =
-      round == (Deck.TOTAL_SIZE / playersIds.size)
+    def isLastRound(totPlayers: Int): Boolean =
+      round == getMaxRound(totPlayers)
 
     /**
      * Purely functional state action that deals hands to all players and cuts the trump card from the deck.

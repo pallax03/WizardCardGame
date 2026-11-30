@@ -1,11 +1,9 @@
-package io.github.pallax03.wizard.application.bot.strategy.arena
+package io.github.pallax03.wizard.application.bot.strategy.arena.runner
 
 import io.github.pallax03.wizard.application.bot.strategy.{BotStrategy, PrologBotStrategy}
 import io.github.pallax03.wizard.engine.adapters.prolog.{TrackingPrologAdapter, WizardPrologEngine}
 import io.github.pallax03.wizard.engine.lobby.BotsDifficulty
 import io.github.pallax03.wizard.engine.ports.InboundPort
-
-import alice.tuprolog.Theory
 
 final case class SeatInstance(
     strategy: BotStrategy,
@@ -16,22 +14,16 @@ final case class SeatInstance(
 final case class ArenaSeat(name: String, instantiate: InboundPort => SeatInstance)
 
 object ArenaSeat:
-  val dumbName = "DumbBot"
-  def dumb: ArenaSeat = prolog(dumbName, difficulty = BotsDifficulty.Dumb)
-  val prologName = "PrologBot"
-  def prolog: ArenaSeat = prolog(prologName)
+  def dumb: ArenaSeat = createBot(BotsDifficulty.Dumb)
+  def hard: ArenaSeat = createBot(BotsDifficulty.Hard)
+  def impossible: ArenaSeat = createBot(BotsDifficulty.Impossible)
 
-  def prolog(
-      name: String,
-      theory: Theory = WizardPrologEngine.defaultTheory,
+  def createBot(
       difficulty: BotsDifficulty = BotsDifficulty.Hard
   ): ArenaSeat =
-    val theorySource = theory.toString
-    val localEngine = ThreadLocal.withInitial(() =>
-      WizardPrologEngine(Theory.parseWithStandardOperators(theorySource))
-    )
+    val localEngine = ThreadLocal.withInitial(() => WizardPrologEngine())
     ArenaSeat(
-      name,
+      difficulty.toString.toLowerCase,
       inbound =>
         val adapter = new TrackingPrologAdapter(inbound, localEngine.get())
         SeatInstance(
@@ -41,16 +33,10 @@ object ArenaSeat:
         )
     )
 
-  val impossibleName = "Impossible"
-  def impossible: ArenaSeat = impossible(impossibleName)
-  def impossible(name: String, theory: Theory = WizardPrologEngine.defaultTheory): ArenaSeat =
-    prolog(name, theory, BotsDifficulty.Impossible)
-
   extension (seat: ArenaSeat)
-    infix def named(label: String): ArenaSeat = seat.copy(name = label)
     infix def -(other: ArenaSeat): List[ArenaSeat] = List(seat, other)
     infix def vs(other: ArenaSeat): List[ArenaSeat] = List(seat, other, seat, other)
-    def versus(other: ArenaSeat, players: Int): List[ArenaSeat] =
+    infix def vs(other: ArenaSeat)(players: Int): List[ArenaSeat] =
       (0 until players).toList.map(i => if i % 2 == 0 then seat else other)
 
   extension (count: Int) infix def x(seat: ArenaSeat): List[ArenaSeat] = List.fill(count)(seat)
