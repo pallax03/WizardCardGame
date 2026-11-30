@@ -1,6 +1,9 @@
 package io.github.pallax03.wizard.application.bot.strategy.arena.metrics
 
-import io.github.pallax03.wizard.application.bot.strategy.arena.metrics.MetricsModels.{BotBenchmarkStats, PairedDelta}
+import io.github.pallax03.wizard.application.bot.strategy.arena.metrics.MetricsModels.{
+  BotBenchmarkStats,
+  PairedDelta
+}
 
 object MetricsFormatter:
   def formatReport(stats: List[BotBenchmarkStats]): String =

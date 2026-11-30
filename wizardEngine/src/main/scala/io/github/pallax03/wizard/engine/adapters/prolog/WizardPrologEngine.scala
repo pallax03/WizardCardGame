@@ -77,7 +77,10 @@ class WizardPrologEngine(theory: Theory = WizardPrologEngine.defaultTheory):
   ): Option[Bid] =
     val bsT = bidStateTerm(hand.toList, trump, seatIndex, bidsPlaced, otherBidsSum, oppBids)
     val ctxT = gameCtxTerm(roundNumber, maxRounds, turnOrder, myPid, scores)
-    query(s"adjust_bid(${difficultyTerm(difficulty)}, $bsT, $ctxT, $rejectedBid, $seed, FinalBid)", "FinalBid")
+    query(
+      s"adjust_bid(${difficultyTerm(difficulty)}, $bsT, $ctxT, $rejectedBid, $seed, FinalBid)",
+      "FinalBid"
+    )
       .flatMap(term => normalizeTerm(term).toIntOption)
 
   /** Queries `play_card/5` for the given difficulty tier. */

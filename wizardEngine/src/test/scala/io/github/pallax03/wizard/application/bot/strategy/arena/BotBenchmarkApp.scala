@@ -1,19 +1,19 @@
 package io.github.pallax03.wizard.application.bot.strategy.arena
 
+import scala.concurrent.ExecutionContext.Implicits.global
+
 import io.github.pallax03.wizard.application.bot.strategy.arena.runner.BotSelfPlayArena.*
 import io.github.pallax03.wizard.engine.model.rules.RoundManager.getMaxRound
-
-import scala.concurrent.ExecutionContext.Implicits.global
 
 /** CLI entry point for on-demand duplicate-deal bot benchmarks (`sbt benchmark`). */
 object BotBenchmarkApp:
 
   private final case class Config(
-                                   preset: BenchmarkPreset = BenchmarkPreset.Ladder,
-                                   deals: Int = 30,
-                                   seed: Long = 42L,
-                                   showHelp: Boolean = false
-                                 )
+      preset: BenchmarkPreset = BenchmarkPreset.Ladder,
+      deals: Int = 30,
+      seed: Long = 42L,
+      showHelp: Boolean = false
+  )
 
   def main(args: Array[String]): Unit =
     val cfg = parseArgs(args.toList, Config())
@@ -38,7 +38,9 @@ object BotBenchmarkApp:
       BenchmarkPreset.fromCli(name) match
         case Some(p) => parseArgs(tail, acc.copy(preset = p))
         case None =>
-          throw new IllegalArgumentException(s"Unknown argument: $name (run: sbt \"benchmark help\")")
+          throw new IllegalArgumentException(
+            s"Unknown argument: $name (run: sbt \"benchmark help\")"
+          )
 
   private def printUsage(): Unit =
     println("Usage: sbt \"benchmark [preset] [--deals <int> | --max_deals] [--seed <long>]\"\n")

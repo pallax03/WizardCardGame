@@ -15,7 +15,7 @@ object RoundManager:
 
   def getMaxRound(totPlayers: Int): Round =
     Deck.TOTAL_SIZE / totPlayers
-  
+
   extension (playersIds: List[PlayerId])
     /**
      * Returns the next player in clockwise cyclic turn order.

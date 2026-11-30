@@ -1,12 +1,17 @@
 package io.github.pallax03.wizard.application.bot.strategy.arena.runner
 
 import java.util.concurrent.Executors
+
 import scala.collection.mutable
 import scala.concurrent.duration.*
 import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.util.Random
+
 import io.github.pallax03.wizard.application.bot.strategy.arena.metrics.*
-import io.github.pallax03.wizard.application.bot.strategy.arena.metrics.MetricsModels.{SeatMatchResult, TournamentReport}
+import io.github.pallax03.wizard.application.bot.strategy.arena.metrics.MetricsModels.{
+  SeatMatchResult,
+  TournamentReport
+}
 import io.github.pallax03.wizard.engine.lobby.defaultLobbyId
 import io.github.pallax03.wizard.engine.model.basic.bidding.Bid
 import io.github.pallax03.wizard.engine.model.basic.cards.Deck
@@ -21,24 +26,24 @@ import io.github.pallax03.wizard.engine.ports.InMemoryInboundPort
 object BotSelfPlayArena:
 
   private final case class RoundOutcome(
-                                         scoreboard: Scoreboard,
-                                         bids: Map[PlayerId, Bid],
-                                         tricks: Map[PlayerId, Int]
-                                       )
+      scoreboard: Scoreboard,
+      bids: Map[PlayerId, Bid],
+      tricks: Map[PlayerId, Int]
+  )
 
   extension (seats: List[ArenaSeat])
     def play(deals: Int, seed: Long = 42L)(using ExecutionContext): TournamentReport =
       MetricsAggregator.aggregateReport(runDuplicateDeals(seats, deals, seed))
 
   private def runDuplicateDeals(
-                                 seats: List[ArenaSeat],
-                                 deals: Int,
-                                 seed: Long
-                               )(using ExecutionContext): Seq[SeatMatchResult] =
+      seats: List[ArenaSeat],
+      deals: Int,
+      seed: Long
+  )(using ExecutionContext): Seq[SeatMatchResult] =
     val totalRounds = getMaxRound(seats.size)
     val rng = new Random(seed)
     val dealDecks = (0 until deals).map(d => d -> IndexedSeq.fill(totalRounds)(Deck.create(rng)))
-    
+
     val runSingleDeal: ((Int, IndexedSeq[Deck])) => Seq[SeatMatchResult] = (dealId, decks) =>
       seats.indices.flatMap: rot =>
         val rotatedSeats = seats.drop(rot) ++ seats.take(rot)
@@ -55,10 +60,10 @@ object BotSelfPlayArena:
       finally pool.shutdown()
 
   private def playMatch(
-                         seats: List[ArenaSeat],
-                         decks: IndexedSeq[Deck],
-                         dealId: Int
-                       )(using ExecutionContext): List[SeatMatchResult] =
+      seats: List[ArenaSeat],
+      decks: IndexedSeq[Deck],
+      dealId: Int
+  )(using ExecutionContext): List[SeatMatchResult] =
     require(seats.size >= 3 && seats.size <= 6, s"Wizard requires 3-6 players, got ${seats.size}")
     val totalRounds = getMaxRound(seats.size)
 
@@ -103,34 +108,36 @@ object BotSelfPlayArena:
     val maxScore = finalScores.values.max
     val winnerCount = finalScores.values.count(_ == maxScore)
 
-    playerIds.zip(seats).map: (pid, seat) =>
-      val score = finalScores(pid)
-      val inst = instances(pid)
-      SeatMatchResult(
-        name = seat.name,
-        score = score,
-        winShare = if score == maxScore then 1.0 / winnerCount else 0.0,
-        exactBids = exactBids(pid),
-        totalRounds = totalRounds,
-        bidAbsErrorSum = bidAbsErrors(pid),
-        bidBiasSum = bidBiases(pid),
-        aiDecisions = inst.decisions(),
-        aiFallbacks = inst.fallbacks(),
-        latenciesNanos = latencies(pid).toVector,
-        dealId = dealId
-      )
+    playerIds
+      .zip(seats)
+      .map: (pid, seat) =>
+        val score = finalScores(pid)
+        val inst = instances(pid)
+        SeatMatchResult(
+          name = seat.name,
+          score = score,
+          winShare = if score == maxScore then 1.0 / winnerCount else 0.0,
+          exactBids = exactBids(pid),
+          totalRounds = totalRounds,
+          bidAbsErrorSum = bidAbsErrors(pid),
+          bidBiasSum = bidBiases(pid),
+          aiDecisions = inst.decisions(),
+          aiFallbacks = inst.fallbacks(),
+          latenciesNanos = latencies(pid).toVector,
+          dealId = dealId
+        )
 
   @scala.annotation.tailrec
   private def stepRound(
-                         state: ServerGameState,
-                         invitationOpt: Option[InvitationEvent],
-                         inbound: InMemoryInboundPort,
-                         instances: Map[PlayerId, SeatInstance],
-                         latencies: Map[PlayerId, mutable.ArrayBuffer[Long]],
-                         roundIdx: Int,
-                         bids: Map[PlayerId, Bid] = Map.empty,
-                         tricks: Map[PlayerId, Int] = Map.empty.withDefaultValue(0)
-                       )(using ExecutionContext): RoundOutcome =
+      state: ServerGameState,
+      invitationOpt: Option[InvitationEvent],
+      inbound: InMemoryInboundPort,
+      instances: Map[PlayerId, SeatInstance],
+      latencies: Map[PlayerId, mutable.ArrayBuffer[Long]],
+      roundIdx: Int,
+      bids: Map[PlayerId, Bid] = Map.empty,
+      tricks: Map[PlayerId, Int] = Map.empty.withDefaultValue(0)
+  )(using ExecutionContext): RoundOutcome =
     val inv = invitationOpt.getOrElse(
       throw new AssertionError(s"Missing invitation in round $roundIdx for state $state")
     )
@@ -144,10 +151,12 @@ object BotSelfPlayArena:
     )
     latencies(pid).addOne(System.nanoTime() - startNs)
 
-    val flow = GameEngine.processAction(state, action).fold(
-      err => throw new AssertionError(s"Illegal bot action $action in round $roundIdx: $err"),
-      identity
-    )
+    val flow = GameEngine
+      .processAction(state, action)
+      .fold(
+        err => throw new AssertionError(s"Illegal bot action $action in round $roundIdx: $err"),
+        identity
+      )
 
     val nextBids = flow.events
       .collectFirst { case ActionEvent.BidPlaced(p, b) => bids.updated(p, b) }
@@ -160,6 +169,15 @@ object BotSelfPlayArena:
       case Some(sb) => RoundOutcome(sb, nextBids, nextTricks)
       case None =>
         val nextInv = flow.events.collectFirst { case i: InvitationEvent => i }
-        stepRound(flow.state, nextInv, inbound, instances, latencies, roundIdx, nextBids, nextTricks)
+        stepRound(
+          flow.state,
+          nextInv,
+          inbound,
+          instances,
+          latencies,
+          roundIdx,
+          nextBids,
+          nextTricks
+        )
 
 export BotSelfPlayArena.*

@@ -14,16 +14,14 @@ final case class SeatInstance(
 final case class ArenaSeat(name: String, instantiate: InboundPort => SeatInstance)
 
 object ArenaSeat:
-  def dumb: ArenaSeat       = createBot(BotsDifficulty.Dumb)
-  def hard: ArenaSeat       = createBot(BotsDifficulty.Hard)
+  def dumb: ArenaSeat = createBot(BotsDifficulty.Dumb)
+  def hard: ArenaSeat = createBot(BotsDifficulty.Hard)
   def impossible: ArenaSeat = createBot(BotsDifficulty.Impossible)
 
   def createBot(
       difficulty: BotsDifficulty = BotsDifficulty.Hard
   ): ArenaSeat =
-    val localEngine = ThreadLocal.withInitial(() =>
-      WizardPrologEngine()
-    )
+    val localEngine = ThreadLocal.withInitial(() => WizardPrologEngine())
     ArenaSeat(
       difficulty.toString.toLowerCase,
       inbound =>
