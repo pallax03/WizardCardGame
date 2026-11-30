@@ -1,3 +1,10 @@
+# [1.8.0](https://github.com/pallax03/WizardCardGame/compare/v1.7.0...v1.8.0) (2026-11-30)
+
+
+### Features
+
+* **ai:** improve prolog theories and fixup ([#241](https://github.com/pallax03/WizardCardGame/issues/241)) ([b349e85](https://github.com/pallax03/WizardCardGame/commit/b349e85712b546c912e23b472903bed745c0de9c)), closes [#240](https://github.com/pallax03/WizardCardGame/issues/240) [#221](https://github.com/pallax03/WizardCardGame/issues/221) [#222](https://github.com/pallax03/WizardCardGame/issues/222)
+
 # [1.7.0](https://github.com/pallax03/WizardCardGame/compare/v1.6.1...v1.7.0) (2026-11-29)
 
 
