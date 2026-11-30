@@ -32,6 +32,7 @@ object PrologEngine:
    */
   def buildEngine(theory: Theory): String => LazyList[SolveInfo] =
     val solver = Prolog()
+    solver.solve("set_prolog_flag(occursCheck, off).")
     solver.setTheory(theory)
     goal =>
       val iterable = new Iterable[SolveInfo]:
