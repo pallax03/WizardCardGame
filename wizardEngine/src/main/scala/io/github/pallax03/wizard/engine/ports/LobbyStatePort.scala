@@ -4,7 +4,6 @@ import scala.concurrent.Future
 
 import io.github.pallax03.wizard.engine.lobby.*
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
-import io.github.pallax03.wizard.engine.model.events.SystemEvent
 
 /**
  * Distributed persistence port managing lobby room states across the cluster.

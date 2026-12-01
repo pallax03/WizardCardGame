@@ -47,6 +47,8 @@ class TestApiDocsRoutes extends AnyWordSpec with Matchers with HttpTestDSL:
       yaml should include("Trump")
       yaml should include("ErrorResponse")
       yaml should include("BoundsErrorResponse")
+      yaml should include("BotTone")
+      yaml should include("/bots/{botId}/tone")
 
     "expose versioned WebSocket channel in AsyncAPI and Vert.x router" in:
       WebSocketEndpoints.vertxRoutePath shouldBe ApiSupport.WsLobbyRoutePattern
@@ -60,8 +62,11 @@ class TestApiDocsRoutes extends AnyWordSpec with Matchers with HttpTestDSL:
       val yaml = asyncApi.toYaml
       yaml should include("WizardEvent")
       yaml should include("SystemEvent")
+      yaml should include("BotToneChangedFields")
+      yaml should include("BotTone")
       yaml should include("ChatMessage")
       yaml should include("GameStarted")
+      yaml should include("RoundStarted")
 
     "map LobbyError variants consistently via ApiSupport.statusCodeFor" in:
       ApiSupport.statusCodeFor(LobbyError.LobbyNotFound) shouldBe StatusCode.NotFound

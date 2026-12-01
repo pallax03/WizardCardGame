@@ -42,11 +42,11 @@ trait HttpTestDSL extends ScalaFutures with EitherValues:
   ): Unit =
     val options = CustomiseInterceptors[Future, Any](_ => ())
       .exceptionHandler(ApiSupport.exceptionHandler)
-    given Backend[Future] =
+    val backend: Backend[Future] =
       TapirStubInterpreter(options, BackendStub.asynchronousFuture)
         .whenServerEndpointsRunLogic(endpoints)
         .backend()
-    test
+    test(using backend)
 
   def get(path: String, bearer: String = "")(using Backend[Future]): HttpResponse =
     send(basicRequest.get(uri(path)), bearer)
@@ -58,6 +58,11 @@ trait HttpTestDSL extends ScalaFutures with EitherValues:
       Backend[Future]
   ): HttpResponse =
     sendJson(basicRequest.post(uri(path)), body, bearer)
+
+  def patchJson[A: Encoder](path: String, body: A, bearer: String = "")(using
+      Backend[Future]
+  ): HttpResponse =
+    sendJson(basicRequest.patch(uri(path)), body, bearer)
 
   def deleteJson[A: Encoder](path: String, body: A, bearer: String = "")(using
       Backend[Future]

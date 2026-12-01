@@ -27,6 +27,7 @@ enum LobbyError:
   case Full, GameInProgress, GamePaused, NotEnoughPlayers, PlayersOffline,
     LobbyNotFound, GameNotFound, NotAuthenticated
   case PlayerNotFound(playerId: PlayerId)
+  case NotABot(playerId: PlayerId)
   case GameActionRejected(err: GameActionError)
   case IAHintError(err: AIError)
   case ConfigurationInvalid(err: ConfigurationErrors)
@@ -132,6 +133,21 @@ case class Lobby(
 
   def resetStrikes(playerId: PlayerId): Either[LobbyError, Lobby] =
     modifyPlayer(playerId)(_.copy(strikes = 0))
+
+  /**
+   * Updates the conversational [[BotTone]] for a bot-controlled seat (native or AFK replacement).
+   *
+   * @return `(previousTone, updatedLobby)` on success, or `PlayerNotFound` / `NotABot`.
+   */
+  def updateBotTone(botId: PlayerId, newTone: BotTone): Either[LobbyError, (BotTone, Lobby)] =
+    players.find(_.id == botId) match
+      case None => Left(LobbyError.PlayerNotFound(botId))
+      case Some(player) =>
+        player.bot match
+          case None => Left(LobbyError.NotABot(botId))
+          case Some(cfg) =>
+            modifyPlayer(botId)(_.copy(bot = Some(cfg.copy(tone = newTone))))
+              .map(updated => (cfg.tone, updated))
 
   /**
    * Replaces all currently disconnected human players with automated bots to unblock the game.

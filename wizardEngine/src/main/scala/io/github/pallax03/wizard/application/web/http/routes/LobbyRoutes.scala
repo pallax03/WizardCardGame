@@ -6,7 +6,6 @@ import io.github.pallax03.wizard.application.web.http.*
 import io.github.pallax03.wizard.application.web.http.endpoints.*
 import io.github.pallax03.wizard.engine.lobby.*
 import io.github.pallax03.wizard.engine.model.core.AbortedGameException
-import io.github.pallax03.wizard.engine.model.events.SystemEvent
 import io.github.pallax03.wizard.engine.ports.{InboundPort, LobbyStatePort}
 
 import sttp.tapir.server.ServerEndpoint
@@ -65,9 +64,7 @@ class LobbyRoutes(
         LobbyStateResponse(
           lobbyId,
           lobby.status,
-          lobby.players.map(p =>
-            PublicPlayerInfo(p.id, p.name, p.difficulty, p.isOnline, p.strikes)
-          ),
+          lobby.players.map(PublicPlayerInfo.from),
           lobby.configuration,
           lobby.createdAt
         )
@@ -187,6 +184,27 @@ class LobbyRoutes(
         }.value
       }
 
+  private val updateBotToneEndpoint: ServerEndpoint[Any, Future] =
+    LobbyEndpoints.updateBotTone
+      .serverSecurityLogicSuccess(Future.successful)
+      .serverLogic { secret => (lobbyId, botId, req) =>
+        EitherT(lobbyStatePort.updateAuthLobby[PublicPlayerInfo](lobbyId, secret) {
+          (caller, lobby) =>
+            lobby.updateBotTone(botId, req.tone).flatMap { (oldTone, updatedLobby) =>
+              updatedLobby.players
+                .find(_.id == botId)
+                .toRight(LobbyError.PlayerNotFound(botId))
+                .map { updatedBot =>
+                  val event =
+                    if oldTone != req.tone then
+                      Some(SystemEvent.botToneChanged(botId, oldTone, req.tone, caller.id))
+                    else None
+                  (PublicPlayerInfo.from(updatedBot), updatedLobby, event)
+                }
+            }
+        }).value
+      }
+
   val all: List[ServerEndpoint[Any, Future]] = List(
     createLobbyEndpoint,
     joinLobbyEndpoint,
@@ -196,5 +214,6 @@ class LobbyRoutes(
     returnLobbyEndpoint,
     updateConfigurationEndpoint,
     removePlayerEndpoint,
+    updateBotToneEndpoint,
     getPlayerGameEndpoint
   )

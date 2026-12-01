@@ -3,12 +3,11 @@ package io.github.pallax03.wizard.application.timer
 import io.vertx.redis.client.Command
 
 import io.github.pallax03.wizard.codecs.engine.lobby.LobbyPlayerCodecs.given
-import io.github.pallax03.wizard.codecs.engine.model.SystemEventCodecs.given
+import io.github.pallax03.wizard.codecs.engine.lobby.SystemEventCodecs.given
 import io.github.pallax03.wizard.codecs.syntax.CodecSyntax.*
 import io.github.pallax03.wizard.engine.adapters.redis.StubRedis
 import io.github.pallax03.wizard.engine.lobby.*
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
-import io.github.pallax03.wizard.engine.model.events.SystemEvent
 import io.github.pallax03.wizard.engine.ports.{
   InMemoryLobbyStatePort,
   InMemoryPubSubPort,
@@ -86,7 +85,7 @@ class TestTurnTimerVerticle extends AnyWordSpec with Matchers with OptionValues 
       "apply strike-decayed TTL for active human players" in:
         val lobby = (human(humanId).withStrikes(1) - bot(botId) - bot(otherBotId))
           .asLobby(LobbyStatus.IN_GAME)
-          .copy(configuration = GameConfiguration(timer = 30))
+          .copy(configuration = GameConfiguration())
         val (verticle, _, redis, _, _) = createHarness(lobby)
 
         verticle.handleTurnEvent(LobbyPlayer(defaultLobbyId, humanId).toJson).futureValue
@@ -133,7 +132,7 @@ class TestTurnTimerVerticle extends AnyWordSpec with Matchers with OptionValues 
       "increment strikes and force fallback for humans below maxStrikes" in:
         val lobby = (human(humanId) - bot(botId) - bot(otherBotId))
           .asLobby(LobbyStatus.IN_GAME)
-          .copy(configuration = GameConfiguration(maxStrikes = 2))
+          .copy(configuration = GameConfiguration())
         val (verticle, pubSub, _, inbound, lobbyPort) = createHarness(lobby)
 
         verticle.handleTurnTimeout(defaultLobbyId, humanId).futureValue
@@ -148,7 +147,7 @@ class TestTurnTimerVerticle extends AnyWordSpec with Matchers with OptionValues 
       "mark humans offline and emit SystemEvent.offline when maxStrikes is reached" in:
         val lobby = (human(humanId).withStrikes(1) - bot(botId) - bot(otherBotId))
           .asLobby(LobbyStatus.IN_GAME)
-          .copy(configuration = GameConfiguration(maxStrikes = 2))
+          .copy(configuration = GameConfiguration())
         val (verticle, pubSub, _, inbound, lobbyPort) = createHarness(lobby)
 
         verticle.handleTurnTimeout(defaultLobbyId, humanId).futureValue

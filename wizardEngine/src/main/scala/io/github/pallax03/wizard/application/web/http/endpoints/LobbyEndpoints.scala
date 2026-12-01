@@ -103,3 +103,18 @@ object LobbyEndpoints:
       .description("Removes playerId from lobbyId. Authenticated player must be in the lobby.")
       .in(jsonBody[PlayerId])
       .out(statusCode(StatusCode.NoContent))
+
+  /** PATCH /{lobbyId}/bots/{botId}/tone - update a bot's conversational tone live. */
+  val updateBotTone: Endpoint[
+    String,
+    (LobbyId, PlayerId, UpdateBotToneRequest),
+    LobbyError,
+    PublicPlayerInfo,
+    Any
+  ] =
+    secureBase.patch
+      .summary("Update bot tone")
+      .description("Updates a bot seat's dialogue tone live and broadcasts bot_tone_changed.")
+      .in("bots" / path[Int]("botId").map(PlayerId.apply)(_.toInt) / "tone")
+      .in(jsonBody[UpdateBotToneRequest])
+      .out(jsonBody[PublicPlayerInfo])
