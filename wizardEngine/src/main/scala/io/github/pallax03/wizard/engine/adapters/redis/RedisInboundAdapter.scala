@@ -76,30 +76,18 @@ class RedisInboundAdapter(
   private def applyWithCas[A](
       lobbyId: LobbyId,
       onMissing: => Future[A],
-      onExhausted: => Future[A],
-      attemptsLeft: Int = RedisCasScripts.MaxRetries
+      onExhausted: => Future[A]
   )(
       compute: ServerGameState => Future[Either[A, (GameEngine, PlayerId, A)]]
   ): Future[A] =
-    fetchRawGameState(lobbyId).flatMap:
-      case None => onMissing
-      case Some((raw, state)) =>
-        compute(state).flatMap:
-          case Left(shortCircuit) => Future.successful(shortCircuit)
-          case Right((newState, pid, result)) =>
-            RedisCasScripts
-              .tryCas(
-                redisClient,
-                RedisCasScripts.casGameScript,
-                ChannelsKeys.game(lobbyId),
-                raw,
-                newState.state.toJson
-              )
-              .flatMap:
-                case true => commitSideEffects(lobbyId, pid, newState).as(result)
-                case false if attemptsLeft > 1 =>
-                  applyWithCas(lobbyId, onMissing, onExhausted, attemptsLeft - 1)(compute)
-                case false => onExhausted
+    RedisCasScripts.casLoop(redisClient, ChannelsKeys.game(lobbyId), onExhausted):
+      case None => onMissing.map(Left(_))
+      case Some(raw) =>
+        compute(decodeGameState(raw)).map(
+          _.map((newState, pid, result) =>
+            (newState.state.toJson, result, () => commitSideEffects(lobbyId, pid, newState))
+          )
+        )
 
   /** @inheritdoc */
   override def getState(lobbyId: LobbyId, playerId: PlayerId): Future[Option[PlayerGameState]] =

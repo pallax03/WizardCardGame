@@ -20,13 +20,15 @@ import io.github.pallax03.wizard.util.{ChannelsKeys, RedisUtil}
  * Redis adapter for [[io.github.pallax03.wizard.engine.ports.LobbyStatePort]].
  *
  * Implements distributed lobby storage using Redis Key-Value and atomic Compare-And-Swap (CAS)
- * mutations via [[RedisCasScripts.casLobbyScript]].
+ * mutations via [[RedisCasScripts.casScript]] and [[RedisCasScripts.casLoop]].
  *
  * Concurrency Model:
- *  - On mutation (`updateLobby`, `addPlayer`, `setPlayerOnlineStatus`), reads current version.
- *  - Submits Lua script to update the record only if the version matches.
- *  - If a concurrent write modified the version, recursively retries the mutation.
- *  - Atomically broadcasts any resulting [[SystemEvent]] on `pubSubLobbyChannel` upon successful write.
+ *  - On mutation (`updateLobby`, `addPlayer`, `setPlayerOnlineStatus`), reads the raw JSON state.
+ *  - Skips the Redis write and [[SystemEvent]] broadcast if the serialized state is unchanged.
+ *  - Submits Lua script to update the record only if the raw JSON matches what was read.
+ *  - Retries up to [[RedisCasScripts.MaxRetries]] times on concurrent modification, then returns
+ *    `Left(LobbyError.InternalServerError("CAS_CONFLICT"))`.
+ *  - Broadcasts any resulting [[SystemEvent]] on `pubSubLobbyChannel` upon successful write.
  */
 class RedisLobbyStateAdapter(redisClient: Redis) extends LobbyStatePort:
 
@@ -65,23 +67,16 @@ class RedisLobbyStateAdapter(redisClient: Redis) extends LobbyStatePort:
   private def upsertLobby[A](lobbyId: LobbyId)(
       f: Option[Lobby] => Either[LobbyError, (A, Lobby, Option[SystemEvent])]
   ): Future[Either[LobbyError, A]] =
-    getLobby(lobbyId).flatMap: eitherLobby =>
-      val optLobby = eitherLobby.toOption
-      val expectedVersion = optLobby.map(_.version).getOrElse(0)
-      f(optLobby) match
-        case Left(err) => Future.successful(Left(err))
-        case Right((res, newLobby, eventOpt)) =>
-          RedisCasScripts
-            .tryCas(
-              redisClient,
-              RedisCasScripts.casLobbyScript,
-              ChannelsKeys.lobby(lobbyId),
-              expectedVersion.toString,
-              newLobby.toJson
-            )
-            .flatMap: updated =>
-              if updated then publishEventIfPresent(lobbyId, eventOpt).as(Right(res))
-              else upsertLobby(lobbyId)(f)
+    RedisCasScripts.casLoop[Either[LobbyError, A]](
+      redisClient,
+      ChannelsKeys.lobby(lobbyId),
+      Future.successful(Left(LobbyError.InternalServerError("CAS_CONFLICT")))
+    ): raw =>
+      Future.successful:
+        raw.traverse(_.decodeAs[Lobby]).left.map(_ => LobbyError.LobbyNotFound).flatMap(f) match
+          case Left(err) => Left(Left(err))
+          case Right((res, newLobby, ev)) =>
+            Right((newLobby.toJson, Right(res), () => publishEventIfPresent(lobbyId, ev)))
 
   /** @inheritdoc */
   override def updateLobby[A](lobbyId: LobbyId)(
@@ -113,7 +108,6 @@ class RedisLobbyStateAdapter(redisClient: Redis) extends LobbyStatePort:
             List.empty,
             LobbyStatus.WAITING,
             GameConfiguration(),
-            0,
             System.currentTimeMillis()
           )
         )
