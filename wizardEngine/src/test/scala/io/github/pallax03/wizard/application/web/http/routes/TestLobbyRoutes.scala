@@ -64,11 +64,62 @@ class TestLobbyRoutes extends AnyWordSpec with Matchers with OptionValues with H
           ).bodyAs[AuthLobbyPlayer].secret shouldBe None
           lobbyPort.currentLobby(created.lobbyId).value.players should have size 2
 
-      "return sanitized lobby info or 404 when missing" in:
-        withLobbyRoutes(List((alice - bob).asLobby())): (_, _) =>
-          get(lobbyPath).bodyAs[LobbyStateResponse].players.map(_.name) shouldBe
-            List("Player-0", "Player-1")
+      "return sanitized lobby info with botTone and isAfkReplacement, or 404 when missing" in:
+        val afkBob = bob.replaceWithABot()
+        withLobbyRoutes(List((alice - afkBob - ai).asLobby())): (_, _) =>
+          val byId = get(lobbyPath).bodyAs[LobbyStateResponse].players.map(p => p.id -> p).toMap
+          byId.keySet shouldBe Set(aliceId, bobId, aiId)
+          byId(aliceId) shouldBe PublicPlayerInfo(aliceId, alice.name, None, isOnline = true)
+          byId(bobId) shouldBe PublicPlayerInfo(
+            bobId,
+            bob.name,
+            Some(BotsDifficulty.Hard),
+            isOnline = false,
+            botTone = Some(BotTone.Toxic),
+            isAfkReplacement = true
+          )
+          byId(aiId) shouldBe PublicPlayerInfo(
+            aiId,
+            ai.name,
+            Some(BotsDifficulty.Dumb),
+            botTone = Some(BotTone.Friendly)
+          )
           get(ApiSupport.lobbyPath("unknown")).code shouldBe StatusCode.NotFound
+
+    "updating per-bot tone" should:
+      "enforce auth, validate bot seat, update live in WAITING/IN_GAME, and avoid duplicate events" in:
+        withLobbyRoutes(List(readyLobby(LobbyStatus.IN_GAME))): (lobbyPort, _) =>
+          val tonePath = s"$lobbyPath/bots/${aiId.toInt}/tone"
+          val missingId = PlayerId(99)
+          patchJson(tonePath, UpdateBotToneRequest(BotTone.Toxic), bearer = "wrong").code shouldBe
+            StatusCode.Unauthorized
+          patchJson(
+            s"$lobbyPath/bots/${missingId.toInt}/tone",
+            UpdateBotToneRequest(BotTone.Toxic),
+            bearer = aliceSecret
+          ).code shouldBe StatusCode.NotFound
+          patchJson(
+            s"$lobbyPath/bots/${bobId.toInt}/tone",
+            UpdateBotToneRequest(BotTone.Toxic),
+            bearer = aliceSecret
+          ).code shouldBe StatusCode.BadRequest
+
+          val res =
+            patchJson(tonePath, UpdateBotToneRequest(BotTone.Toxic), bearer = aliceSecret)
+          res.code shouldBe StatusCode.Ok
+          res.bodyAs[PublicPlayerInfo].botTone shouldBe Some(BotTone.Toxic)
+          lobbyPort.emittedEvents shouldBe List(
+            SystemEvent.botToneChanged(aiId, BotTone.Friendly, BotTone.Toxic, aliceId)
+          )
+
+          // Idempotent PATCH with same tone does not emit a duplicate SystemEvent
+          patchJson(
+            tonePath,
+            UpdateBotToneRequest(BotTone.Toxic),
+            bearer = aliceSecret
+          ).code shouldBe
+            StatusCode.Ok
+          lobbyPort.emittedEvents should have size 1
 
     "starting, pausing, and returning from a game" should:
       "reject unauthenticated start and distinguish fresh start vs paused resume" in:

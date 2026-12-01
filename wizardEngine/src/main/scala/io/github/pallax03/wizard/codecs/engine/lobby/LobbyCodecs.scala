@@ -4,9 +4,11 @@ import scala.util.Try
 
 import io.circe.*
 import io.circe.generic.semiauto.*
+import io.circe.syntax.*
 
 import io.github.pallax03.wizard.codecs.engine.model.basic.PlayerIdCodecs.given
 import io.github.pallax03.wizard.engine.lobby.*
+import io.github.pallax03.wizard.engine.model.basic.PlayerId
 
 import sttp.tapir.generic.auto.*
 import sttp.tapir.{Schema, SchemaType}
@@ -34,12 +36,37 @@ object LobbyCodecs:
       case "Impossible"                 => scala.util.Success(BotsDifficulty.Impossible)
       case other                        => Try(BotsDifficulty.valueOf(other))
 
-  given Encoder[Player] =
-    Encoder.forProduct6("id", "name", "difficulty", "isOnline", "strikes", "secret")(p =>
-      (p.id, p.name, p.difficulty, p.isOnline, p.strikes, p.secret)
+  given Encoder[BotTone] = Encoder.encodeString.contramap(_.toString)
+  given Decoder[BotTone] =
+    Decoder.decodeString.emapTry(s => Try(BotTone.valueOf(s)))
+
+  given Encoder[Player] = Encoder.instance: p =>
+    val base = List(
+      "id" -> p.id.asJson,
+      "name" -> Json.fromString(p.name),
+      "difficulty" -> p.bot.map(_.difficulty).asJson,
+      "isOnline" -> Json.fromBoolean(p.isOnline),
+      "strikes" -> Json.fromInt(p.strikes),
+      "secret" -> p.secret.asJson
     )
-  given Decoder[Player] =
-    Decoder.forProduct6("id", "name", "difficulty", "isOnline", "strikes", "secret")(Player.apply)
+    val optTone = p.bot.map(cfg => "botTone" -> cfg.tone.asJson).toList
+    Json.obj(base ++ optTone*)
+
+  given Decoder[Player] = Decoder.instance: c =>
+    for
+      id <- c.downField("id").as[PlayerId]
+      name <- c.downField("name").as[String]
+      difficulty <- c.downField("difficulty").as[Option[BotsDifficulty]]
+      isOnline <- c.downField("isOnline").as[Boolean]
+      strikes <- c.downField("strikes").as[Int]
+      secret <- c.downField("secret").as[Option[String]]
+      rawTone <- c.downField("botTone").as[Option[BotTone]].orElse(Right(None))
+    yield
+      val botCfg = difficulty.map: d =>
+        val resolvedTone =
+          rawTone.getOrElse(if secret.isDefined then BotTone.Toxic else BotTone.Friendly)
+        BotConfig(d, resolvedTone)
+      Player(id, name, botCfg, isOnline, strikes, secret)
 
   given Encoder[GameConfiguration] = deriveEncoder
   given Decoder[GameConfiguration] = deriveDecoder
@@ -61,6 +88,8 @@ object LobbyCodecs:
   given Schema[LobbyId] = Schema.string
   given Schema[LobbyStatus] = Schema.derivedEnumeration[LobbyStatus].defaultStringBased
   given Schema[BotsDifficulty] = Schema.derivedEnumeration[BotsDifficulty].defaultStringBased
+  given Schema[BotTone] = Schema.derivedEnumeration[BotTone].defaultStringBased
+  given Schema[BotConfig] = Schema.derived
   given Schema[Player] = Schema.derived
   given Schema[GameConfiguration] = Schema.derived
   given Schema[Lobby] = Schema.derived

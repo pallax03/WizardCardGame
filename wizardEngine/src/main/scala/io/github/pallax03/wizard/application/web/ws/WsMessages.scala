@@ -1,7 +1,8 @@
 package io.github.pallax03.wizard.application.web.ws
 
+import io.github.pallax03.wizard.engine.lobby.SystemEvent
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
-import io.github.pallax03.wizard.engine.model.events.{SystemEvent, WizardEvent}
+import io.github.pallax03.wizard.engine.model.events.WizardEvent
 
 /** Bidirectional chat message exchanged over the lobby WebSocket channel. */
 case class ChatMessage(

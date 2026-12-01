@@ -18,15 +18,25 @@ class TestLobbyCodecs extends AnyWordSpec with Matchers:
   "LobbyCodecs" should:
     val players = List(
       Player(PlayerId(1), "Alice", None),
-      Player(PlayerId(2), "Bot-1", Some(BotsDifficulty.Dumb))
+      Player(PlayerId(2), "Bot-1", Some(BotConfig(BotsDifficulty.Dumb, BotTone.Friendly)))
     )
     val lobby =
       Lobby(LobbyId("uuid-1234"), players, LobbyStatus.WAITING, GameConfiguration(), 0, 123456789L)
 
     "encode and decode Lobby correctly" in:
       val jsonString = lobby.toJson
-      jsonString shouldBe """{"lobbyId":"uuid-1234","players":[{"id":1,"name":"Alice","difficulty":null,"isOnline":false,"strikes":0,"secret":null},{"id":2,"name":"Bot-1","difficulty":"Dumb","isOnline":false,"strikes":0,"secret":null}],"status":"WAITING","configuration":{"timer":30,"maxStrikes":2},"version":0,"createdAt":123456789}"""
+      jsonString shouldBe """{"lobbyId":"uuid-1234","players":[{"id":1,"name":"Alice","difficulty":null,"isOnline":false,"strikes":0,"secret":null},{"id":2,"name":"Bot-1","difficulty":"Dumb","isOnline":false,"strikes":0,"secret":null,"botTone":"Friendly"}],"status":"WAITING","configuration":{"timer":30,"maxStrikes":2},"version":0,"createdAt":123456789}"""
       jsonString.decodeAs[Lobby].value shouldBe lobby
+
+    "default botTone cleanly for legacy Redis player records without botTone" in:
+      val legacyJson =
+        """{"lobbyId":"uuid-1234","players":[{"id":1,"name":"Bot-1","difficulty":"Dumb","isOnline":false,"strikes":0,"secret":null},{"id":2,"name":"Bob","difficulty":"Hard","isOnline":false,"strikes":2,"secret":"sec-2"}],"status":"IN_GAME","configuration":{"timer":30,"maxStrikes":2},"version":1}"""
+      legacyJson.decodeAs[Lobby].value.players match
+        case List(nativeBot, afkBob) =>
+          nativeBot.bot shouldBe Some(BotConfig(BotsDifficulty.Dumb, BotTone.Friendly))
+          afkBob.bot shouldBe Some(BotConfig(BotsDifficulty.Hard, BotTone.Toxic))
+          afkBob.isAfkReplacement shouldBe true
+        case other => fail(s"Expected 2 decoded players, got $other")
 
     "default createdAt to 0 when missing in Lobby JSON" in:
       val jsonWithoutCreatedAt =
@@ -42,10 +52,12 @@ class TestLobbyCodecs extends AnyWordSpec with Matchers:
       val actionErr: LobbyError = LobbyError.GameActionRejected(GameActionError.NotYourTurn(p1))
       val aiErr: LobbyError = LobbyError.IAHintError(AIError.NoHintFound)
       val notFoundErr: LobbyError = LobbyError.PlayerNotFound(p1)
+      val notABotErr: LobbyError = LobbyError.NotABot(p1)
       val internalErr: LobbyError = LobbyError.InternalServerError("REDIS_DOWN")
       actionErr.toJson shouldBe """{"code":"NotYourTurn"}"""
       aiErr.toJson shouldBe """{"code":"NoHintFound"}"""
       notFoundErr.toJson shouldBe """{"code":"PlayerNotFound"}"""
+      notABotErr.toJson shouldBe """{"code":"NotABot"}"""
       internalErr.toJson shouldBe """{"code":"REDIS_DOWN"}"""
 
     "encode ConfigurationInvalid with min and max bounds" in:

@@ -4,11 +4,12 @@ import io.circe.*
 import io.circe.syntax.*
 
 import io.github.pallax03.wizard.application.web.ws.{ChatMessage, WsServerMessage}
-import io.github.pallax03.wizard.codecs.engine.model.SystemEventCodecs.given
+import io.github.pallax03.wizard.codecs.engine.lobby.SystemEventCodecs.given
 import io.github.pallax03.wizard.codecs.engine.model.WizardEventsCodecs.given
 import io.github.pallax03.wizard.codecs.engine.model.basic.PlayerIdCodecs.given
+import io.github.pallax03.wizard.engine.lobby.SystemEvent
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
-import io.github.pallax03.wizard.engine.model.events.{SystemEvent, WizardEvent}
+import io.github.pallax03.wizard.engine.model.events.WizardEvent
 
 import sttp.tapir.Schema
 import sttp.tapir.generic.auto.*
@@ -26,7 +27,7 @@ object WsMessageCodecs:
       m.destinationId.map(id => "destinationId" -> id.asJson),
       m.timestamp.map(ts => "timestamp" -> Json.fromString(ts))
     ).flatten
-    Json.obj((base ++ optFields)*)
+    Json.obj(base ++ optFields*)
 
   given Decoder[ChatMessage] = Decoder.instance: c =>
     for

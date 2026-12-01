@@ -154,7 +154,7 @@ class BotManagerVerticle(
       (for
         lobby <- OptionT(lobbyStatePort.getLobby(lobbyId).map(_.toOption))
         player <- OptionT.fromOption[Future](lobby.players.find(_.id == inv.destinationId))
-        diff <- OptionT.fromOption[Future](player.difficulty)
+        diff <- OptionT.fromOption[Future](player.bot.map(_.difficulty))
         action <- OptionT.liftF(
           BotStrategy(diff, prologPort)
             .resolveInvitation(lobbyId, inv)

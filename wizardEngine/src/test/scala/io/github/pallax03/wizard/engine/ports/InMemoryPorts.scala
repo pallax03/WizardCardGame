@@ -13,7 +13,6 @@ import io.github.pallax03.wizard.engine.model.core.state.{
   ServerGameState
 }
 import io.github.pallax03.wizard.engine.model.core.{GameAction, GameActionError}
-import io.github.pallax03.wizard.engine.model.events.SystemEvent
 
 /** In-memory [[LobbyStatePort]] test double backed by real [[Lobby]] domain transitions. */
 class InMemoryLobbyStatePort(initial: Lobby*) extends LobbyStatePort:
@@ -226,8 +225,6 @@ class InMemoryPubSubPort extends PubSubPort:
   override def subscribe(channel: String, onMessage: String => Unit): Future[Subscription] =
     val list = subscribers.getOrElseUpdate(channel, mutable.ListBuffer.empty)
     list.addOne(onMessage)
-    Future.successful:
-      new Subscription:
-        override def cancel(): Future[Unit] =
-          list -= onMessage
-          Future.unit
+    Future.successful: () =>
+      list -= onMessage
+      Future.unit

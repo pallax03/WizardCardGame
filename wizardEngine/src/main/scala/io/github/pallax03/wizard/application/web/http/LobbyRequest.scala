@@ -1,10 +1,12 @@
 package io.github.pallax03.wizard.application.web.http
 
 import io.github.pallax03.wizard.engine.lobby.{
+  BotTone,
   BotsDifficulty,
   GameConfiguration,
   LobbyId,
-  LobbyStatus
+  LobbyStatus,
+  Player
 }
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 
@@ -15,14 +17,31 @@ case class JoinLobbyRequest(
     secret: Option[String] = None
 )
 
+/** Request payload to update a bot seat's conversational tone live. */
+case class UpdateBotToneRequest(tone: BotTone)
+
 /** Public player information sanitized of private authentication secrets. */
 case class PublicPlayerInfo(
     id: PlayerId,
     name: String,
     difficulty: Option[BotsDifficulty] = None,
     isOnline: Boolean = false,
-    strikes: Int = 0
+    strikes: Int = 0,
+    botTone: Option[BotTone] = None,
+    isAfkReplacement: Boolean = false
 )
+
+object PublicPlayerInfo:
+  def from(player: Player): PublicPlayerInfo =
+    PublicPlayerInfo(
+      id = player.id,
+      name = player.name,
+      difficulty = player.bot.map(_.difficulty),
+      isOnline = player.isOnline,
+      strikes = player.strikes,
+      botTone = player.bot.map(_.tone),
+      isAfkReplacement = player.isAfkReplacement
+    )
 
 /** Public snapshot of lobby session composition and lifecycle status. */
 case class LobbyStateResponse(

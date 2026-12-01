@@ -2,8 +2,9 @@ package io.github.pallax03.wizard.codecs.ws
 
 import io.github.pallax03.wizard.application.web.ws.{ChatMessage, WsServerMessage}
 import io.github.pallax03.wizard.codecs.syntax.CodecSyntax.*
+import io.github.pallax03.wizard.engine.lobby.SystemEvent
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
-import io.github.pallax03.wizard.engine.model.events.{LifecycleEvent, SystemEvent}
+import io.github.pallax03.wizard.engine.model.events.LifecycleEvent
 
 import org.scalatest.EitherValues.*
 import org.scalatest.matchers.should.Matchers
