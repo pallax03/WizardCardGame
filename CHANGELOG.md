@@ -1,3 +1,11 @@
+# [1.9.0](https://github.com/pallax03/WizardCardGame/compare/v1.8.0...v1.9.0) (2026-12-01)
+
+
+### Features
+
+* **bot:** model BotConfig/BotTone, move SystemEvent to lobby, and expose tone endpoint ([aa41cdb](https://github.com/pallax03/WizardCardGame/commit/aa41cdb2ef3f268857bec35fb0b64a718f17cb38))
+* **model:** emit public RoundStarted event before CardsDealt ([a1d4fba](https://github.com/pallax03/WizardCardGame/commit/a1d4fbacac337d038ae6b6bf5080df29a67c8c33))
+
 # [1.8.0](https://github.com/pallax03/WizardCardGame/compare/v1.7.0...v1.8.0) (2026-11-30)
 
 
