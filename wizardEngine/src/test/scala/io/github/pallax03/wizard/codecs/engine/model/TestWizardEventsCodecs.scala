@@ -40,6 +40,10 @@ class TestWizardEventsCodecs extends AnyWordSpec with Matchers:
         val jsonString = event.toJson
         jsonString shouldBe """{"event":{"type":"LifecycleEvent","action":"GameEnded","fields":{"playersIds":[1,2],"finalScores":{"1":[{"round":1,"score":20,"bid":0}],"2":[{"round":1,"score":-10,"bid":0}]}}}}"""
     "ProgressEvent" should:
+      "encode RoundStarted correctly" in:
+        val event: WizardEvent = ProgressEvent.RoundStarted(round, trump)
+        val jsonString = event.toJson
+        jsonString shouldBe """{"event":{"type":"ProgressEvent","action":"RoundStarted","fields":{"round":2,"trump":{"type":"Standard","card":{"type":"Standard","color":"Blue","rank":10},"color":"Blue"}}}}"""
       "encode CardsDealt correctly" in:
         val event: WizardEvent = ProgressEvent.CardsDealt(p1, hands.getHand(p1), trump, round)
         val jsonString = event.toJson

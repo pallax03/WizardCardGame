@@ -351,9 +351,12 @@ object GameEngine:
         )
       case _ => List.empty
 
+    val roundStarted = ProgressEvent.RoundStarted(newCore.round, newCore.trump)
     val cardsDeals: List[WizardEvent] = newCore.playersIds.map: pId =>
       ProgressEvent.CardsDealt(pId, newCore.hands.getHand(pId), newCore.trump, newCore.round)
 
     val allEvents =
-      cardsDeals ::: ProgressEvent.PhaseChanged(gameState.productPrefix) :: invitationEvents
+      roundStarted :: cardsDeals ::: ProgressEvent.PhaseChanged(
+        gameState.productPrefix
+      ) :: invitationEvents
     gameState.toGameEngine(allEvents*)

@@ -37,7 +37,10 @@ class TestGameEngine extends AnyWordSpec with Matchers:
         case _: GameState.ChoosingTrump[?] =>
         case _ => fail("Expected GameState.Bidding or GameState.ChoosingTrump")
 
-      engine.events.exists(_.isInstanceOf[ProgressEvent.CardsDealt]) shouldBe true
+      val roundStartedIdx = engine.events.indexWhere(_.isInstanceOf[ProgressEvent.RoundStarted])
+      val firstCardsDealtIdx = engine.events.indexWhere(_.isInstanceOf[ProgressEvent.CardsDealt])
+      roundStartedIdx should be >= 0
+      firstCardsDealtIdx should be > roundStartedIdx
       engine.events.exists(_.isInstanceOf[ProgressEvent.PhaseChanged]) shouldBe true
 
     "trigger completeRound and nextRoundOrEnd when the last trick of a round is played" in:
