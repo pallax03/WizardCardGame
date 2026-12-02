@@ -54,14 +54,12 @@ object QualityPlugin extends AutoPlugin {
     coverageFailOnMinimum := true,
     coverageExcludedPackages := Seq(
       s"$BasePkg.Main",
-      s"$BasePkg.application.bot.BotManagerVerticle.*",
-      s"$BasePkg.application.timer.*",
       s"$BasePkg.application.web.ws.*",
       s"$BasePkg.application.web.http.(HttpServerVerticle|JoinLobbyRequest|PublicPlayerInfo|LobbyStateResponse|AuthLobbyPlayer).*",
-      s"$BasePkg.engine.adapters.redis.*",
+      s"$BasePkg.engine.adapters.redis.(RedisCasScripts|RedisGameRecoveryAdapter|RedisPubSubAdapter).*",
       s"$BasePkg.engine.adapters.VertxWebSocketsAdapter.*",
       s"$BasePkg.engine.ports.PubSubPort.*",
-      s"$BasePkg.util.*"
+      s"$BasePkg.util.(PrologEngine|RedisUtils).*"
     ).mkString(";")
   )
 }

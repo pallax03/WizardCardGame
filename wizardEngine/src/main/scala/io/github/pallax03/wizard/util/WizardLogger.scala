@@ -23,18 +23,25 @@ object WizardLogger:
   private val walker = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
   private val selfPrefix = getClass.getName.stripSuffix("$")
 
+  private def isSelfFrame(className: String): Boolean =
+    className == selfPrefix || className.startsWith(s"$selfPrefix$$")
+
   private[util] def callerLogger: Logger =
     val callerName = walker.walk: frames =>
       frames
         .map(_.getDeclaringClass.getName.stripSuffix("$"))
-        .filter(!_.startsWith(selfPrefix))
+        .filter(!isSelfFrame(_))
         .findFirst()
         .orElse(selfPrefix)
     LoggerFactory.getLogger(callerName)
 
-  def debug(msg: => String)(using ctx: LogContext = LogContext()): Unit =
-    val logger = callerLogger
+  private[util] def debugWith(logger: Logger, msg: => String)(using
+      ctx: LogContext = LogContext()
+  ): Unit =
     if logger.isDebugEnabled then withMDC(ctx)(logger.debug(msg))
+
+  def debug(msg: => String)(using ctx: LogContext = LogContext()): Unit =
+    debugWith(callerLogger, msg)
 
   def info(msg: String)(using ctx: LogContext = LogContext()): Unit =
     withMDC(ctx)(callerLogger.info(msg))

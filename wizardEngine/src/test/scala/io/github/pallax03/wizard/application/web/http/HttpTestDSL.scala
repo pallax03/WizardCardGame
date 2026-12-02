@@ -17,16 +17,13 @@ import sttp.tapir.server.ServerEndpoint
 import sttp.tapir.server.interceptor.CustomiseInterceptors
 import sttp.tapir.server.stub4.TapirStubInterpreter
 
-import org.scalatest.EitherValues
-import org.scalatest.concurrent.ScalaFutures
-import org.scalatest.time.{Millis, Seconds, Span}
+import org.scalatest.{Assertion, EitherValues}
 
 /** Shared Tapir in-memory HTTP test DSL using Scala 3 context functions and Circe codecs. */
-trait HttpTestDSL extends ScalaFutures with EitherValues:
+trait HttpTestDSL extends EitherValues:
 
   type HttpResponse = Response[Either[String, String]]
 
-  given PatienceConfig = PatienceConfig(timeout = Span(2, Seconds), interval = Span(15, Millis))
   private val jsonContentType = "application/json"
 
   private def uri(path: String): Uri = Uri.unsafeParse(s"http://test$path")
@@ -38,8 +35,8 @@ trait HttpTestDSL extends ScalaFutures with EitherValues:
     def errorBody: String = res.body.left.value
 
   def withEndpoints(endpoints: List[ServerEndpoint[Any, Future]])(
-      test: Backend[Future] ?=> Unit
-  ): Unit =
+      test: Backend[Future] ?=> Future[Assertion]
+  ): Future[Assertion] =
     val options = CustomiseInterceptors[Future, Any](_ => ())
       .exceptionHandler(ApiSupport.exceptionHandler)
     val backend: Backend[Future] =
@@ -48,35 +45,35 @@ trait HttpTestDSL extends ScalaFutures with EitherValues:
         .backend()
     test(using backend)
 
-  def get(path: String, bearer: String = "")(using Backend[Future]): HttpResponse =
+  def get(path: String, bearer: String = "")(using Backend[Future]): Future[HttpResponse] =
     send(basicRequest.get(uri(path)), bearer)
 
-  def post(path: String, bearer: String = "")(using Backend[Future]): HttpResponse =
+  def post(path: String, bearer: String = "")(using Backend[Future]): Future[HttpResponse] =
     send(basicRequest.post(uri(path)), bearer)
 
   def postJson[A: Encoder](path: String, body: A, bearer: String = "")(using
       Backend[Future]
-  ): HttpResponse =
+  ): Future[HttpResponse] =
     sendJson(basicRequest.post(uri(path)), body, bearer)
 
   def patchJson[A: Encoder](path: String, body: A, bearer: String = "")(using
       Backend[Future]
-  ): HttpResponse =
+  ): Future[HttpResponse] =
     sendJson(basicRequest.patch(uri(path)), body, bearer)
 
   def deleteJson[A: Encoder](path: String, body: A, bearer: String = "")(using
       Backend[Future]
-  ): HttpResponse =
+  ): Future[HttpResponse] =
     sendJson(basicRequest.delete(uri(path)), body, bearer)
 
   private def sendJson[A: Encoder](
       req: Request[Either[String, String]],
       body: A,
       bearer: String
-  )(using Backend[Future]): HttpResponse =
+  )(using Backend[Future]): Future[HttpResponse] =
     send(req.body(body.toJson).contentType(jsonContentType), bearer)
 
   private def send(req: Request[Either[String, String]], bearer: String)(using
       backend: Backend[Future]
-  ): HttpResponse =
-    (if bearer.nonEmpty then req.auth.bearer(bearer) else req).send(backend).futureValue
+  ): Future[HttpResponse] =
+    (if bearer.nonEmpty then req.auth.bearer(bearer) else req).send(backend)
