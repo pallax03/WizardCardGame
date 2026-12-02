@@ -22,8 +22,11 @@
 
 ## 4. Verification Commands (Mandatory Before Every Commit)
 - **Unified Multi-Platform Check (Root)**: `npm run check`
+- **CI Workflow Lint (Root)**: `npm run lint:ci`
 - **JVM Backend (`wizardEngine/`)**:
-  - Format & static analysis + tests + coverage: `cd wizardEngine && sbt check`
+  - Format, lint & fast unit tests: `cd wizardEngine && sbt check`
+  - Format, lint, unit tests & coverage: `cd wizardEngine && sbt checkCoverage`
+  - Unit + integration tests: `cd wizardEngine && sbt testAll` (or `sbt "integration / test"`)
   - Auto-format & autofix: `cd wizardEngine && sbt format`
   - Stage runtime binary & dependencies: `cd wizardEngine && sbt stage`
 - **Web Client (`application/`)**:
