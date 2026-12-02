@@ -6,7 +6,7 @@ import io.github.pallax03.wizard.engine.lobby.BotsDifficulty
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.model.basic.bidding.Bid
 import io.github.pallax03.wizard.engine.model.basic.cards.Card
-import io.github.pallax03.wizard.engine.model.core.state.PlayerGameState
+import io.github.pallax03.wizard.engine.model.core.state.{GameState, PlayerCoreState}
 import io.github.pallax03.wizard.engine.ports.InboundPort
 
 /** [[WizardPrologAdapter]] decorator tracking total AI decisions and fallback (`None`) occurrences. */
@@ -25,20 +25,23 @@ final class TrackingPrologAdapter(
     if res.isEmpty then _fallbacks.incrementAndGet()
     res
 
-  override protected def resolveTrumpColorLogic(
+  override protected def chooseTrump(
+      state: GameState.ChoosingTrump[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty
-  ): PartialFunction[PlayerGameState, Option[Card.Color]] =
-    super.resolveTrumpColorLogic(playerId, difficulty).andThen(track)
+  ): Option[Card.Color] =
+    track(super.chooseTrump(state, playerId, difficulty))
 
-  override protected def placeBidLogic(
+  override protected def computeBid(
+      state: GameState.Bidding[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty
-  ): PartialFunction[PlayerGameState, Option[Bid]] =
-    super.placeBidLogic(playerId, difficulty).andThen(track)
+  ): Option[Bid] =
+    track(super.computeBid(state, playerId, difficulty))
 
-  override protected def bestCardLogic(
+  override protected def computeCard(
+      state: GameState.Playing[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty
-  ): PartialFunction[PlayerGameState, Option[Card]] =
-    super.bestCardLogic(playerId, difficulty).andThen(track)
+  ): Option[Card] =
+    track(super.computeCard(state, playerId, difficulty))
