@@ -29,3 +29,9 @@ class TestWsMessageCodecs extends AnyWordSpec with Matchers:
       chatMsg.toJson.decodeAs[WsServerMessage].value shouldBe chatMsg
       sysMsg.toJson.decodeAs[WsServerMessage].value shouldBe sysMsg
       domMsg.toJson.decodeAs[WsServerMessage].value shouldBe domMsg
+
+    "reject missing fields, unknown wrappers, and malformed JSON" in:
+      """{"playerId":1}""".decodeAs[ChatMessage].isLeft shouldBe true
+      """{"Unknown":{"foo":1}}""".decodeAs[WsServerMessage].isLeft shouldBe true
+      "{bad".decodeAs[ChatMessage].isLeft shouldBe true
+      "{bad".decodeAs[WsServerMessage].isLeft shouldBe true
