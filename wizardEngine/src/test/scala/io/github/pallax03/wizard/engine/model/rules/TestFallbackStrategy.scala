@@ -4,8 +4,8 @@ import scala.util.Random
 
 import io.github.pallax03.wizard.engine.model.basic.*
 import io.github.pallax03.wizard.engine.model.basic.bidding.{Bids, Tricks}
-import io.github.pallax03.wizard.engine.model.basic.cards.Card
-import io.github.pallax03.wizard.engine.model.basic.gameplay.{Round, Table, next}
+import io.github.pallax03.wizard.engine.model.basic.cards.{Card, Hands}
+import io.github.pallax03.wizard.engine.model.basic.gameplay.{Round, Table as GameTable, next}
 import io.github.pallax03.wizard.engine.model.core.GameAction
 import io.github.pallax03.wizard.engine.model.core.state.{
   GameState,
@@ -13,10 +13,14 @@ import io.github.pallax03.wizard.engine.model.core.state.{
   ServerCoreState
 }
 
+import org.scalacheck.Gen
+import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
+
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
-class TestFallbackStrategy extends AnyWordSpec with Matchers:
+class TestFallbackStrategy extends AnyWordSpec with Matchers with ScalaCheckPropertyChecks:
+  import WizardModelGenerators.{genHand, genPlayers}
   private def freshRng: Random = new Random(42L)
 
   private val p1 = PlayerId(1)
@@ -65,7 +69,7 @@ class TestFallbackStrategy extends AnyWordSpec with Matchers:
     "handling Playing" should:
       "return the first legal card respecting following color" in:
         given Random = freshRng
-        val table = Table.empty + (p2 plays (Ten of Blue))
+        val table = GameTable.empty + (p2 plays (Ten of Blue))
         val state = GameState.Playing(core, Bids.empty, table, p1, Tricks.empty)
         FallbackStrategy.fallbackMove(state, p1) match
           case Some(GameAction.PlayCard(playerId, card)) =>
@@ -75,7 +79,7 @@ class TestFallbackStrategy extends AnyWordSpec with Matchers:
 
       "return the single card when only one card is in hand" in:
         val singleCore = core.copy(hand = (Seven of Green).asHand)
-        val state = GameState.Playing(singleCore, Bids.empty, Table.empty, p1, Tricks.empty)
+        val state = GameState.Playing(singleCore, Bids.empty, GameTable.empty, p1, Tricks.empty)
         FallbackStrategy.fallbackMove(state, p1) shouldBe Some(
           GameAction.PlayCard(p1, Seven of Green)
         )
@@ -83,3 +87,47 @@ class TestFallbackStrategy extends AnyWordSpec with Matchers:
       "return None for GameState.Ended" in:
         val ended = GameState.Ended(players, Scoreboard.empty)
         FallbackStrategy.fallbackMove(ended, p1) shouldBe None
+
+    "verifying structural invariants" should:
+      "always produce a legal action for the active player and None otherwise" in:
+        forAll(genPlayers, Gen.chooseNum(1, 5), genHand(1, 5), Gen.chooseNum(0L, 10000L)) {
+          (ps, roundInt, h, seed) =>
+            val round = (1 until roundInt).foldLeft(Round.start)((r, _) => r.next)
+            val turnPlayer = ps.head
+            val nonTurnPlayer = ps(1)
+            val stateCore = PlayerCoreState.from(
+              ServerCoreState
+                .initialize(ps, round)
+                .copy(hands = Hands(ps.map(_ -> h).toMap)),
+              turnPlayer
+            )
+
+            val dealer = stateCore.dealerId
+            val nonDealer = ps.find(_ != dealer).get
+            val choosing = GameState.ChoosingTrump(stateCore)
+            given Random = new Random(seed)
+            FallbackStrategy.fallbackMove(choosing, dealer) match
+              case Some(GameAction.ResolveTrumpColor(pid, color)) =>
+                pid shouldBe dealer
+                Card.Color.values should contain(color)
+              case other => fail(s"Expected ResolveTrumpColor, got $other")
+            FallbackStrategy.fallbackMove(choosing, nonDealer) shouldBe None
+
+            val preBids = ps.tail.foldLeft(Bids.empty)((acc, p) => acc + (p place 0))
+            val bidding = GameState.Bidding(stateCore, preBids, turnPlayer)
+            FallbackStrategy.fallbackMove(bidding, turnPlayer) match
+              case Some(GameAction.PlaceBid(pid, b)) =>
+                pid shouldBe turnPlayer
+                b.validateBid(round, preBids, ps.size).isRight shouldBe true
+              case other => fail(s"Expected PlaceBid, got $other")
+            FallbackStrategy.fallbackMove(bidding, nonTurnPlayer) shouldBe None
+
+            val playing =
+              GameState.Playing(stateCore, preBids, GameTable.empty, turnPlayer, Tricks.empty)
+            FallbackStrategy.fallbackMove(playing, turnPlayer) match
+              case Some(GameAction.PlayCard(pid, card)) =>
+                pid shouldBe turnPlayer
+                card.validateAgainst(GameTable.empty, h).isRight shouldBe true
+              case other => fail(s"Expected PlayCard, got $other")
+            FallbackStrategy.fallbackMove(playing, nonTurnPlayer) shouldBe None
+        }
