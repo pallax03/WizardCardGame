@@ -70,3 +70,18 @@ class TestHexagonalArchitecture extends AnyWordSpec with Matchers:
           "sttp.tapir..",
           "alice.tuprolog.."
         )
+
+    "checking application.web.http.routes" should:
+      "not depend on adapters or Redis clients" in:
+        assertNoDependenciesOn(
+          s"$basePkg.application.web.http.routes..",
+          s"$basePkg.engine.adapters..",
+          "io.vertx.redis.."
+        )
+
+    "checking engine.adapters" should:
+      "not depend on application layer" in:
+        assertNoDependenciesOn(
+          s"$basePkg.engine.adapters..",
+          s"$basePkg.application.."
+        )

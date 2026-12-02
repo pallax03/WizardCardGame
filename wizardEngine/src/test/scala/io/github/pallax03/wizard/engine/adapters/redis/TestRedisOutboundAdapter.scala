@@ -50,37 +50,16 @@ class TestRedisOutboundAdapter extends AnyWordSpec with Matchers with ScalaFutur
     ): Future[Either[LobbyError, (Player, Lobby)]] =
       Future.successful(Left(LobbyError.NotAuthenticated))
 
-    override def updateLobby[A](lobbyId: LobbyId)(
-        f: Lobby => Either[LobbyError, (A, Lobby, Option[SystemEvent])]
+    override def upsertLobby[A](lobbyId: LobbyId)(
+        f: Option[Lobby] => Either[LobbyError, (A, Lobby, Option[SystemEvent])]
     ): Future[Either[LobbyError, A]] =
-      Future.successful(f(currentLobby).map { case (res, nextLobby, _) =>
+      Future.successful(f(Some(currentLobby)).map { case (res, nextLobby, _) =>
         currentLobby = nextLobby
         res
       })
 
     override def deleteLobby(lobbyId: LobbyId): Future[Either[LobbyError, Unit]] =
       Future.successful(Right(()))
-
-    override def addPlayer(
-        lobbyId: LobbyId,
-        name: String,
-        difficulty: Option[BotsDifficulty],
-        secret: Option[String]
-    ): Future[Either[LobbyError, Player]] =
-      Future.successful(Left(LobbyError.Full))
-
-    override def setPlayerOnlineStatus(
-        lobbyId: LobbyId,
-        playerId: PlayerId,
-        isOnline: Boolean
-    ): Future[Option[LobbyStatus]] =
-      Future.successful(Some(currentLobby.status))
-
-    override def clearPlayerStrikes(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
-      Future.unit
-
-    override def incrementPlayerStrikes(lobbyId: LobbyId, playerId: PlayerId): Future[Int] =
-      Future.successful(0)
 
   private def createAdapter(status: LobbyStatus = LobbyStatus.IN_GAME) =
     val p1 = PlayerId(1)

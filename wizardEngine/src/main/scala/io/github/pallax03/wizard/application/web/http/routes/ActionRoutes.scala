@@ -6,7 +6,7 @@ import cats.data.EitherT
 import cats.implicits.*
 
 import io.github.pallax03.wizard.application.web.http.endpoints.ActionEndpoints
-import io.github.pallax03.wizard.engine.lobby.{LobbyError, LobbyId, LobbyStatus}
+import io.github.pallax03.wizard.engine.lobby.*
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.model.core.GameAction
 import io.github.pallax03.wizard.engine.model.core.GameAction.PlayCard
@@ -24,7 +24,7 @@ import sttp.tapir.server.ServerEndpoint
  *  3. Submits the action to [[InboundPort.submitAction]], mapping engine rule violations to
  *     [[LobbyError.GameActionRejected]].
  *  4. Resets AFK strikes: upon a successful move, clears any accumulated inactivity strikes via
- *     [[LobbyStatePort.clearPlayerStrikes]].
+ *     [[Lobby.resetStrikes]] via [[LobbyStatePort.updateLobby]].
  *
  * Exposes all endpoints via [[all]] for registration into [[HttpServerVerticle]].
  */
@@ -39,10 +39,17 @@ class ActionRoutes(lobbyStatePort: LobbyStatePort, gameEnginePort: InboundPort)(
   ): Future[Either[LobbyError, Unit]] =
     (for
       (player, lobby) <- EitherT(lobbyStatePort.getAuthLobby(lobbyId, secret))
-      _ <- EitherT.cond[Future](lobby.status == LobbyStatus.IN_GAME, (), LobbyError.GamePaused)
+      _ <- EitherT.fromEither[Future](lobby.ensureInGame)
       _ <- EitherT(gameEnginePort.submitAction(lobbyId, actionBuilder(player.id)))
         .leftMap(LobbyError.GameActionRejected.apply)
-      _ <- EitherT.right[LobbyError](lobbyStatePort.clearPlayerStrikes(lobbyId, player.id))
+      _ <- EitherT.right[LobbyError](
+        lobbyStatePort
+          .updateLobby[Unit](lobbyId)(l =>
+            l.resetStrikes(player.id)
+              .map(nl => ((), nl, Some(SystemEvent.strikesUpdated(player.id, 0))))
+          )
+          .void
+      )
     yield ()).value
 
   private val chooseEndpoint: ServerEndpoint[Any, Future] =

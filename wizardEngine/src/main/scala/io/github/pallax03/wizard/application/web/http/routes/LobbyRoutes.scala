@@ -47,7 +47,11 @@ class LobbyRoutes(
       case None    => Some(req.secret.getOrElse(java.util.UUID.randomUUID().toString))
 
     lobbyStatePort
-      .addPlayer(lobbyId, req.name, req.difficulty, actualSecret)
+      .upsertLobby[Player](lobbyId): optLobby =>
+        optLobby
+          .getOrElse(Lobby.empty(lobbyId))
+          .addPlayer(req.name, req.difficulty, actualSecret)
+          .map((p, l) => (p, l, Some(SystemEvent.joined(p.id))))
       .map:
         case Right(player) => Right(AuthLobbyPlayer(lobbyId, player.id, player.secret))
         case Left(error)   => Left(error)
@@ -77,11 +81,7 @@ class LobbyRoutes(
       .serverLogic { secret => lobbyId =>
         (for
           (player, lobby) <- EitherT(lobbyStatePort.getAuthLobby(lobbyId, secret))
-          _ <- EitherT.cond[Future](
-            lobby.status != LobbyStatus.WAITING,
-            (),
-            LobbyError.GameNotFound
-          )
+          _ <- EitherT.fromEither[Future](lobby.ensureGameActive)
           state <- EitherT(
             gameEngine
               .getState(lobbyId, player.id)
@@ -91,9 +91,7 @@ class LobbyRoutes(
                 case Right(gameState) => Future.successful(Right(gameState))
                 case Left(outcome) =>
                   lobbyStatePort
-                    .updateLobby(lobbyId)(l =>
-                      Right(((), l.copy(status = LobbyStatus.WAITING), None))
-                    ) >> outcome
+                    .updateLobby(lobbyId)(l => Right(((), l.resetToWaiting, None))) >> outcome
               }
           )
         yield state).value
@@ -104,13 +102,12 @@ class LobbyRoutes(
       .serverSecurityLogicSuccess(Future.successful)
       .serverLogic { secret => lobbyId =>
         EitherT(lobbyStatePort.updateAuthLobby[Lobby](lobbyId, secret) { (player, lobby) =>
-          for _ <- lobby.validateStartOrResume
-          yield (
-            lobby,
-            lobby.copy(status = LobbyStatus.IN_GAME),
-            if lobby.status == LobbyStatus.PAUSED then Option(SystemEvent.resumed(player.id))
-            else Option.empty
-          )
+          lobby.start.map { newLobby =>
+            val event =
+              if lobby.status == LobbyStatus.PAUSED then Some(SystemEvent.resumed(player.id))
+              else None
+            (lobby, newLobby, event)
+          }
         }).flatMap { oldLobby =>
           EitherT.right[LobbyError](
             if oldLobby.status == LobbyStatus.WAITING then
@@ -125,11 +122,7 @@ class LobbyRoutes(
       .serverSecurityLogicSuccess(Future.successful)
       .serverLogic { secret => lobbyId =>
         EitherT(lobbyStatePort.updateAuthLobby[Unit](lobbyId, secret) { (player, lobby) =>
-          if lobby.status == LobbyStatus.IN_GAME || lobby.status == LobbyStatus.DISCONNECTING then
-            Right(
-              ((), lobby.copy(status = LobbyStatus.PAUSED), Some(SystemEvent.paused(player.id)))
-            )
-          else Left(LobbyError.GameNotFound)
+          lobby.pause.map(newLobby => ((), newLobby, Some(SystemEvent.paused(player.id))))
         }).value
       }
 
@@ -140,16 +133,9 @@ class LobbyRoutes(
         val (lobbyId, config) = input
         EitherT(lobbyStatePort.updateAuthLobby[GameConfiguration](lobbyId, secret) {
           (player, lobby) =>
-            config.validate match
-              case Left(err) => Left(LobbyError.ConfigurationInvalid(err))
-              case Right(_) =>
-                Right(
-                  (
-                    config,
-                    lobby.copy(configuration = config),
-                    Some(SystemEvent.configUpdated(player.id))
-                  )
-                )
+            lobby
+              .updateConfiguration(config)
+              .map(newLobby => (config, newLobby, Some(SystemEvent.configUpdated(player.id))))
         }).value
       }
 
@@ -158,12 +144,9 @@ class LobbyRoutes(
       .serverSecurityLogicSuccess(Future.successful)
       .serverLogic { secret => (lobbyId, playerId) =>
         EitherT(lobbyStatePort.updateAuthLobby[Boolean](lobbyId, secret) { (_, lobby) =>
-          if lobby.status == LobbyStatus.WAITING then
-            for
-              newLobby <- lobby.removePlayer(playerId)
-              emptyLobby = newLobby.players.count(_.isHuman) == 0
-            yield (emptyLobby, newLobby, Some(SystemEvent.left(playerId)))
-          else Left(LobbyError.GameInProgress)
+          lobby
+            .removePlayer(playerId)
+            .map(newLobby => (newLobby.hasNoHumans, newLobby, Some(SystemEvent.left(playerId))))
         }).flatMap { emptyLobby =>
           if emptyLobby then EitherT(lobbyStatePort.deleteLobby(lobbyId))
           else EitherT.rightT[Future, LobbyError](())
@@ -175,10 +158,7 @@ class LobbyRoutes(
       .serverSecurityLogicSuccess(Future.successful)
       .serverLogic { secret => lobbyId =>
         EitherT(lobbyStatePort.updateAuthLobby[Unit](lobbyId, secret) { (_, lobby) =>
-          if lobby.status == LobbyStatus.FINISHED || lobby.status == LobbyStatus.PAUSED then
-            Right(((), lobby.copy(status = LobbyStatus.WAITING), None))
-          else if lobby.status.existGame then Left(LobbyError.GameInProgress)
-          else Left(LobbyError.GameNotFound)
+          lobby.returnToLobby.map(newLobby => ((), newLobby, None))
         }).flatMap { _ =>
           EitherT.right[LobbyError](gameEngine.deleteGame(lobbyId))
         }.value

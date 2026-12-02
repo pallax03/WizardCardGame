@@ -3,20 +3,21 @@ package io.github.pallax03.wizard.engine.adapters
 import scala.collection.concurrent.TrieMap
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
-import scala.util.Success
-
-import cats.syntax.all.*
 
 import io.vertx.core.Vertx
 import io.vertx.core.buffer.Buffer
 import io.vertx.core.http.ServerWebSocket
 
-import io.github.pallax03.wizard.application.web.ws.ChatMessage
 import io.github.pallax03.wizard.codecs.engine.lobby.LobbyCodecs.given
-import io.github.pallax03.wizard.codecs.engine.lobby.SystemEventCodecs.given
 import io.github.pallax03.wizard.codecs.syntax.CodecSyntax.*
 import io.github.pallax03.wizard.codecs.ws.WsMessageCodecs.given
-import io.github.pallax03.wizard.engine.lobby.{LobbyError, LobbyId, LobbyStatus, SystemEvent}
+import io.github.pallax03.wizard.engine.lobby.{
+  ChatMessage,
+  LobbyError,
+  LobbyId,
+  LobbyStatus,
+  SystemEvent
+}
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.ports.{
   InboundPort,
@@ -82,18 +83,20 @@ class VertxWebSocketsAdapter(
     pubSubPort
       .subscribePlayer(lobbyId, playerId, rawJson => ws.writeTextMessage(rawJson).discard())
       .flatMap: sub =>
-        lobbyStatePort
-          .setPlayerOnlineStatus(lobbyId, playerId, true)
-          .onComplete:
-            case Success(Some(lobbyStatus: LobbyStatus))
-                if lobbyStatus != LobbyStatus.PAUSED && lobbyStatus.existGame =>
-              gameEngineInPort.resumeGame(lobbyId).fireAndForget("ws resume game")
-            case _ => ()
         sessions.update((lobbyId, playerId), ClientSession(ws, sub, setupHeartbeat(ws)))
-        pubSubPort.publish(
-          ChannelsKeys.pubSubLobbyChannel(lobbyId),
-          SystemEvent.online(playerId).toJson
-        )
+        lobbyStatePort
+          .updateLobby[LobbyStatus](lobbyId): lobby =>
+            lobby
+              .handleOnlineStatusChange(playerId, true)
+              .map(newLobby => (newLobby.status, newLobby, Some(SystemEvent.online(playerId))))
+          .flatMap:
+            case Right(lobbyStatus) =>
+              val publishPresence =
+                pubSubPort.publish(ChannelsKeys.LOBBY_PRESENCE_CHANNEL, lobbyId.toString)
+              if lobbyStatus != LobbyStatus.PAUSED && lobbyStatus.existGame then
+                publishPresence.flatMap(_ => gameEngineInPort.resumeGame(lobbyId))
+              else publishPresence
+            case Left(_) => Future.unit
 
   private def setupHeartbeat(ws: ServerWebSocket): Long =
     var lastPong = System.currentTimeMillis()
@@ -117,13 +120,13 @@ class VertxWebSocketsAdapter(
           .cancel()
           .flatMap: _ =>
             lobbyStatePort
-              .setPlayerOnlineStatus(lobbyId, playerId, false)
-              .flatMap: _ =>
-                pubSubPort
-                  .publish(
-                    ChannelsKeys.pubSubLobbyChannel(lobbyId),
-                    SystemEvent.offline(playerId).toJson
-                  )
-                  .void
+              .updateLobby[Unit](lobbyId): lobby =>
+                lobby
+                  .handleOnlineStatusChange(playerId, false)
+                  .map(newLobby => ((), newLobby, Some(SystemEvent.offline(playerId))))
+              .flatMap:
+                case Right(_) =>
+                  pubSubPort.publish(ChannelsKeys.LOBBY_PRESENCE_CHANNEL, lobbyId.toString)
+                case Left(_) => Future.unit
       case None =>
         Future.unit

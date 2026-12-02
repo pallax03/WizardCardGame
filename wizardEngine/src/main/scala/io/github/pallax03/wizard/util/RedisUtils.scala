@@ -50,3 +50,6 @@ object ChannelsKeys:
 
   /** Internal Pub/Sub channel broadcasting turn initiation events to timer verticles. */
   val TURN_EVENTS_CHANNEL: String = "system:turn_events"
+
+  /** Internal Pub/Sub channel notifying timer verticles of player presence changes. */
+  val LOBBY_PRESENCE_CHANNEL: String = "system:lobby_presence"
