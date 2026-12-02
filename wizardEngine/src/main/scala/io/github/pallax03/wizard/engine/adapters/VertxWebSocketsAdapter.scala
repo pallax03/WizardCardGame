@@ -25,6 +25,7 @@ import io.github.pallax03.wizard.engine.ports.{
   Subscription,
   WebSocketsPort
 }
+import io.github.pallax03.wizard.util.FutureSyntax.*
 import io.github.pallax03.wizard.util.{ChannelsKeys, LogContext, WizardLogger}
 
 /** Internal container tracking an active WebSocket client session and its associated resources. */
@@ -60,9 +61,9 @@ class VertxWebSocketsAdapter(
       ws: ServerWebSocket
   ): Future[Unit] =
     ws.closeHandler: _ =>
-      this.close(lobbyId, playerId)
+      this.close(lobbyId, playerId).fireAndForget("ws close")
     ws.exceptionHandler: _ =>
-      this.close(lobbyId, playerId)
+      this.close(lobbyId, playerId).fireAndForget("ws exception close")
 
     ws.textMessageHandler: text =>
       text.decodeAs[ChatMessage] match
@@ -70,29 +71,29 @@ class VertxWebSocketsAdapter(
           val channel = msg.destinationId.fold(
             ChannelsKeys.pubSubLobbyChannel(lobbyId)
           )(destId => ChannelsKeys.pubSubLobbyPlayerChannel(lobbyId, destId))
-          pubSubPort.publish(channel, msg.toJson)
+          pubSubPort.publish(channel, msg.toJson).fireAndForget("ws chat publish")
         case Left(err) =>
           given LogContext = LogContext(lobbyId, playerId)
           WizardLogger.warn(s"Rejected malformed WebSocket message: ${err.getMessage}")
           ws.writeTextMessage(
             (LobbyError.InternalServerError("INVALID_WS_MESSAGE"): LobbyError).toJson
-          )
+          ).discard()
 
     pubSubPort
-      .subscribePlayer(lobbyId, playerId, rawJson => ws.writeTextMessage(rawJson))
-      .map: sub =>
+      .subscribePlayer(lobbyId, playerId, rawJson => ws.writeTextMessage(rawJson).discard())
+      .flatMap: sub =>
         lobbyStatePort
           .setPlayerOnlineStatus(lobbyId, playerId, true)
           .onComplete:
             case Success(Some(lobbyStatus: LobbyStatus))
                 if lobbyStatus != LobbyStatus.PAUSED && lobbyStatus.existGame =>
-              gameEngineInPort.resumeGame(lobbyId)
+              gameEngineInPort.resumeGame(lobbyId).fireAndForget("ws resume game")
             case _ => ()
+        sessions.update((lobbyId, playerId), ClientSession(ws, sub, setupHeartbeat(ws)))
         pubSubPort.publish(
           ChannelsKeys.pubSubLobbyChannel(lobbyId),
           SystemEvent.online(playerId).toJson
         )
-        sessions.put((lobbyId, playerId), ClientSession(ws, sub, setupHeartbeat(ws)))
 
   private def setupHeartbeat(ws: ServerWebSocket): Long =
     var lastPong = System.currentTimeMillis()
@@ -102,21 +103,27 @@ class VertxWebSocketsAdapter(
       VertxWebSocketsAdapter.PING_INTERVAL_MS,
       _ =>
         if System.currentTimeMillis() - lastPong > VertxWebSocketsAdapter.PONG_TIMEOUT_MS then
-          if !ws.isClosed then ws.close()
-        else if !ws.isClosed then ws.writePing(Buffer.buffer("ping"))
+          if !ws.isClosed then ws.close().discard()
+        else if !ws.isClosed then ws.writePing(Buffer.buffer("ping")).discard()
     )
 
   /** @inheritdoc */
   override def close(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
     sessions.remove((lobbyId, playerId)) match
       case Some(session) =>
-        scala.util.Try(session.ws.close())
-        vertx.cancelTimer(session.pingTimerId)
-        session.sub.cancel()
-        lobbyStatePort.setPlayerOnlineStatus(lobbyId, playerId, false).flatMap { _ =>
-          pubSubPort
-            .publish(ChannelsKeys.pubSubLobbyChannel(lobbyId), SystemEvent.offline(playerId).toJson)
-            .void
-        }
+        if !session.ws.isClosed then session.ws.close().discard()
+        vertx.stopTimer(session.pingTimerId)
+        session.sub
+          .cancel()
+          .flatMap: _ =>
+            lobbyStatePort
+              .setPlayerOnlineStatus(lobbyId, playerId, false)
+              .flatMap: _ =>
+                pubSubPort
+                  .publish(
+                    ChannelsKeys.pubSubLobbyChannel(lobbyId),
+                    SystemEvent.offline(playerId).toJson
+                  )
+                  .void
       case None =>
         Future.unit
