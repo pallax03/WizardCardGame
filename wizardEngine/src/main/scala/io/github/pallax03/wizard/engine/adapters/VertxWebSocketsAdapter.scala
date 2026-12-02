@@ -11,12 +11,17 @@ import io.vertx.core.Vertx
 import io.vertx.core.buffer.Buffer
 import io.vertx.core.http.ServerWebSocket
 
-import io.github.pallax03.wizard.application.web.ws.ChatMessage
 import io.github.pallax03.wizard.codecs.engine.lobby.LobbyCodecs.given
 import io.github.pallax03.wizard.codecs.engine.lobby.SystemEventCodecs.given
 import io.github.pallax03.wizard.codecs.syntax.CodecSyntax.*
 import io.github.pallax03.wizard.codecs.ws.WsMessageCodecs.given
-import io.github.pallax03.wizard.engine.lobby.{LobbyError, LobbyId, LobbyStatus, SystemEvent}
+import io.github.pallax03.wizard.engine.lobby.{
+  ChatMessage,
+  LobbyError,
+  LobbyId,
+  LobbyStatus,
+  SystemEvent
+}
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.ports.{
   InboundPort,

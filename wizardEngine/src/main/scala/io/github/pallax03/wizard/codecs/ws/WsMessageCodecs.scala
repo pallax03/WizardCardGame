@@ -3,11 +3,11 @@ package io.github.pallax03.wizard.codecs.ws
 import io.circe.*
 import io.circe.syntax.*
 
-import io.github.pallax03.wizard.application.web.ws.{ChatMessage, WsServerMessage}
+import io.github.pallax03.wizard.application.web.ws.WsServerMessage
 import io.github.pallax03.wizard.codecs.engine.lobby.SystemEventCodecs.given
 import io.github.pallax03.wizard.codecs.engine.model.WizardEventsCodecs.given
 import io.github.pallax03.wizard.codecs.engine.model.basic.PlayerIdCodecs.given
-import io.github.pallax03.wizard.engine.lobby.SystemEvent
+import io.github.pallax03.wizard.engine.lobby.{ChatMessage, SystemEvent}
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.model.events.WizardEvent
 
