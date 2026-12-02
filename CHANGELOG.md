@@ -1,3 +1,10 @@
+## [1.9.2](https://github.com/pallax03/WizardCardGame/compare/v1.9.1...v1.9.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **lobby:** replace Lobby.version CAS with raw-value CAS ([#246](https://github.com/pallax03/WizardCardGame/issues/246)) ([5beddb6](https://github.com/pallax03/WizardCardGame/commit/5beddb6460a18f1e9ab3114b620648fa6da197f9)), closes [#243](https://github.com/pallax03/WizardCardGame/issues/243) [#243](https://github.com/pallax03/WizardCardGame/issues/243)
+
 ## [1.9.1](https://github.com/pallax03/WizardCardGame/compare/v1.9.0...v1.9.1) (2026-12-02)
 
 
