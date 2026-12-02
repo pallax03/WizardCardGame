@@ -140,7 +140,7 @@ object WizardPrologEngine:
     "prolog/engines/tree_search.pl"
   )
 
-  val theoryResources: Seq[String] =
+  private val theoryResources: Seq[String] =
     coreResources ++ engineResources ++ Seq(
       "prolog/tiers/tier_dumb.pl",
       "prolog/tiers/tier_hard.pl",
