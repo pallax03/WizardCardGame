@@ -119,7 +119,6 @@ class TestLobby extends AnyWordSpec with Matchers with EitherValues:
           (alice - ai - alice.copy(id = PlayerId(3)).replaceWithABot()).asLobby(LobbyStatus.IN_GAME)
         val (oldTone, updated) = inGame.updateBotTone(ai.id, BotTone.Silent).value
         oldTone shouldBe BotTone.Friendly
-        updated.version shouldBe inGame.version + 1
         updated.players.find(_.id == ai.id).flatMap(_.bot).map(_.tone) shouldBe Some(BotTone.Silent)
 
         val (afkOld, afkUpdated) = updated.updateBotTone(PlayerId(3), BotTone.Friendly).value

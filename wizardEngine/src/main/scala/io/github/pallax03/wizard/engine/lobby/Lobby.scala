@@ -44,7 +44,6 @@ enum LobbyError:
  * @param players participants currently registered in the lobby.
  * @param status current lifecycle phase of the lobby.
  * @param configuration timing tolerances and strike thresholds.
- * @param version monotonically increasing revision counter for optimistic concurrency control.
  * @param createdAt epoch timestamp when the lobby was initialized.
  */
 case class Lobby(
@@ -52,7 +51,6 @@ case class Lobby(
     players: List[Player],
     status: LobbyStatus,
     configuration: GameConfiguration,
-    version: Int = 1,
     createdAt: Long = System.currentTimeMillis()
 ):
 
@@ -94,12 +92,12 @@ case class Lobby(
           val newPlayer = difficulty match
             case None    => Player.human(newId, name, secret)
             case Some(d) => Player.bot(newId, d)
-          Right(newPlayer -> copy(players = players :+ newPlayer, version = version + 1))
+          Right(newPlayer -> copy(players = players :+ newPlayer))
 
   def removePlayer(playerId: PlayerId): Either[LobbyError, Lobby] =
     val newPlayers = players.filterNot(_.id == playerId)
     if newPlayers.size == players.size then Left(LobbyError.PlayerNotFound(playerId))
-    else Right(copy(players = newPlayers, version = version + 1))
+    else Right(copy(players = newPlayers))
 
   private def evaluateStatus(currentPlayers: List[Player]): LobbyStatus =
     if status == LobbyStatus.WAITING || status == LobbyStatus.FINISHED || status == LobbyStatus.PAUSED
@@ -118,7 +116,7 @@ case class Lobby(
       case idx =>
         val newPlayers = players.updated(idx, f(players(idx)))
         val newStatus = if updateStatus then evaluateStatus(newPlayers) else status
-        Right(copy(players = newPlayers, status = newStatus, version = version + 1))
+        Right(copy(players = newPlayers, status = newStatus))
 
   def handleOnlineStatusChange(playerId: PlayerId, isOnline: Boolean): Either[LobbyError, Lobby] =
     modifyPlayer(playerId, updateStatus = true): player =>
@@ -162,5 +160,5 @@ case class Lobby(
         players.map(p => if offlineIds.contains(p.id) then p.replaceWithABot() else p)
       (
         offlineIds,
-        copy(players = newPlayers, status = evaluateStatus(newPlayers), version = version + 1)
+        copy(players = newPlayers, status = evaluateStatus(newPlayers))
       )

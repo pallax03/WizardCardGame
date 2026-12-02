@@ -12,33 +12,25 @@ private[redis] object RedisCasScripts:
 
   val MaxRetries: Int = 5
 
-  /** CAS Lua script for optimistic concurrency control on lobby state (`version` check). */
-  val casLobbyScript: String =
+  /**
+   * CAS Lua script for optimistic concurrency control on raw serialized state.
+   *
+   * Expected `""` means create only if key absent; otherwise raw value equality.
+   */
+  private val casScript: String =
     s"""
-      |local currentStr = redis.call('GET', KEYS[1])
-      |if not currentStr then
-      |  if tonumber(ARGV[1]) ~= 0 then return 0 end
+      |local current = redis.call('GET', KEYS[1])
+      |if ARGV[1] == '' then
+      |  if current then return 0 end
       |else
-      |  local currentObj = cjson.decode(currentStr)
-      |  if currentObj.version ~= tonumber(ARGV[1]) then return 0 end
+      |  if current ~= ARGV[1] then return 0 end
       |end
       |redis.call('SET', KEYS[1], ARGV[2], 'EX', ${RedisUtil.DEFAULT_TTL})
       |return 1
       |""".stripMargin
 
-  /** CAS Lua script for optimistic concurrency control on raw serialized game state. */
-  val casGameScript: String =
-    s"""
-      |if redis.call('GET', KEYS[1]) == ARGV[1] then
-      |  redis.call('SET', KEYS[1], ARGV[2], 'EX', ${RedisUtil.DEFAULT_TTL})
-      |  return 1
-      |else
-      |  return 0
-      |end
-      |""".stripMargin
-
   /** Executes a single-key Redis CAS Lua script (`1` on match, `0` on conflict). */
-  def tryCas(
+  private def tryCas(
       redis: Redis,
       script: String,
       key: String,
@@ -53,3 +45,27 @@ private[redis] object RedisCasScripts:
       .arg(expected)
       .arg(value)
     redis.send(req).asScala.map(_.toBoolean)
+
+  /** GET -> step -> CAS on raw value; skips write when unchanged, retries up to `attemptsLeft`. */
+  def casLoop[A](
+      redis: Redis,
+      key: String,
+      onExhausted: => Future[A],
+      attemptsLeft: Int = MaxRetries
+  )(
+      step: Option[String] => Future[Either[A, (String, A, () => Future[Unit])]]
+  )(using ExecutionContext): Future[A] =
+    redis
+      .send(Request.cmd(Command.GET).arg(key))
+      .asScala
+      .map(r => Option(r).map(_.toString))
+      .flatMap: raw =>
+        step(raw).flatMap:
+          case Left(a)                                   => Future.successful(a)
+          case Right((json, a, _)) if raw.contains(json) => Future.successful(a)
+          case Right((json, a, onCommit)) =>
+            tryCas(redis, casScript, key, raw.getOrElse(""), json).flatMap:
+              case true => onCommit().map(_ => a)
+              case false if attemptsLeft > 1 =>
+                casLoop(redis, key, onExhausted, attemptsLeft - 1)(step)
+              case false => onExhausted
