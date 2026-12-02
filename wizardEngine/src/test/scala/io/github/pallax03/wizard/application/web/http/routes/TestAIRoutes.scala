@@ -1,6 +1,5 @@
 package io.github.pallax03.wizard.application.web.http.routes
 
-import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
 import io.github.pallax03.wizard.*
@@ -9,10 +8,11 @@ import io.github.pallax03.wizard.application.web.http.HttpTestDSL
 import sttp.client4.Backend
 import sttp.model.StatusCode
 
+import org.scalatest.Assertion
 import org.scalatest.matchers.should.Matchers
-import org.scalatest.wordspec.AnyWordSpec
+import org.scalatest.wordspec.AsyncWordSpec
 
-class TestAIRoutes extends AnyWordSpec with Matchers with HttpTestDSL:
+class TestAIRoutes extends AsyncWordSpec with Matchers with HttpTestDSL:
 
   import application.web.ApiSupport
   import codecs.engine.model.basic.CardCodecs.given
@@ -48,12 +48,12 @@ class TestAIRoutes extends AnyWordSpec with Matchers with HttpTestDSL:
         trump: Option[Card.Color] = Some(Blue),
         bid: Option[Bid] = Some(1),
         card: Option[Card] = Some(Five of Blue)
-    )(test: Backend[Future] ?=> Unit): Unit =
+    )(test: Backend[Future] ?=> Future[Assertion]): Future[Assertion] =
       withEndpoints(AIRoutes(lobbyPort, StubAIPort(inbound, trump, bid, card)).all)(test)
 
     "serving authenticated hint queries" should:
       "return 200 with AI suggestions for each matching phase" in:
-        List(
+        val cases = List(
           ("choose", choosingTrump, """"Blue""""),
           ("bid", GameState.Bidding(core, Bids.empty, p1), "1"),
           (
@@ -61,34 +61,41 @@ class TestAIRoutes extends AnyWordSpec with Matchers with HttpTestDSL:
             GameState.Playing(core, Bids.empty, Table.empty, p1, Tricks.empty),
             (Five of Blue).toJson
           )
-        ).foreach: (segment, state, expectedJson) =>
-          withAIRoutes(StubInboundPort.returning(state)):
-            val res = get(s"$hintPath/$segment", bearer = secret)
-            res.code shouldBe StatusCode.Ok
-            res.body.value shouldBe expectedJson
+        )
+        Future
+          .traverse(cases) { (segment, state, expectedJson) =>
+            withAIRoutes(StubInboundPort.returning(state)):
+              get(s"$hintPath/$segment", bearer = secret).map: res =>
+                res.code shouldBe StatusCode.Ok
+                res.body.value shouldBe expectedJson
+          }
+          .map(_ => succeed)
 
     "mapping authentication and AI errors" should:
       "return 401 when token is invalid and 404 when game is not found" in:
         withAIRoutes(StubInboundPort()):
-          get(s"$hintPath/card", bearer = "wrong").code shouldBe StatusCode.Unauthorized
-
-          val notFound = get(s"$hintPath/card", bearer = secret)
-          notFound.code shouldBe StatusCode.NotFound
-          notFound.errorBody shouldBe errorJson(LobbyError.GameNotFound)
+          for
+            unauth <- get(s"$hintPath/card", bearer = "wrong")
+            notFound <- get(s"$hintPath/card", bearer = secret)
+          yield
+            unauth.code shouldBe StatusCode.Unauthorized
+            notFound.code shouldBe StatusCode.NotFound
+            notFound.errorBody shouldBe errorJson(LobbyError.GameNotFound)
 
       "return 400 InvalidPhase or NoHintFound on phase mismatch or empty hint" in:
-        withAIRoutes(StubInboundPort.returning(choosingTrump)):
-          val wrongPhase = get(s"$hintPath/bid", bearer = secret)
-          wrongPhase.code shouldBe StatusCode.BadRequest
-          wrongPhase.errorBody shouldBe
-            errorJson(LobbyError.IAHintError(AIError.InvalidPhase(choosingTrump)))
-
-        withAIRoutes(
-          StubInboundPort.returning(
-            GameState.Playing(core, Bids.empty, Table.empty, p1, Tricks.empty)
-          ),
-          card = None
-        ):
-          val noHint = get(s"$hintPath/card", bearer = secret)
-          noHint.code shouldBe StatusCode.BadRequest
-          noHint.errorBody shouldBe errorJson(LobbyError.IAHintError(AIError.NoHintFound))
+        for
+          _ <- withAIRoutes(StubInboundPort.returning(choosingTrump)):
+            get(s"$hintPath/bid", bearer = secret).map: wrongPhase =>
+              wrongPhase.code shouldBe StatusCode.BadRequest
+              wrongPhase.errorBody shouldBe
+                errorJson(LobbyError.IAHintError(AIError.InvalidPhase(choosingTrump)))
+          res <- withAIRoutes(
+            StubInboundPort.returning(
+              GameState.Playing(core, Bids.empty, Table.empty, p1, Tricks.empty)
+            ),
+            card = None
+          ):
+            get(s"$hintPath/card", bearer = secret).map: noHint =>
+              noHint.code shouldBe StatusCode.BadRequest
+              noHint.errorBody shouldBe errorJson(LobbyError.IAHintError(AIError.NoHintFound))
+        yield res

@@ -11,18 +11,10 @@ import io.github.pallax03.wizard.engine.lobby.*
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 
 import org.scalatest.EitherValues
-import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
-import org.scalatest.time.{Millis, Seconds, Span}
-import org.scalatest.wordspec.AnyWordSpec
+import org.scalatest.wordspec.AsyncWordSpec
 
-class TestRedisLobbyStateAdapter
-    extends AnyWordSpec
-    with Matchers
-    with ScalaFutures
-    with EitherValues:
-
-  given PatienceConfig = PatienceConfig(timeout = Span(2, Seconds), interval = Span(15, Millis))
+class TestRedisLobbyStateAdapter extends AsyncWordSpec with Matchers with EitherValues:
 
   private def bulk(s: String): Response = BulkType.create(Buffer.buffer(s), false)
   private def num(n: Long): Response = NumberType.create(n)
@@ -41,21 +33,21 @@ class TestRedisLobbyStateAdapter
       )
       val adapter = RedisLobbyStateAdapter(redis)
 
-      val player = adapter
+      adapter
         .upsertLobby(defaultLobbyId)(opt =>
           opt
             .getOrElse(Lobby.empty(defaultLobbyId))
             .addPlayer("Alice", None, Some("sec-1"))
             .map((p, l) => (p, l, Some(SystemEvent.joined(p.id))))
         )
-        .futureValue
-        .value
-      player.name shouldBe "Alice"
+        .map: res =>
+          val player = res.value
+          player.name shouldBe "Alice"
 
-      val evalCmds = redis.commands.filter(_._1 == Command.EVAL)
-      evalCmds should have size 1
-      evalCmds.head._2(3) shouldBe ""
-      redis.commands.exists(_._1 == Command.PUBLISH) shouldBe true
+          val evalCmds = redis.commands.filter(_._1 == Command.EVAL)
+          evalCmds should have size 1
+          evalCmds.head._2(3) shouldBe ""
+          redis.commands.exists(_._1 == Command.PUBLISH) shouldBe true
 
     "skip Redis write and event publishing when updateLobby produces an identical state" in:
       val raw = sampleLobby.toJson
@@ -66,15 +58,14 @@ class TestRedisLobbyStateAdapter
       )
       val adapter = RedisLobbyStateAdapter(redis)
 
-      val result = adapter
+      adapter
         .updateLobby(defaultLobbyId)(lobby =>
           Right(("ok", lobby, Some(SystemEvent.paused(lobby.players.head.id))))
         )
-        .futureValue
-
-      result shouldBe Right("ok")
-      redis.commands.exists(_._1 == Command.EVAL) shouldBe false
-      redis.commands.exists(_._1 == Command.PUBLISH) shouldBe false
+        .map: result =>
+          result shouldBe Right("ok")
+          redis.commands.exists(_._1 == Command.EVAL) shouldBe false
+          redis.commands.exists(_._1 == Command.PUBLISH) shouldBe false
 
     "update via CAS when updateLobby changes lobby state" in:
       val raw = sampleLobby.toJson
@@ -87,17 +78,16 @@ class TestRedisLobbyStateAdapter
       )
       val adapter = RedisLobbyStateAdapter(redis)
 
-      val result = adapter
+      adapter
         .updateLobby(defaultLobbyId)(lobby =>
           Right(((), lobby.copy(status = LobbyStatus.PAUSED), None))
         )
-        .futureValue
-
-      result shouldBe Right(())
-      val evalCmds = redis.commands.filter(_._1 == Command.EVAL)
-      evalCmds should have size 1
-      evalCmds.head._2(3) shouldBe raw
-      evalCmds.head._2(4) should include("PAUSED")
+        .map: result =>
+          result shouldBe Right(())
+          val evalCmds = redis.commands.filter(_._1 == Command.EVAL)
+          evalCmds should have size 1
+          evalCmds.head._2(3) shouldBe raw
+          evalCmds.head._2(4) should include("PAUSED")
 
     "return CAS_CONFLICT after MaxRetries failed CAS attempts" in:
       val raw = sampleLobby.toJson
@@ -109,11 +99,10 @@ class TestRedisLobbyStateAdapter
       )
       val adapter = RedisLobbyStateAdapter(redis)
 
-      val result = adapter
+      adapter
         .updateLobby(defaultLobbyId)(lobby =>
           Right(((), lobby.copy(status = LobbyStatus.PAUSED), None))
         )
-        .futureValue
-
-      result shouldBe Left(LobbyError.InternalServerError("CAS_CONFLICT"))
-      redis.commands.count(_._1 == Command.EVAL) shouldBe RedisCasScripts.MaxRetries
+        .map: result =>
+          result shouldBe Left(LobbyError.InternalServerError("CAS_CONFLICT"))
+          redis.commands.count(_._1 == Command.EVAL) shouldBe RedisCasScripts.MaxRetries

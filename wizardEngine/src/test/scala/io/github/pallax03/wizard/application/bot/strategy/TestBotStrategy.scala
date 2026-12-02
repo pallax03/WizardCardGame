@@ -1,17 +1,13 @@
 package io.github.pallax03.wizard.application.bot.strategy
 
-import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
 
 import io.github.pallax03.wizard.engine.*
 
-import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
-import org.scalatest.time.{Millis, Seconds, Span}
-import org.scalatest.wordspec.AnyWordSpec
+import org.scalatest.wordspec.AsyncWordSpec
 
-class TestBotStrategy extends AnyWordSpec with Matchers with ScalaFutures:
-
-  given PatienceConfig = PatienceConfig(timeout = Span(2, Seconds), interval = Span(15, Millis))
+class TestBotStrategy extends AsyncWordSpec with Matchers:
 
   import lobby.{BotsDifficulty, defaultLobbyId}
   import model.basic.*
@@ -47,23 +43,27 @@ class TestBotStrategy extends AnyWordSpec with Matchers with ScalaFutures:
 
     "using Dumb difficulty" should:
       "resolve trump, bid, and card moves using PlayerGameState" in:
-        List(
+        val cases = List(
           (GameState.ChoosingTrump(core), trumpInv),
           (GameState.Bidding(core, Bids.empty, botId), bidInv),
           (GameState.Playing(core, Bids.empty, Table.empty, botId, Tricks.empty), cardInv)
-        ).foreach: (state, invitation) =>
-          val dumb = BotStrategy(BotsDifficulty.Dumb, StubAIPort(StubInboundPort.returning(state)))
-          val action = dumb.resolveInvitation(defaultLobbyId, invitation).futureValue
-          action.playerId shouldBe botId
+        )
+        Future
+          .traverse(cases) { (state, invitation) =>
+            val dumb =
+              BotStrategy(BotsDifficulty.Dumb, StubAIPort(StubInboundPort.returning(state)))
+            dumb.resolveInvitation(defaultLobbyId, invitation).map(_.playerId shouldBe botId)
+          }
+          .map(_ => succeed)
 
       "fail cleanly when PlayerGameState is absent" in:
         val dumb = BotStrategy(BotsDifficulty.Dumb, StubAIPort(StubInboundPort()))
-        dumb.resolveInvitation(defaultLobbyId, cardInv).failed.futureValue shouldBe
-          a[IllegalStateException]
+        recoverToSucceededIf[IllegalStateException]:
+          dumb.resolveInvitation(defaultLobbyId, cardInv)
 
     "using Prolog difficulty" should:
       "return AI-suggested actions when hints are available" in:
-        List(
+        val cases = List(
           (
             prologStrategy(
               StubInboundPort.returning(GameState.ChoosingTrump(core)),
@@ -90,25 +90,30 @@ class TestBotStrategy extends AnyWordSpec with Matchers with ScalaFutures:
             cardInv,
             GameAction.PlayCard(botId, Five of Red)
           )
-        ).foreach: (strategy, invitation, expectedAction) =>
-          strategy.resolveInvitation(defaultLobbyId, invitation).futureValue shouldBe expectedAction
+        )
+        Future
+          .traverse(cases) { (strategy, invitation, expectedAction) =>
+            strategy.resolveInvitation(defaultLobbyId, invitation).map(_ shouldBe expectedAction)
+          }
+          .map(_ => succeed)
 
       "fall back cleanly when AI returns no hint and state is available" in:
         val inbound = StubInboundPort.returning(
           GameState.Playing(core, Bids.empty, Table.empty, botId, Tricks.empty)
         )
-        prologStrategy(inbound).resolveInvitation(defaultLobbyId, cardInv).futureValue match
-          case GameAction.PlayCard(p, card) =>
-            p shouldBe botId
-            legalCards should contain(card)
-          case other => fail(s"Unexpected action: $other")
+        prologStrategy(inbound)
+          .resolveInvitation(defaultLobbyId, cardInv)
+          .map:
+            case GameAction.PlayCard(p, card) =>
+              p shouldBe botId
+              legalCards should contain(card)
+            case other => fail(s"Unexpected action: $other")
 
       "fail cleanly when AI fails and state is absent or errored" in:
-        prologStrategy(StubInboundPort())
-          .resolveInvitation(defaultLobbyId, cardInv)
-          .failed
-          .futureValue shouldBe a[IllegalStateException]
-        prologStrategy(StubInboundPort.failing(new RuntimeException("boom")))
-          .resolveInvitation(defaultLobbyId, cardInv)
-          .failed
-          .futureValue shouldBe a[RuntimeException]
+        for
+          _ <- recoverToSucceededIf[IllegalStateException]:
+            prologStrategy(StubInboundPort()).resolveInvitation(defaultLobbyId, cardInv)
+          res <- recoverToSucceededIf[RuntimeException]:
+            prologStrategy(StubInboundPort.failing(new RuntimeException("boom")))
+              .resolveInvitation(defaultLobbyId, cardInv)
+        yield res

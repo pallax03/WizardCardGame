@@ -13,17 +13,14 @@ import io.github.pallax03.wizard.engine.model.events.*
 import io.github.pallax03.wizard.engine.ports.{LobbyStatePort, PubSubPort, Subscription}
 import io.github.pallax03.wizard.util.ChannelsKeys
 
-import org.scalatest.concurrent.{Eventually, ScalaFutures}
 import org.scalatest.matchers.should.Matchers
-import org.scalatest.time.{Millis, Seconds, Span}
-import org.scalatest.wordspec.AnyWordSpec
+import org.scalatest.wordspec.AsyncWordSpec
 
-class TestRedisOutboundAdapter extends AnyWordSpec with Matchers with ScalaFutures with Eventually:
-
-  given PatienceConfig = PatienceConfig(timeout = Span(2, Seconds), interval = Span(15, Millis))
+class TestRedisOutboundAdapter extends AsyncWordSpec with Matchers:
 
   private class ControllablePubSubPort extends PubSubPort:
-    val published = mutable.ListBuffer.empty[(String, String, Promise[Unit])]
+    private val queue = mutable.Queue.empty[(String, String, Promise[Unit])]
+    private val waiters = mutable.Queue.empty[Promise[(String, String, Promise[Unit])]]
 
     override def publish(channel: String, jsonMessage: String): Future[Unit] =
       if channel == ChannelsKeys.TURN_EVENTS_CHANNEL then Future.unit
@@ -32,8 +29,22 @@ class TestRedisOutboundAdapter extends AnyWordSpec with Matchers with ScalaFutur
           .flatMap(_.hcursor.downField("event").downField("action").as[String].toOption)
           .getOrElse("")
         val promise = Promise[Unit]()
-        published.addOne((channel, action, promise))
+        val item = (channel, action, promise)
+        val waiterOpt = synchronized:
+          if waiters.nonEmpty then Some(waiters.dequeue())
+          else
+            queue.enqueue(item)
+            None
+        waiterOpt.foreach(_.success(item))
         promise.future
+
+    def awaitNextPublish(): Future[(String, String, Promise[Unit])] =
+      synchronized:
+        if queue.nonEmpty then Future.successful(queue.dequeue())
+        else
+          val p = Promise[(String, String, Promise[Unit])]()
+          waiters.enqueue(p)
+          p.future
 
     override def subscribe(channel: String, onMessage: String => Unit): Future[Subscription] =
       Future.successful(() => Future.unit)
@@ -84,14 +95,15 @@ class TestRedisOutboundAdapter extends AnyWordSpec with Matchers with ScalaFutur
   private def drainSequentially(
       pubSub: ControllablePubSubPort,
       expectedCount: Int
-  ): List[String] =
-    (0 until expectedCount).map { idx =>
-      eventually:
-        pubSub.published.size shouldBe (idx + 1)
-      val (_, action, promise) = pubSub.published(idx)
-      promise.success(())
-      action
-    }.toList
+  ): Future[List[String]] =
+    (0 until expectedCount).foldLeft(Future.successful(List.empty[String])) { (accF, _) =>
+      for
+        acc <- accF
+        (_, action, promise) <- pubSub.awaitNextPublish()
+      yield
+        promise.success(())
+        acc :+ action
+    }
 
   "RedisOutboundAdapter.publish" should:
     "publish trick completion events strictly sequentially in FIFO order" in:
@@ -105,14 +117,10 @@ class TestRedisOutboundAdapter extends AnyWordSpec with Matchers with ScalaFutur
       )
 
       val publishFuture = adapter.publish(lobbyId, events*)
-
-      eventually:
-        pubSub.published.size shouldBe 1
-      pubSub.published.head._2 shouldBe "CardPlayed"
-
-      val publishedActions = drainSequentially(pubSub, events.size)
-      publishFuture.futureValue
-      publishedActions shouldBe List("CardPlayed", "TrickWon", "TurnOf", "WaitingForCard")
+      for
+        publishedActions <- drainSequentially(pubSub, events.size)
+        _ <- publishFuture
+      yield publishedActions shouldBe List("CardPlayed", "TrickWon", "TurnOf", "WaitingForCard")
 
     "publish final round events sequentially and mark lobby FINISHED on GameEnded" in:
       val (lobbyId, p1, p2, p3, pubSub, lobbyPort, adapter) = createAdapter()
@@ -127,8 +135,9 @@ class TestRedisOutboundAdapter extends AnyWordSpec with Matchers with ScalaFutur
       )
 
       val publishFuture = adapter.publish(lobbyId, events*)
-      val publishedActions = drainSequentially(pubSub, events.size)
-      publishFuture.futureValue
-
-      publishedActions shouldBe List("CardPlayed", "TrickWon", "RoundScored", "GameEnded")
-      lobbyPort.currentLobby.status shouldBe LobbyStatus.FINISHED
+      for
+        publishedActions <- drainSequentially(pubSub, events.size)
+        _ <- publishFuture
+      yield
+        publishedActions shouldBe List("CardPlayed", "TrickWon", "RoundScored", "GameEnded")
+        lobbyPort.currentLobby.status shouldBe LobbyStatus.FINISHED

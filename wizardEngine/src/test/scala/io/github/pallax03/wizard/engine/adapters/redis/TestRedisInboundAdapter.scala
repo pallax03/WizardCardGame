@@ -31,14 +31,10 @@ import io.github.pallax03.wizard.engine.model.events.WizardEvent
 import io.github.pallax03.wizard.engine.ports.{GameRecoveryPort, OutboundPort}
 import io.github.pallax03.wizard.util.ChannelsKeys
 
-import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
-import org.scalatest.time.{Millis, Seconds, Span}
-import org.scalatest.wordspec.AnyWordSpec
+import org.scalatest.wordspec.AsyncWordSpec
 
-class TestRedisInboundAdapter extends AnyWordSpec with Matchers with ScalaFutures:
-
-  given PatienceConfig = PatienceConfig(timeout = Span(2, Seconds), interval = Span(15, Millis))
+class TestRedisInboundAdapter extends AsyncWordSpec with Matchers:
 
   private val p1 = PlayerId(1)
   private val p2 = PlayerId(2)
@@ -89,15 +85,16 @@ class TestRedisInboundAdapter extends AnyWordSpec with Matchers with ScalaFuture
         val recovery = new RecordingRecoveryPort()
         val adapter = RedisInboundAdapter(redis, outbound, recovery)
 
-        adapter.forceFallbackAction(defaultLobbyId, p1).futureValue
-
-        recovery.calls shouldBe empty
-        outbound.events should have size 1
-        redis.commands.exists(_._1 == Command.EVAL) shouldBe true
-        redis.commands.exists { case (c, args) =>
-          c == Command.DEL && args.contains(ChannelsKeys.turnTimer(defaultLobbyId, p1))
-        } shouldBe true
-        storedJson.decodeAs[ServerGameState].toOption should not be Some(p1BiddingState)
+        adapter
+          .forceFallbackAction(defaultLobbyId, p1)
+          .map: _ =>
+            recovery.calls shouldBe empty
+            outbound.events should have size 1
+            redis.commands.exists(_._1 == Command.EVAL) shouldBe true
+            redis.commands.exists { case (c, args) =>
+              c == Command.DEL && args.contains(ChannelsKeys.turnTimer(defaultLobbyId, p1))
+            } shouldBe true
+            storedJson.decodeAs[ServerGameState].toOption should not be Some(p1BiddingState)
 
       "trigger GameRecoveryPort when fallback produces an illegal move" in:
         val redis = new StubRedis((cmd, _) =>
@@ -111,13 +108,12 @@ class TestRedisInboundAdapter extends AnyWordSpec with Matchers with ScalaFuture
           (_, pid) => Some(GameAction.PlaceBid(pid, 99))
         val adapter = RedisInboundAdapter(redis, outbound, recoveryTrue, illegalFallback)
 
-        adapter
-          .forceFallbackAction(defaultLobbyId, p1)
-          .failed
-          .futureValue shouldBe a[RecoveredGameException]
-        recoveryTrue.calls should have size 1
-        recoveryTrue.calls.head._2 shouldBe a[GameException.CorruptedState]
-        outbound.events shouldBe empty
+        recoverToSucceededIf[RecoveredGameException](
+          adapter.forceFallbackAction(defaultLobbyId, p1)
+        ).map: _ =>
+          recoveryTrue.calls should have size 1
+          recoveryTrue.calls.head._2 shouldBe a[GameException.CorruptedState]
+          outbound.events shouldBe empty
 
       "trigger GameRecoveryPort with AbortedGameException when Redis state is corrupted JSON" in:
         val redis = new StubRedis((cmd, _) =>
@@ -129,12 +125,11 @@ class TestRedisInboundAdapter extends AnyWordSpec with Matchers with ScalaFuture
         val recoveryFalse = new RecordingRecoveryPort(result = false)
         val adapter = RedisInboundAdapter(redis, outbound, recoveryFalse)
 
-        adapter
-          .forceFallbackAction(defaultLobbyId, p1)
-          .failed
-          .futureValue shouldBe a[AbortedGameException]
-        recoveryFalse.calls should have size 1
-        recoveryFalse.calls.head._2 shouldBe a[GameException.CorruptedState]
+        recoverToSucceededIf[AbortedGameException](
+          adapter.forceFallbackAction(defaultLobbyId, p1)
+        ).map: _ =>
+          recoveryFalse.calls should have size 1
+          recoveryFalse.calls.head._2 shouldBe a[GameException.CorruptedState]
 
       "ignore benign NotYourTurn and InvalidAction races without triggering recovery" in:
         val redis = new StubRedis((cmd, _) =>
@@ -148,15 +143,16 @@ class TestRedisInboundAdapter extends AnyWordSpec with Matchers with ScalaFuture
         val wrongTurnFallback: (PlayerGameState, PlayerId) => Option[GameAction] =
           (_, _) => Some(GameAction.PlaceBid(p2, 0))
         val adapter1 = RedisInboundAdapter(redis, outbound, recovery, wrongTurnFallback)
-        adapter1.forceFallbackAction(defaultLobbyId, p1).futureValue
-
         val wrongPhaseFallback: (PlayerGameState, PlayerId) => Option[GameAction] =
           (_, pid) => Some(GameAction.ResolveTrumpColor(pid, cards.Card.Color.Red))
         val adapter2 = RedisInboundAdapter(redis, outbound, recovery, wrongPhaseFallback)
-        adapter2.forceFallbackAction(defaultLobbyId, p1).futureValue
 
-        recovery.calls shouldBe empty
-        outbound.events shouldBe empty
+        for
+          _ <- adapter1.forceFallbackAction(defaultLobbyId, p1)
+          _ <- adapter2.forceFallbackAction(defaultLobbyId, p1)
+        yield
+          recovery.calls shouldBe empty
+          outbound.events shouldBe empty
 
       "retry cleanly when a concurrent human move wins the CAS race" in:
         var getCount = 0
@@ -173,12 +169,13 @@ class TestRedisInboundAdapter extends AnyWordSpec with Matchers with ScalaFuture
         val recovery = new RecordingRecoveryPort()
         val adapter = RedisInboundAdapter(redis, outbound, recovery)
 
-        adapter.forceFallbackAction(defaultLobbyId, p1).futureValue
-
-        getCount shouldBe 2
-        recovery.calls shouldBe empty
-        outbound.events shouldBe empty
-        redis.commands.exists(_._1 == Command.DEL) shouldBe false
+        adapter
+          .forceFallbackAction(defaultLobbyId, p1)
+          .map: _ =>
+            getCount shouldBe 2
+            recovery.calls shouldBe empty
+            outbound.events shouldBe empty
+            redis.commands.exists(_._1 == Command.DEL) shouldBe false
 
     "handling submitAction and absent game state" should:
       "retry on CAS conflict and reject the stale move with NotYourTurn instead of overwriting" in:
@@ -196,11 +193,13 @@ class TestRedisInboundAdapter extends AnyWordSpec with Matchers with ScalaFuture
         val recovery = new RecordingRecoveryPort()
         val adapter = RedisInboundAdapter(redis, outbound, recovery)
 
-        val res = adapter.submitAction(defaultLobbyId, GameAction.PlaceBid(p1, 0)).futureValue
-        res shouldBe Left(GameActionError.NotYourTurn(p2))
-        getCount shouldBe 2
-        recovery.calls shouldBe empty
-        outbound.events shouldBe empty
+        adapter
+          .submitAction(defaultLobbyId, GameAction.PlaceBid(p1, 0))
+          .map: res =>
+            res shouldBe Left(GameActionError.NotYourTurn(p2))
+            getCount shouldBe 2
+            recovery.calls shouldBe empty
+            outbound.events shouldBe empty
 
       "succeed cleanly when game key is absent in Redis" in:
         val redis = new StubRedis((_, _) => VertxFuture.succeededFuture(null))
@@ -208,8 +207,10 @@ class TestRedisInboundAdapter extends AnyWordSpec with Matchers with ScalaFuture
         val recovery = new RecordingRecoveryPort()
         val adapter = RedisInboundAdapter(redis, outbound, recovery)
 
-        adapter.submitAction(defaultLobbyId, GameAction.PlaceBid(p1, 0)).futureValue shouldBe
-          Right(())
-        adapter.forceFallbackAction(defaultLobbyId, p1).futureValue
-        recovery.calls shouldBe empty
-        outbound.events shouldBe empty
+        for
+          submitRes <- adapter.submitAction(defaultLobbyId, GameAction.PlaceBid(p1, 0))
+          _ <- adapter.forceFallbackAction(defaultLobbyId, p1)
+        yield
+          submitRes shouldBe Right(())
+          recovery.calls shouldBe empty
+          outbound.events shouldBe empty

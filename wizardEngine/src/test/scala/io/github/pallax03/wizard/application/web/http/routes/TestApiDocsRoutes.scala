@@ -3,8 +3,6 @@ package io.github.pallax03.wizard.application.web.http.routes
 import java.io.StringReader
 import javax.xml.parsers.DocumentBuilderFactory
 
-import scala.concurrent.ExecutionContext.Implicits.global
-
 import io.github.pallax03.wizard.application.web.ApiSupport
 import io.github.pallax03.wizard.application.web.http.HttpTestDSL
 import io.github.pallax03.wizard.application.web.ws.WebSocketEndpoints
@@ -20,9 +18,9 @@ import sttp.tapir.docs.asyncapi.AsyncAPIInterpreter
 import sttp.tapir.docs.openapi.OpenAPIDocsInterpreter
 
 import org.scalatest.matchers.should.Matchers
-import org.scalatest.wordspec.AnyWordSpec
+import org.scalatest.wordspec.AsyncWordSpec
 
-class TestApiDocsRoutes extends AnyWordSpec with Matchers with HttpTestDSL:
+class TestApiDocsRoutes extends AsyncWordSpec with Matchers with HttpTestDSL:
 
   private val lobbyPort = InMemoryLobbyStatePort()
   private val inboundPort = StubInboundPort()
@@ -79,19 +77,21 @@ class TestApiDocsRoutes extends AnyWordSpec with Matchers with HttpTestDSL:
 
     "serve AsyncAPI YAML and valid XHTML UI via ApiDocsRoutes" in:
       withEndpoints(ApiDocsRoutes(domainEndpoints).all):
-        val yamlRes = get(ApiSupport.AsyncApiYamlPath)
-        yamlRes.code shouldBe StatusCode.Ok
-        yamlRes.body.value should include(ApiSupport.WsLobbyChannelTemplate)
+        for
+          yamlRes <- get(ApiSupport.AsyncApiYamlPath)
+          uiRes <- get(ApiSupport.AsyncApiUiPath)
+        yield
+          yamlRes.code shouldBe StatusCode.Ok
+          yamlRes.body.value should include(ApiSupport.WsLobbyChannelTemplate)
 
-        val uiRes = get(ApiSupport.AsyncApiUiPath)
-        uiRes.code shouldBe StatusCode.Ok
-        val html = uiRes.body.value
-        html should include(ApiSupport.AsyncApiYamlPath)
-        html should include("AsyncApiStandalone.render")
+          uiRes.code shouldBe StatusCode.Ok
+          val html = uiRes.body.value
+          html should include(ApiSupport.AsyncApiYamlPath)
+          html should include("AsyncApiStandalone.render")
 
-        val doc = DocumentBuilderFactory
-          .newInstance()
-          .newDocumentBuilder()
-          .parse(InputSource(StringReader(html)))
-        doc.getDocumentElement.getTagName shouldBe "html"
-        doc.getDocumentElement.getAttribute("data-theme") shouldBe "dark"
+          val doc = DocumentBuilderFactory
+            .newInstance()
+            .newDocumentBuilder()
+            .parse(InputSource(StringReader(html)))
+          doc.getDocumentElement.getTagName shouldBe "html"
+          doc.getDocumentElement.getAttribute("data-theme") shouldBe "dark"

@@ -8,14 +8,10 @@ import io.github.pallax03.wizard.engine.model.events.InvitationEvent
 import io.github.pallax03.wizard.engine.ports.*
 import io.github.pallax03.wizard.util.ChannelsKeys
 
-import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
-import org.scalatest.time.{Millis, Seconds, Span}
-import org.scalatest.wordspec.AnyWordSpec
+import org.scalatest.wordspec.AsyncWordSpec
 
-class TestBotManagerVerticle extends AnyWordSpec with Matchers with ScalaFutures:
-
-  given PatienceConfig = PatienceConfig(timeout = Span(2, Seconds), interval = Span(15, Millis))
+class TestBotManagerVerticle extends AsyncWordSpec with Matchers:
 
   private def newVerticle(
       handler: (Command, List[String]) => VertxFuture[Response] = (_, _) =>
@@ -35,20 +31,21 @@ class TestBotManagerVerticle extends AnyWordSpec with Matchers with ScalaFutures
     "ensuring consumer group" should:
       "issue XGROUP CREATE with MKSTREAM and the requested start ID" in:
         val (verticle, redis) = newVerticle()
-        verticle.ensureConsumerGroup("$").futureValue
-
-        redis.commands shouldBe List(
-          (
-            Command.XGROUP,
-            List(
-              "CREATE",
-              ChannelsKeys.BOT_TASKS_STREAM,
-              ChannelsKeys.BOT_CONSUMER_GROUP,
-              "$",
-              "MKSTREAM"
+        verticle
+          .ensureConsumerGroup("$")
+          .map: _ =>
+            redis.commands shouldBe List(
+              (
+                Command.XGROUP,
+                List(
+                  "CREATE",
+                  ChannelsKeys.BOT_TASKS_STREAM,
+                  ChannelsKeys.BOT_CONSUMER_GROUP,
+                  "$",
+                  "MKSTREAM"
+                )
+              )
             )
-          )
-        )
 
       "treat BUSYGROUP errors as idempotent success" in:
         val (verticle, _) = newVerticle: (cmd, _) =>
@@ -58,7 +55,7 @@ class TestBotManagerVerticle extends AnyWordSpec with Matchers with ScalaFutures
             )
           else VertxFuture.succeededFuture(null)
 
-        verticle.ensureConsumerGroup("$").futureValue shouldBe ()
+        verticle.ensureConsumerGroup("$").map(_ shouldBe ())
 
       "propagate non-BUSYGROUP Redis failures" in:
         val (verticle, _) = newVerticle: (cmd, _) =>
@@ -66,8 +63,8 @@ class TestBotManagerVerticle extends AnyWordSpec with Matchers with ScalaFutures
             VertxFuture.failedFuture(new RuntimeException("ERR connection refused"))
           else VertxFuture.succeededFuture(null)
 
-        val err = verticle.ensureConsumerGroup("$").failed.futureValue
-        err.getMessage should include("connection refused")
+        recoverToExceptionIf[RuntimeException](verticle.ensureConsumerGroup("$")).map: err =>
+          err.getMessage should include("connection refused")
 
     "polling and reclaiming stream tasks" should:
       "recreate the missing consumer group from ID 0 when poll receives NOGROUP" in:
@@ -80,16 +77,17 @@ class TestBotManagerVerticle extends AnyWordSpec with Matchers with ScalaFutures
             )
           else VertxFuture.succeededFuture(null)
 
-        verticle.poll().futureValue shouldBe ()
-
-        redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XGROUP)
-        redis.commands.last._2 shouldBe List(
-          "CREATE",
-          ChannelsKeys.BOT_TASKS_STREAM,
-          ChannelsKeys.BOT_CONSUMER_GROUP,
-          "0",
-          "MKSTREAM"
-        )
+        verticle
+          .poll()
+          .map: _ =>
+            redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XGROUP)
+            redis.commands.last._2 shouldBe List(
+              "CREATE",
+              ChannelsKeys.BOT_TASKS_STREAM,
+              ChannelsKeys.BOT_CONSUMER_GROUP,
+              "0",
+              "MKSTREAM"
+            )
 
       "recreate the missing consumer group from ID 0 when reclaim receives NOGROUP" in:
         val (verticle, redis) = newVerticle: (cmd, _) =>
@@ -97,16 +95,17 @@ class TestBotManagerVerticle extends AnyWordSpec with Matchers with ScalaFutures
             VertxFuture.failedFuture(new RuntimeException("NOGROUP No such consumer group"))
           else VertxFuture.succeededFuture(null)
 
-        verticle.reclaim().futureValue shouldBe ()
-
-        redis.commands.map(_._1) shouldBe List(Command.XAUTOCLAIM, Command.XGROUP)
-        redis.commands.last._2 shouldBe List(
-          "CREATE",
-          ChannelsKeys.BOT_TASKS_STREAM,
-          ChannelsKeys.BOT_CONSUMER_GROUP,
-          "0",
-          "MKSTREAM"
-        )
+        verticle
+          .reclaim()
+          .map: _ =>
+            redis.commands.map(_._1) shouldBe List(Command.XAUTOCLAIM, Command.XGROUP)
+            redis.commands.last._2 shouldBe List(
+              "CREATE",
+              ChannelsKeys.BOT_TASKS_STREAM,
+              ChannelsKeys.BOT_CONSUMER_GROUP,
+              "0",
+              "MKSTREAM"
+            )
 
       "succeed cleanly when concurrent replica already recreated the group (BUSYGROUP)" in:
         val (verticle, redis) = newVerticle: (cmd, _) =>
@@ -119,17 +118,19 @@ class TestBotManagerVerticle extends AnyWordSpec with Matchers with ScalaFutures
               )
             case _ => VertxFuture.succeededFuture(null)
 
-        verticle.poll().futureValue shouldBe ()
-        redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XGROUP)
+        verticle
+          .poll()
+          .map: _ =>
+            redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XGROUP)
 
       "not attempt group recreation on non-NOGROUP Redis errors" in:
         val (verticle, redis) = newVerticle: (_, _) =>
           VertxFuture.failedFuture(new RuntimeException("ERR timeout"))
 
-        verticle.poll().futureValue shouldBe ()
-        verticle.reclaim().futureValue shouldBe ()
-
-        redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XAUTOCLAIM)
+        for
+          _ <- verticle.poll()
+          _ <- verticle.reclaim()
+        yield redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XAUTOCLAIM)
 
       "swallow non-BUSYGROUP recreation errors cleanly without retrying in a tight loop" in:
         val (verticle, redis) = newVerticle: (cmd, _) =>
@@ -140,8 +141,10 @@ class TestBotManagerVerticle extends AnyWordSpec with Matchers with ScalaFutures
               VertxFuture.failedFuture(new RuntimeException("ERR Redis unavailable"))
             case _ => VertxFuture.succeededFuture(null)
 
-        verticle.poll().futureValue shouldBe ()
-        redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XGROUP)
+        verticle
+          .poll()
+          .map: _ =>
+            redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XGROUP)
 
     "matching Redis group error messages" should:
       "handle null exception messages safely" in:
