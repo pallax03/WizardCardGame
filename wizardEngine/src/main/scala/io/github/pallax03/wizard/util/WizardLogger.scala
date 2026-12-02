@@ -23,11 +23,14 @@ object WizardLogger:
   private val walker = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
   private val selfPrefix = getClass.getName.stripSuffix("$")
 
+  private def isSelfFrame(className: String): Boolean =
+    className == selfPrefix || className.startsWith(s"$selfPrefix$$")
+
   private[util] def callerLogger: Logger =
     val callerName = walker.walk: frames =>
       frames
         .map(_.getDeclaringClass.getName.stripSuffix("$"))
-        .filter(!_.startsWith(selfPrefix))
+        .filter(!isSelfFrame(_))
         .findFirst()
         .orElse(selfPrefix)
     LoggerFactory.getLogger(callerName)
