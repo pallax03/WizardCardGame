@@ -22,7 +22,7 @@ final class TrackingPrologAdapter(
 
   private def track[A](res: Option[A]): Option[A] =
     _decisions.incrementAndGet()
-    if res.isEmpty then _fallbacks.incrementAndGet()
+    if res.isEmpty then (_fallbacks.incrementAndGet(): Unit)
     res
 
   override protected def chooseTrump(

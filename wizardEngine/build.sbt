@@ -8,21 +8,21 @@ lazy val root = (project in file("."))
   )
 
 lazy val integration = (project in file("integration"))
-  .enablePlugins(ScalafixPlugin)
+  .enablePlugins(QualityPlugin)
   .dependsOn(root % "compile->compile;test->test")
   .settings(
     name := "WizardCardGame-integration",
     scalaVersion := Dependencies.scala3,
-    semanticdbEnabled := true,
-    coverageEnabled := false
+    coverageEnabled := false,
+    coverageFailOnMinimum := false
   )
 
 lazy val benchmarks = (project in file("benchmarks"))
-  .enablePlugins(ScalafixPlugin)
+  .enablePlugins(QualityPlugin)
   .dependsOn(root % "compile->compile;compile->test")
   .settings(
     name := "WizardCardGame-benchmarks",
     scalaVersion := Dependencies.scala3,
-    semanticdbEnabled := true,
-    coverageEnabled := false
+    coverageEnabled := false,
+    coverageFailOnMinimum := false
   )
