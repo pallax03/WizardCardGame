@@ -97,6 +97,7 @@ class RedisGameRecoveryAdapter(
           .arg(ChannelsKeys.gameCheckpoint(lobbyId))
       )
       .asScala
-      .map: _ =>
-        outboundPort.publish(lobbyId, LifecycleEvent.GameCancelled(Option(exception.getMessage)))
-        false
+      .flatMap: _ =>
+        outboundPort
+          .publish(lobbyId, LifecycleEvent.GameCancelled(Option(exception.getMessage)))
+          .map(_ => false)

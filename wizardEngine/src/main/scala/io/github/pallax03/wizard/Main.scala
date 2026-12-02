@@ -15,6 +15,7 @@ import io.github.pallax03.wizard.engine.adapters.VertxWebSocketsAdapter
 import io.github.pallax03.wizard.engine.adapters.prolog.WizardPrologAdapter
 import io.github.pallax03.wizard.engine.adapters.redis.*
 import io.github.pallax03.wizard.engine.ports.*
+import io.github.pallax03.wizard.util.FutureSyntax.*
 import io.github.pallax03.wizard.util.WizardLogger
 
 /**
@@ -128,6 +129,6 @@ object Main:
   private def deploy(vertx: Vertx, verticle: AbstractVerticle, name: String, port: Int): Unit =
     vertx
       .deployVerticle(verticle)
-      .onComplete: ar =>
+      .onDone: ar =>
         if ar.succeeded() then WizardLogger.info(s"[$name] deployed (port=$port)")
         else WizardLogger.error(s"[$name] Deploy FAILED: ${ar.cause().getMessage}", ar.cause())

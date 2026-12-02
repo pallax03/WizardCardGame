@@ -2,8 +2,8 @@ package io.github.pallax03.wizard.application.web.ws
 
 import scala.util.Success
 
-import io.vertx.core.AbstractVerticle
 import io.vertx.core.http.HttpServerOptions
+import io.vertx.core.{AbstractVerticle, Promise as VertxPromise}
 import io.vertx.ext.web.{Router, RoutingContext}
 
 import io.github.pallax03.wizard.application.web.ApiSupport
@@ -31,7 +31,7 @@ class WebSocketsVerticle(
 
   private val WS_IDLE_TIMEOUT_SECONDS: Int = 60
 
-  override def start(): Unit =
+  override def start(startPromise: VertxPromise[Void]): Unit =
     val router = Router.router(vertx)
     router
       .route(WebSocketEndpoints.vertxRoutePath)
@@ -44,10 +44,14 @@ class WebSocketsVerticle(
           case (Some(lobbyIdStr), Some(secret)) =>
             upgradeAndSubscribe(ctx, LobbyId(lobbyIdStr), secret)
           case _ =>
-            req.response().setStatusCode(StatusCode.BadRequest.code).end()
+            req.response().setStatusCode(StatusCode.BadRequest.code).end().discard()
 
     val options = HttpServerOptions().setIdleTimeout(WS_IDLE_TIMEOUT_SECONDS)
-    vertx.createHttpServer(options).requestHandler(router).listen(port)
+    vertx
+      .createHttpServer(options)
+      .requestHandler(router)
+      .listen(port)
+      .completePromise(startPromise)
 
   private def upgradeAndSubscribe(
       ctx: RoutingContext,
@@ -57,15 +61,18 @@ class WebSocketsVerticle(
     ctx
       .request()
       .toWebSocket
-      .onComplete: res =>
+      .onDone: res =>
         if res.succeeded() then
           val ws = res.result()
           lobbyStatePort
             .getAuthLobby(lobbyId, secret)
             .onVertxComplete(ctx):
               case Success(Right((player, _))) =>
-                wsPortAdapter.subscribeToLobbyEvents(lobbyId, player.id, ws)
+                wsPortAdapter
+                  .subscribeToLobbyEvents(lobbyId, player.id, ws)
+                  .fireAndForget("ws subscribe")
               case Success(Left(err)) =>
-                ws.close(ApiSupport.statusCodeFor(err).code.toShort, err.toJson)
+                ws.close(ApiSupport.statusCodeFor(err).code.toShort, err.toJson).discard()
               case _ =>
                 ws.close(StatusCode.InternalServerError.code.toShort, "Internal Server Error")
+                  .discard()

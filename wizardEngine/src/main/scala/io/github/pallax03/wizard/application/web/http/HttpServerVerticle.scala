@@ -2,10 +2,11 @@ package io.github.pallax03.wizard.application.web.http
 
 import scala.concurrent.Future
 
-import io.vertx.core.AbstractVerticle
+import io.vertx.core.{AbstractVerticle, Promise as VertxPromise}
 import io.vertx.ext.web.Router
 
 import io.github.pallax03.wizard.application.web.ApiSupport
+import io.github.pallax03.wizard.util.FutureSyntax.*
 import io.github.pallax03.wizard.util.WizardLogger
 
 import sttp.tapir.server.ServerEndpoint
@@ -27,7 +28,7 @@ class HttpServerVerticle(
     port: Int
 ) extends AbstractVerticle:
 
-  override def start(): Unit =
+  override def start(startPromise: VertxPromise[Void]): Unit =
     val router = Router.router(vertx)
 
     val prometheusMetrics = PrometheusMetrics.default[Future]()
@@ -41,13 +42,13 @@ class HttpServerVerticle(
 
     val interpreter = VertxFutureServerInterpreter(serverOptions)
 
-    serverEndpoints.foreach(endpoint => interpreter.route(endpoint)(router))
-    interpreter.route(prometheusMetrics.metricsEndpoint)(router)
+    (serverEndpoints :+ prometheusMetrics.metricsEndpoint).foreach(interpreter.route(_)(router))
 
     vertx
       .createHttpServer()
       .requestHandler(router)
       .listen(port)
+      .completePromise(startPromise)
 
   private def serverLog = DefaultServerLog[Future](
     doLogWhenReceived = msg => Future.successful(WizardLogger.info(msg)),

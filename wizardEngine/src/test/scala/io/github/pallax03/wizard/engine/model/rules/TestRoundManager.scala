@@ -85,7 +85,9 @@ class TestRoundManager extends AnyWordSpec with Matchers:
 
       "correctly transition to Bidding state" in:
         val round = Round.start
-        val deck = deckWithTrump { case _: Card.Standard => true; case _ => false }
+        val deck = deckWithTrump:
+          case _: Card.Standard => true
+          case _                => false
         val expectedTrump = Option(deck.cards(playersIds.size)).asTrump
 
         round

@@ -47,8 +47,15 @@ class TurnTimerVerticle(
       )
       .onComplete(_ => ())
 
-    pubSubPort.subscribe(ChannelsKeys.TURN_TIMER_KEYSPACE, handleExpiredKey)
-    pubSubPort.subscribe(ChannelsKeys.TURN_EVENTS_CHANNEL, msg => handleTurnEvent(msg))
+    pubSubPort
+      .subscribe(ChannelsKeys.TURN_TIMER_KEYSPACE, handleExpiredKey)
+      .fireAndForget("timer keyspace subscribe")
+    pubSubPort
+      .subscribe(
+        ChannelsKeys.TURN_EVENTS_CHANNEL,
+        msg => handleTurnEvent(msg).fireAndForget("turn event")
+      )
+      .fireAndForget("turn events subscribe")
 
   private[timer] def handleTurnEvent(jsonStr: String): Future[Unit] =
     (for
@@ -76,6 +83,7 @@ class TurnTimerVerticle(
     expiredKey.split(':') match
       case Array("timer", lobbyIdStr, playerIdStr) =>
         handleTurnTimeout(LobbyId(lobbyIdStr), PlayerId(playerIdStr.toInt))
+          .fireAndForget("turn timeout")
       case Array("disconnect", lobbyIdStr) =>
         handleDisconnectTimeout(LobbyId(lobbyIdStr))
       case _ => ()
@@ -139,3 +147,4 @@ class TurnTimerVerticle(
       .recover: ex =>
         given LogContext = LogContext(lobbyId)
         WizardLogger.error(s"Disconnect timer failed: ${ex.getMessage}")
+      .fireAndForget("disconnect timeout")

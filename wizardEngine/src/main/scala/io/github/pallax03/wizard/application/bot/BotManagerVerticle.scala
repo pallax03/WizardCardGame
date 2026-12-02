@@ -49,8 +49,8 @@ class BotManagerVerticle(
       .recover: e =>
         logError(s"Group init failed: ${e.getMessage}")
       .onComplete: _ =>
-        vertx.setPeriodic(POLL_INTERVAL_MS, _ => poll())
-        vertx.setPeriodic(CLAIM_CHECK_INTERVAL_MS, _ => reclaim())
+        vertx.schedulePeriodic(POLL_INTERVAL_MS)(poll().fireAndForget("bot poll"))
+        vertx.schedulePeriodic(CLAIM_CHECK_INTERVAL_MS)(reclaim().fireAndForget("bot reclaim"))
 
   private[bot] def ensureConsumerGroup(startId: String): Future[Unit] =
     redisClient
@@ -214,7 +214,7 @@ class BotManagerVerticle(
           .arg(ChannelsKeys.BOT_CONSUMER_GROUP)
           .arg(entryId)
       )
-      .onComplete(_ => ())
+      .discard()
 
   private def logError(msg: String): Unit =
     WizardLogger.error(msg)

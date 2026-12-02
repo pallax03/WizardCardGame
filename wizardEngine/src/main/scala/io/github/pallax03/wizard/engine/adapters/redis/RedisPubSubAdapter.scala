@@ -1,6 +1,5 @@
 package io.github.pallax03.wizard.engine.adapters.redis
 
-import scala.collection.mutable
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
@@ -21,7 +20,7 @@ import io.github.pallax03.wizard.util.FutureSyntax.*
  *    for a specific channel have been canceled.
  */
 class RedisPubSubAdapter(redis: Redis) extends PubSubPort:
-  private val handlers = mutable.Map.empty[String, mutable.Set[String => Unit]]
+  private var handlers = Map.empty[String, Set[String => Unit]]
 
   private lazy val connection: Future[RedisConnection] =
     redis
@@ -31,7 +30,7 @@ class RedisPubSubAdapter(redis: Redis) extends PubSubPort:
         conn.handler: resp =>
           if resp.size() == 3 && resp.get(0).toString == "message" then
             handlers
-              .getOrElse(resp.get(1).toString, mutable.Set.empty)
+              .getOrElse(resp.get(1).toString, Set.empty)
               .foreach(_(resp.get(2).toString))
         conn
 
@@ -41,7 +40,8 @@ class RedisPubSubAdapter(redis: Redis) extends PubSubPort:
 
   /** @inheritdoc */
   override def subscribe(channel: String, onMessage: String => Unit): Future[Subscription] =
-    synchronized(handlers.getOrElseUpdate(channel, mutable.Set.empty).add(onMessage))
+    synchronized:
+      handlers = handlers.updatedWith(channel)(prev => Some(prev.getOrElse(Set.empty) + onMessage))
     connection.flatMap: c =>
       c.send(Request.cmd(Command.SUBSCRIBE).arg(channel))
         .asScala
@@ -49,11 +49,9 @@ class RedisPubSubAdapter(redis: Redis) extends PubSubPort:
           new Subscription:
             override def cancel(): Future[Unit] =
               val shouldUnsubscribe = synchronized:
-                val callbacks = handlers.getOrElse(channel, mutable.Set.empty)
-                callbacks.remove(onMessage)
-                val empty = callbacks.isEmpty
-                if empty then handlers.remove(channel)
-                empty
+                handlers = handlers.updatedWith(channel): prev =>
+                  prev.map(_ - onMessage).filter(_.nonEmpty)
+                !handlers.contains(channel)
               if shouldUnsubscribe then
                 connection.flatMap(conn =>
                   conn.send(Request.cmd(Command.UNSUBSCRIBE).arg(channel)).asScala.void

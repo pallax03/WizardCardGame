@@ -1,12 +1,18 @@
 package io.github.pallax03.wizard.engine.model.core
 
 import scala.language.postfixOps
+import scala.reflect.ClassTag
 
 import io.github.pallax03.wizard.engine.model.basic.*
 import io.github.pallax03.wizard.engine.model.core.GameActionError.*
 import io.github.pallax03.wizard.engine.model.core.state.{GameState, ServerCoreState}
 import io.github.pallax03.wizard.engine.model.events.InvitationEvent.WaitingForTrump
-import io.github.pallax03.wizard.engine.model.events.{ActionEvent, LifecycleEvent, ProgressEvent}
+import io.github.pallax03.wizard.engine.model.events.{
+  ActionEvent,
+  LifecycleEvent,
+  ProgressEvent,
+  WizardEvent
+}
 
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -28,6 +34,10 @@ class TestGameEngine extends AnyWordSpec with Matchers:
   def createMockCore(round: Round): ServerCoreState =
     ServerCoreState.initialize(mockPlayersIds, round)
 
+  extension (events: List[WizardEvent])
+    private def indexOfEvent[E <: WizardEvent: ClassTag]: Int =
+      events.indexWhere(summon[ClassTag[E]].runtimeClass.isInstance)
+
   "A GameEngine" should:
     "initialize a new game correctly via initializeGame" in:
       val engine = GameEngine.initializeGame(mockPlayersIds)
@@ -37,11 +47,11 @@ class TestGameEngine extends AnyWordSpec with Matchers:
         case _: GameState.ChoosingTrump[?] =>
         case _ => fail("Expected GameState.Bidding or GameState.ChoosingTrump")
 
-      val roundStartedIdx = engine.events.indexWhere(_.isInstanceOf[ProgressEvent.RoundStarted])
-      val firstCardsDealtIdx = engine.events.indexWhere(_.isInstanceOf[ProgressEvent.CardsDealt])
+      val roundStartedIdx = engine.events.indexOfEvent[ProgressEvent.RoundStarted]
+      val firstCardsDealtIdx = engine.events.indexOfEvent[ProgressEvent.CardsDealt]
       roundStartedIdx should be >= 0
       firstCardsDealtIdx should be > roundStartedIdx
-      engine.events.exists(_.isInstanceOf[ProgressEvent.PhaseChanged]) shouldBe true
+      engine.hasEvent[ProgressEvent.PhaseChanged] shouldBe true
 
     "trigger completeRound and nextRoundOrEnd when the last trick of a round is played" in:
       val c0 = Two of Blue
@@ -76,8 +86,8 @@ class TestGameEngine extends AnyWordSpec with Matchers:
             choosing.core.round shouldBe 2
           case _ => fail("Expected transition to Round 2 (Bidding or ChoosingTrump)")
 
-        engine.events.exists(_.isInstanceOf[ProgressEvent.RoundScored]) shouldBe true
-        engine.events.exists(_.isInstanceOf[ProgressEvent.CardsDealt]) shouldBe true
+        engine.hasEvent[ProgressEvent.RoundScored] shouldBe true
+        engine.hasEvent[ProgressEvent.CardsDealt] shouldBe true
 
     "trigger nextRoundOrEnd to end the game when the last trick of the final round is played" in:
       val lastRound = 60 / mockPlayersIds.length
@@ -110,8 +120,8 @@ class TestGameEngine extends AnyWordSpec with Matchers:
           case _: GameState.Ended =>
           case _                  => fail("Expected GameState.Ended")
 
-        engine.events.exists(_.isInstanceOf[ProgressEvent.RoundScored]) shouldBe true
-        engine.events.exists(_.isInstanceOf[LifecycleEvent.GameEnded]) shouldBe true
+        engine.hasEvent[ProgressEvent.RoundScored] shouldBe true
+        engine.hasEvent[LifecycleEvent.GameEnded] shouldBe true
 
     "allow resolving an unresolved wizard trump during ChoosingTrump phase" in:
       val core = createMockCore(1).updateTrump(Option(wizard).asTrump)
@@ -172,7 +182,7 @@ class TestGameEngine extends AnyWordSpec with Matchers:
             playingState.playerTurn shouldBe p1
           case _ => fail("Expected GameState.Playing")
 
-        engine.events.exists(_.isInstanceOf[ProgressEvent.PhaseChanged]) shouldBe true
+        engine.hasEvent[ProgressEvent.PhaseChanged] shouldBe true
 
     "allow playing a card, removing it from hand and adding it to the table" in:
       val c1 = Five of Blue

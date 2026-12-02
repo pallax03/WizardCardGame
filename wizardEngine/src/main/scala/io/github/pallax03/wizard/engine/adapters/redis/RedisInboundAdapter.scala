@@ -65,7 +65,7 @@ class RedisInboundAdapter(
     val checkpointKey = ChannelsKeys.gameCheckpoint(lobbyId)
     val checkpointOp = newState.state match
       case _: GameState.Ended => List(Request.cmd(Command.DEL).arg(checkpointKey))
-      case _ if newState.events.exists(_.isInstanceOf[ProgressEvent.RoundScored]) =>
+      case _ if newState.hasEvent[ProgressEvent.RoundScored] =>
         List(RedisUtil.setWithDefaultTTL(checkpointKey, newState.state.toJson))
       case _ => List.empty
     val clearTimer = Request.cmd(Command.DEL).arg(ChannelsKeys.turnTimer(lobbyId, playerId))
@@ -118,7 +118,7 @@ class RedisInboundAdapter(
         RedisUtil.setWithDefaultTTL(ChannelsKeys.game(lobbyId), initialState.state.toJson)
       )
       .asScala
-      .map(_ => outboundPort.publish(lobbyId, initialState.events*))
+      .flatMap(_ => outboundPort.publish(lobbyId, initialState.events*))
 
   /** @inheritdoc */
   override def resumeGame(lobbyId: LobbyId): Future[Unit] =
@@ -131,7 +131,6 @@ class RedisInboundAdapter(
             lobbyId,
             LifecycleEvent.GameResumed(state.playersIds) +: invitations*
           )
-          Future.unit
         case None =>
           Future.failed(GameException.CorruptedState("Game state missing on resume"))
 
