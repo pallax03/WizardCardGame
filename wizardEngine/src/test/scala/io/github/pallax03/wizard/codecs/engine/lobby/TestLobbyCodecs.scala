@@ -64,3 +64,11 @@ class TestLobbyCodecs extends AnyWordSpec with Matchers:
       val configErr: LobbyError =
         LobbyError.ConfigurationInvalid(ConfigurationErrors.TimerNotValid)
       configErr.toJson shouldBe """{"code":"TimerNotValid","min":15,"max":90}"""
+
+    "reject unknown LobbyStatus, invalid difficulty, missing fields, and malformed JSON" in:
+      """{"lobbyId":"uuid-1234","players":[],"status":"BOGUS","configuration":{"timer":30,"maxStrikes":2}}"""
+        .decodeAs[Lobby]
+        .isLeft shouldBe true
+      """{"lobbyId":"uuid-1234","players":[]}""".decodeAs[Lobby].isLeft shouldBe true
+      """{"players":[]}""".decodeAs[Lobby].isLeft shouldBe true
+      "{bad".decodeAs[Lobby].isLeft shouldBe true

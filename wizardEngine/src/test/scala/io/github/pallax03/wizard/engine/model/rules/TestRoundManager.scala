@@ -1,14 +1,24 @@
 package io.github.pallax03.wizard.engine.model.rules
 
+import scala.util.Random
+
 import io.github.pallax03.wizard.engine.model.basic.*
 import io.github.pallax03.wizard.engine.model.core.state.{GameState, ServerCoreState}
 import io.github.pallax03.wizard.engine.model.core.{GameActionError, GameException}
 
+import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
+
+import org.scalatest.OptionValues
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
-class TestRoundManager extends AnyWordSpec with Matchers:
+class TestRoundManager
+    extends AnyWordSpec
+    with Matchers
+    with OptionValues
+    with ScalaCheckPropertyChecks:
 
+  import WizardModelGenerators.genValidDealParams
   import cards.*
   import gameplay.*
   "RoundManager" when:
@@ -34,37 +44,28 @@ class TestRoundManager extends AnyWordSpec with Matchers:
         round.next.next.next.firstPlayer(playersIds) shouldBe p1
 
     "dealing cards" should:
-      "distribute the correct amount of cards based on the round" in:
-        val initialDeck = Deck.create()
-        val round = Round.start
-        val (deckAfter, (hands, trump)) = round.deal(playersIds).run(initialDeck).value
+      "partition all 60 cards cleanly across hands, trump, and remaining deck" in:
+        forAll(genValidDealParams) { (players, round, seed) =>
+          val deck = Deck.create(new Random(seed))
+          val (remaining, (hands, trump)) = round.deal(players).run(deck).value
+          val roundInt: Int = round
 
-        hands.getHand(p1).toList should have length 1
-        hands.getHand(p2).toList should have length 1
-        trump should not be Trump.Absent
-        deckAfter.cards should have length (Deck.TOTAL_SIZE - 3 - 1)
+          val dealtCards = players.flatMap(p => hands.getHand(p).toList)
+          players.foreach(p => hands.getHand(p).toList should have length roundInt)
 
-      "handle deals where no cards are left for the trump card" in:
-        val initialDeck = Deck.create()
-        val maxRound = (1 until 20).foldLeft(Round.start)((r, _) => r.next)
+          val allPartitioned = dealtCards ++ trump.card.toList ++ remaining.cards
+          allPartitioned should have length Deck.TOTAL_SIZE
+          allPartitioned.distinct should have length Deck.TOTAL_SIZE
 
-        val (deckAfter, (hands, trump)) = maxRound.deal(playersIds).run(initialDeck).value
-
-        hands.getHand(p1).toList should have length 20
-        trump shouldBe Trump.Absent
-        deckAfter.cards shouldBe empty
-        maxRound.isLastRound(playersIds.size) shouldBe true
-
-      "popped trump should not be in deck or in any player's hand" in:
-        val initialDeck = Deck.create()
-        val round = Round.start.next.next.next.next.next.next
-        val (deckAfter, (hands, trump)) = round.deal(playersIds).run(initialDeck).value
-
-        trump.card.foreach { t =>
-          deckAfter.cards should not contain t
-          playersIds.foreach { player =>
-            hands.getHand(player).toList should not contain t
-          }
+          if roundInt * players.size == Deck.TOTAL_SIZE then
+            round.isLastRound(players.size) shouldBe true
+            trump shouldBe Trump.Absent
+            remaining.cards shouldBe empty
+          else
+            trump should not be Trump.Absent
+            val tCard = trump.card.value
+            dealtCards should not contain tCard
+            remaining.cards should not contain tCard
         }
 
     "validating the turn of a player" should:
@@ -98,7 +99,7 @@ class TestRoundManager extends AnyWordSpec with Matchers:
             biddingState.core.hands.getHand(p1).toList should have length 1
             biddingState.playerTurn shouldBe p1
             biddingState.core.trump shouldBe expectedTrump
-          case _ => ()
+          case other => fail(s"Expected GameState.ChoosingTrump, got $other")
 
       "correctly transition to ChoosingTrump state" in:
         val round = Round.start
@@ -112,4 +113,4 @@ class TestRoundManager extends AnyWordSpec with Matchers:
           case choosingState: GameState.ChoosingTrump[?] =>
             choosingState.core.hands.getHand(p1).toList should have length 1
             choosingState.core.trump shouldBe expectedTrump
-          case _ => ()
+          case other => fail(s"Expected GameState.ChoosingTrump, got $other")

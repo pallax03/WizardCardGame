@@ -9,7 +9,7 @@ class TestDeck extends AnyWordSpec with Matchers:
   import Deck.TOTAL_SIZE
 
   "A new randomized Deck" should:
-    val d = Deck.create()
+    val d = Deck.create(new Random(7L))
     "have a size of 60 distinct cards with canonical special card IDs" in:
       d.length shouldBe TOTAL_SIZE
       d.cards.distinct should have size TOTAL_SIZE

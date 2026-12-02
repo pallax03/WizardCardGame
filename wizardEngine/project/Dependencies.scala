@@ -27,6 +27,7 @@ object Dependencies {
     "ch.qos.logback" % "logback-classic" % "1.6.8",
     "net.logstash.logback" % "logstash-logback-encoder" % "9.0",
     "org.scalatest" %% "scalatest" % "3.2.20" % Test,
+    "org.scalatestplus" %% "scalacheck-1-19" % "3.2.20.0" % Test,
     "com.tngtech.archunit" % "archunit" % "1.5.1" % Test,
     "com.softwaremill.sttp.tapir" %% "tapir-sttp-stub4-server" % tapir % Test
   )

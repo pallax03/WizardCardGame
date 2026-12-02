@@ -2,6 +2,7 @@ package io.github.pallax03.wizard.engine.model.core
 
 import scala.language.postfixOps
 import scala.reflect.ClassTag
+import scala.util.Random
 
 import io.github.pallax03.wizard.engine.model.basic.*
 import io.github.pallax03.wizard.engine.model.core.GameActionError.*
@@ -14,15 +15,15 @@ import io.github.pallax03.wizard.engine.model.events.{
   WizardEvent
 }
 
+import org.scalatest.EitherValues
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
-class TestGameEngine extends AnyWordSpec with Matchers:
+class TestGameEngine extends AnyWordSpec with Matchers with EitherValues:
 
   import BasicTestDSL.*
   import bidding.*
-  import gameplay.Round
-  import gameplay.Table
+  import gameplay.{Round, Table, next}
 
   val p1: PlayerId = PlayerId(1)
   val p2: PlayerId = PlayerId(2)
@@ -38,20 +39,35 @@ class TestGameEngine extends AnyWordSpec with Matchers:
     private def indexOfEvent[E <: WizardEvent: ClassTag]: Int =
       events.indexWhere(summon[ClassTag[E]].runtimeClass.isInstance)
 
+  private def seedForTrump(round: Round, pred: cards.Card => Boolean): Long =
+    Iterator
+      .from(0)
+      .map(_.toLong)
+      .find(s => pred(cards.Deck.create(new Random(s)).cards(mockPlayersIds.size * round)))
+      .get
+
   "A GameEngine" should:
-    "initialize a new game correctly via initializeGame" in:
-      val engine = GameEngine.initializeGame(mockPlayersIds)
+    "initialize a new game into Bidding when trump is not a Wizard" in:
+      val seed = seedForTrump(Round.start, !_.isWizard)
+      val engine = GameEngine.initializeGame(mockPlayersIds)(using new Random(seed))
 
       engine.state match
-        case _: GameState.Bidding[?]       =>
-        case _: GameState.ChoosingTrump[?] =>
-        case _ => fail("Expected GameState.Bidding or GameState.ChoosingTrump")
+        case _: GameState.Bidding[?] => succeed
+        case other                   => fail(s"Expected GameState.Bidding, got $other")
 
       val roundStartedIdx = engine.events.indexOfEvent[ProgressEvent.RoundStarted]
       val firstCardsDealtIdx = engine.events.indexOfEvent[ProgressEvent.CardsDealt]
       roundStartedIdx should be >= 0
       firstCardsDealtIdx should be > roundStartedIdx
       engine.hasEvent[ProgressEvent.PhaseChanged] shouldBe true
+
+    "initialize a new game into ChoosingTrump when trump is a Wizard" in:
+      val seed = seedForTrump(Round.start, _.isWizard)
+      val engine = GameEngine.initializeGame(mockPlayersIds)(using new Random(seed))
+
+      engine.state match
+        case _: GameState.ChoosingTrump[?] => succeed
+        case other                         => fail(s"Expected GameState.ChoosingTrump, got $other")
 
     "trigger completeRound and nextRoundOrEnd when the last trick of a round is played" in:
       val c0 = Two of Blue
@@ -74,20 +90,17 @@ class TestGameEngine extends AnyWordSpec with Matchers:
         tricksWon = Tricks.empty
       )
 
+      val seed = seedForTrump(Round.start.next, !_.isWizard)
       val action = GameAction.PlayCard(p4, c3)
-      val result = GameEngine.processAction(playingState, action)
+      val engine = GameEngine.processAction(playingState, action)(using new Random(seed)).value
 
-      result.isRight shouldBe true
-      result.foreach: engine =>
-        engine.state match
-          case bidding: GameState.Bidding[?] =>
-            bidding.core.round shouldBe 2
-          case choosing: GameState.ChoosingTrump[?] =>
-            choosing.core.round shouldBe 2
-          case _ => fail("Expected transition to Round 2 (Bidding or ChoosingTrump)")
+      engine.state match
+        case bidding: GameState.Bidding[?] =>
+          bidding.core.round shouldBe 2
+        case other => fail(s"Expected transition to Round 2 Bidding, got $other")
 
-        engine.hasEvent[ProgressEvent.RoundScored] shouldBe true
-        engine.hasEvent[ProgressEvent.CardsDealt] shouldBe true
+      engine.hasEvent[ProgressEvent.RoundScored] shouldBe true
+      engine.hasEvent[ProgressEvent.CardsDealt] shouldBe true
 
     "trigger nextRoundOrEnd to end the game when the last trick of the final round is played" in:
       val lastRound = 60 / mockPlayersIds.length
@@ -112,48 +125,40 @@ class TestGameEngine extends AnyWordSpec with Matchers:
       )
 
       val action = GameAction.PlayCard(p4, c3)
-      val result = GameEngine.processAction(playingState, action)
+      val engine = GameEngine.processAction(playingState, action).value
 
-      result.isRight shouldBe true
-      result.foreach: engine =>
-        engine.state match
-          case _: GameState.Ended =>
-          case _                  => fail("Expected GameState.Ended")
+      engine.state match
+        case _: GameState.Ended => succeed
+        case other              => fail(s"Expected GameState.Ended, got $other")
 
-        engine.hasEvent[ProgressEvent.RoundScored] shouldBe true
-        engine.hasEvent[LifecycleEvent.GameEnded] shouldBe true
+      engine.hasEvent[ProgressEvent.RoundScored] shouldBe true
+      engine.hasEvent[LifecycleEvent.GameEnded] shouldBe true
 
     "allow resolving an unresolved wizard trump during ChoosingTrump phase" in:
       val core = createMockCore(1).updateTrump(Option(wizard).asTrump)
       val choosingState = GameState.ChoosingTrump(core)
       val action = GameAction.ResolveTrumpColor(p1, Color.Red)
+      val engine = GameEngine.processAction(choosingState, action).value
 
-      val result = GameEngine.processAction(choosingState, action)
-
-      result.isRight shouldBe true
-      result.foreach: engine =>
-        engine.state match
-          case nextState: GameState.Bidding[?] =>
-            nextState.core.trump.effectiveColor shouldBe Some(Color.Red)
-          case _ => fail("Expected GameState.Bidding")
-        engine.events should contain(ActionEvent.TrumpColorResolved(p1, Color.Red))
+      engine.state match
+        case nextState: GameState.Bidding[?] =>
+          nextState.core.trump.effectiveColor shouldBe Some(Color.Red)
+        case _ => fail("Expected GameState.Bidding")
+      engine.events should contain(ActionEvent.TrumpColorResolved(p1, Color.Red))
 
     "allow the current player to place a valid bid" in:
       val core = createMockCore(1)
       val biddingState = GameState.Bidding(core, Bids.empty, p1)
       val action = GameAction.PlaceBid(p1, 1)
+      val engine = GameEngine.processAction(biddingState, action).value
 
-      val result = GameEngine.processAction(biddingState, action)
+      engine.state match
+        case nextState: GameState.Bidding[?] =>
+          nextState.playerTurn shouldBe p2
+          nextState.bids(p1) shouldBe 1
+        case _ => fail("Expected GameState.Bidding")
 
-      result.isRight shouldBe true
-      result.foreach: engine =>
-        engine.state match
-          case nextState: GameState.Bidding[?] =>
-            nextState.playerTurn shouldBe p2
-            nextState.bids(p1) shouldBe 1
-          case _ => fail("Expected GameState.Bidding")
-
-        engine.events should contain(ActionEvent.BidPlaced(p1, 1))
+      engine.events should contain(ActionEvent.BidPlaced(p1, 1))
 
     "fail with NotYourTurn when a player places a bid out of turn" in:
       val core = createMockCore(1)
@@ -172,17 +177,15 @@ class TestGameEngine extends AnyWordSpec with Matchers:
       val biddingState = GameState.Bidding(core, currentBids, p4)
 
       val action = GameAction.PlaceBid(p4, 1)
-      val result = GameEngine.processAction(biddingState, action)
+      val engine = GameEngine.processAction(biddingState, action).value
 
-      result.isRight shouldBe true
-      result.foreach: engine =>
-        engine.state match
-          case playingState: GameState.Playing[?] =>
-            playingState.table.playedCards.isEmpty shouldBe true
-            playingState.playerTurn shouldBe p1
-          case _ => fail("Expected GameState.Playing")
+      engine.state match
+        case playingState: GameState.Playing[?] =>
+          playingState.table.playedCards.isEmpty shouldBe true
+          playingState.playerTurn shouldBe p1
+        case _ => fail("Expected GameState.Playing")
 
-        engine.hasEvent[ProgressEvent.PhaseChanged] shouldBe true
+      engine.hasEvent[ProgressEvent.PhaseChanged] shouldBe true
 
     "allow playing a card, removing it from hand and adding it to the table" in:
       val c1 = Five of Blue
@@ -201,15 +204,13 @@ class TestGameEngine extends AnyWordSpec with Matchers:
       )
 
       val action = GameAction.PlayCard(p1, c1)
-      val result = GameEngine.processAction(playingState, action)
+      val engine = GameEngine.processAction(playingState, action).value
 
-      result.isRight shouldBe true
-      result.foreach: engine =>
-        engine.state match
-          case nextState: GameState.Playing[?] =>
-            nextState.table.playedCards should contain(c1)
-            nextState.playerTurn shouldBe p2
-          case _ => fail("Expected GameState.Playing")
+      engine.state match
+        case nextState: GameState.Playing[?] =>
+          nextState.table.playedCards should contain(c1)
+          nextState.playerTurn shouldBe p2
+        case _ => fail("Expected GameState.Playing")
 
     "evaluate the trick winner and reset the table when the trick is complete" in:
       val c0 = Two of Blue
@@ -237,16 +238,14 @@ class TestGameEngine extends AnyWordSpec with Matchers:
       )
 
       val action = GameAction.PlayCard(p4, c3)
-      val result = GameEngine.processAction(playingState, action)
+      val engine = GameEngine.processAction(playingState, action).value
 
-      result.isRight shouldBe true
-      result.foreach: engine =>
-        engine.state match
-          case nextState: GameState.Playing[?] =>
-            nextState.table.playedCards.isEmpty shouldBe true
-            nextState.tricksWon(p2) shouldBe 1
-            nextState.playerTurn shouldBe p2
-          case _ => fail("Expected GameState.Playing")
+      engine.state match
+        case nextState: GameState.Playing[?] =>
+          nextState.table.playedCards.isEmpty shouldBe true
+          nextState.tricksWon(p2) shouldBe 1
+          nextState.playerTurn shouldBe p2
+        case _ => fail("Expected GameState.Playing")
 
     "fail with InvalidAction when does not match the current game state" in:
       val core = createMockCore(1)

@@ -43,3 +43,12 @@ class TestTrumpCodecs extends AnyWordSpec with Matchers:
       val jsonString = trump.toJson
       jsonString shouldBe """{"type":"WizardResolved","card":{"type":"Wizard","id":0},"color":"Green"}"""
       jsonString.decodeAs[Trump].value shouldBe trump
+
+    "reject invalid Trump types, missing fields, and malformed JSON" in:
+      """{"type":"Unknown"}""".decodeAs[Trump].isLeft shouldBe true
+      """{"type":"Standard"}""".decodeAs[Trump].isLeft shouldBe true
+      """{"type":"WizardUnresolved"}""".decodeAs[Trump].isLeft shouldBe true
+      """{"type":"WizardResolved","card":{"type":"Wizard","id":0}}"""
+        .decodeAs[Trump]
+        .isLeft shouldBe true
+      "{bad".decodeAs[Trump].isLeft shouldBe true

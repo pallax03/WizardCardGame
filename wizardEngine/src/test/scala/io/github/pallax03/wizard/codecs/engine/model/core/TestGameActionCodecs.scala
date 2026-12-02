@@ -34,3 +34,12 @@ class TestGameActionCodecs extends AnyWordSpec with Matchers:
 
       jsonString shouldBe """{"action":"PlayCard","playerId":1,"card":{"type":"Standard","color":"Blue","rank":7}}"""
       jsonString.decodeAs[GameAction].value shouldBe action
+
+    "reject unknown actions, missing fields, invalid nested cards, and malformed JSON" in:
+      """{"action":"Unknown","playerId":1}""".decodeAs[GameAction].isLeft shouldBe true
+      """{"action":"PlaceBid","playerId":1}""".decodeAs[GameAction].isLeft shouldBe true
+      """{"action":"ResolveTrumpColor","playerId":1}""".decodeAs[GameAction].isLeft shouldBe true
+      """{"action":"PlayCard","playerId":1,"card":{"type":"Standard","color":"Pink","rank":7}}"""
+        .decodeAs[GameAction]
+        .isLeft shouldBe true
+      "{bad".decodeAs[GameAction].isLeft shouldBe true

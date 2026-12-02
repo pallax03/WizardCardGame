@@ -41,3 +41,11 @@ class TestCardCodecs extends AnyWordSpec with Matchers:
       val jsonString = card.toJson
       jsonString shouldBe """{"type":"Jester","id":0}"""
       jsonString.decodeAs[Card] shouldBe Right(card)
+
+    "reject invalid Card types, colors, ranks, missing fields, and malformed JSON" in:
+      """{"type":"Dragon","id":0}""".decodeAs[Card].isLeft shouldBe true
+      """{"type":"Standard","color":"Purple","rank":7}""".decodeAs[Card].isLeft shouldBe true
+      """{"type":"Standard","color":"Blue","rank":0}""".decodeAs[Card].isLeft shouldBe true
+      """{"type":"Standard","color":"Blue","rank":14}""".decodeAs[Card].isLeft shouldBe true
+      """{"type":"Standard","color":"Blue"}""".decodeAs[Card].isLeft shouldBe true
+      "{bad".decodeAs[Card].isLeft shouldBe true

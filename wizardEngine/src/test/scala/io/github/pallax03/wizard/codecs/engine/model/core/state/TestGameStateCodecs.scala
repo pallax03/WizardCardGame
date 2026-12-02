@@ -74,3 +74,15 @@ class TestGameStateCodecs extends AnyWordSpec with Matchers:
       val serverStateJsonString = serverState.toJson
       serverStateJsonString shouldBe """{"playersIds":[1,2],"scoreboard":{"1":[{"round":1,"score":20,"bid":0}],"2":[{"round":1,"score":-10,"bid":1}]}}"""
       serverStateJsonString.decodeAs[GameState.Ended].value shouldBe serverState
+
+    "reject missing fields, invalid nested trump, and malformed JSON" in:
+      """{"bids":{}}"""
+        .decodeAs[GameState.ChoosingTrump[ServerCoreState]]
+        .isLeft shouldBe true
+      """{"core":{"playersIds":[1,2],"hands":{},"trump":{"type":"Absent"},"round":1,"dealerId":1,"scoreboard":{}}}"""
+        .decodeAs[GameState.Playing[ServerCoreState]]
+        .isLeft shouldBe true
+      """{"core":{"playersIds":[1,2],"hands":{},"trump":{"type":"Bogus"},"round":1,"dealerId":1,"scoreboard":{}}}"""
+        .decodeAs[GameState.ChoosingTrump[ServerCoreState]]
+        .isLeft shouldBe true
+      "{bad".decodeAs[GameState.Ended].isLeft shouldBe true

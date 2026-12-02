@@ -5,10 +5,11 @@ import scala.language.postfixOps
 import io.github.pallax03.wizard.engine.model.basic.*
 import io.github.pallax03.wizard.engine.model.core.GameActionError
 
+import org.scalatest.EitherValues
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
-class TestTrump extends AnyWordSpec with Matchers:
+class TestTrump extends AnyWordSpec with Matchers with EitherValues:
 
   import cards.Card
   import gameplay.Trump
@@ -19,16 +20,14 @@ class TestTrump extends AnyWordSpec with Matchers:
       "provide no card and no effective color" in:
         trump.card shouldBe None
         trump.effectiveColor shouldBe None
-        trump resolveWizard Blue match
-          case Left(error) => error shouldBe GameActionError.InvalidAction(None)
-          case _           =>
+        (trump resolveWizard Blue).left.value shouldBe GameActionError.InvalidAction(None)
 
     "created from a Standard card" should:
       val trump = Trump(Five of Red)
       "extract color and card natively" in:
         trump shouldBe a[Trump.Standard]
         trump.effectiveColor shouldBe Some(Red)
-        trump.card.get shouldBe (Five of Red)
+        trump.card shouldBe Some(Five of Red)
 
     "created from a Jester" should:
       val j = jester
@@ -47,12 +46,10 @@ class TestTrump extends AnyWordSpec with Matchers:
         trump.card shouldBe Some(w)
 
       "Unresolved to Resolved" in:
-        trump resolveWizard Blue match
-          case Right(resolvedTrump) =>
-            resolvedTrump shouldBe a[Trump.WizardResolved]
-            resolvedTrump.effectiveColor shouldBe Some(Blue)
-            resolvedTrump.card shouldBe Some(w)
-          case _ =>
+        val resolvedTrump = (trump resolveWizard Blue).value
+        resolvedTrump shouldBe a[Trump.WizardResolved]
+        resolvedTrump.effectiveColor shouldBe Some(Blue)
+        resolvedTrump.card shouldBe Some(w)
 
     "from Option" should:
       "Absent if Option is empty" in:

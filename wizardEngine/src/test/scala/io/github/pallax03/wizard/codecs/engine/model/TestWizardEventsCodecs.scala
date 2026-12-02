@@ -39,7 +39,24 @@ class TestWizardEventsCodecs extends AnyWordSpec with Matchers:
         val event: WizardEvent = LifecycleEvent.GameEnded(playersIds, scoreboard)
         val jsonString = event.toJson
         jsonString shouldBe """{"event":{"type":"LifecycleEvent","action":"GameEnded","fields":{"playersIds":[1,2],"finalScores":{"1":[{"round":1,"score":20,"bid":0}],"2":[{"round":1,"score":-10,"bid":0}]}}}}"""
+      "encode and decode GameResumed correctly" in:
+        val event: WizardEvent = LifecycleEvent.GameResumed(playersIds)
+        val jsonString = event.toJson
+        jsonString.decodeAs[WizardEvent].value shouldBe event
+      "encode and decode StateRecovered correctly" in:
+        val event: WizardEvent = LifecycleEvent.StateRecovered
+        val jsonString = event.toJson
+        jsonString.decodeAs[WizardEvent].value shouldBe event
+      "encode and decode GameCancelled correctly" in:
+        val event: WizardEvent = LifecycleEvent.GameCancelled(Some("timeout"))
+        val jsonString = event.toJson
+        jsonString.decodeAs[WizardEvent].value shouldBe event
     "ProgressEvent" should:
+      "encode TurnOf correctly" in:
+        val event: WizardEvent = ProgressEvent.TurnOf(p1, "PlaceBid")
+        val jsonString = event.toJson
+        jsonString should include(""""action":"TurnOf"""")
+        jsonString should include(""""playerId":1""")
       "encode RoundStarted correctly" in:
         val event: WizardEvent = ProgressEvent.RoundStarted(round, trump)
         val jsonString = event.toJson
@@ -80,19 +97,31 @@ class TestWizardEventsCodecs extends AnyWordSpec with Matchers:
         val jsonString = event.toJson
         jsonString shouldBe """{"event":{"type":"InvitationEvent","action":"WaitingForTrump","destinationId":1,"fields":{"colorOptions":["Blue","Green","Red","Yellow"]}}}"""
         jsonString.decodeAs[WizardEvent].value shouldBe event
-    "encode WaitingForBid correctly" in:
-      val event: WizardEvent = InvitationEvent.WaitingForBid(p2, round)
-      val jsonString = event.toJson
-      jsonString shouldBe """{"event":{"type":"InvitationEvent","action":"WaitingForBid","destinationId":2,"fields":{"round":2,"invalidBid":null,"isFirstBid":false}}}"""
-      jsonString.decodeAs[WizardEvent].value shouldBe event
-    "encode WaitingForCard correctly" in:
-      val event: WizardEvent = InvitationEvent.WaitingForCard(p1, p1Cards, true)
-      val jsonString = event.toJson
-      jsonString shouldBe """{"event":{"type":"InvitationEvent","action":"WaitingForCard","destinationId":1,"fields":{"legalCards":[{"type":"Standard","color":"Green","rank":1},{"type":"Standard","color":"Yellow","rank":5}],"isTableEmpty":true}}}"""
-      jsonString.decodeAs[WizardEvent].value shouldBe event
+      "encode WaitingForBid correctly" in:
+        val event: WizardEvent = InvitationEvent.WaitingForBid(p2, round)
+        val jsonString = event.toJson
+        jsonString shouldBe """{"event":{"type":"InvitationEvent","action":"WaitingForBid","destinationId":2,"fields":{"round":2,"invalidBid":null,"isFirstBid":false}}}"""
+        jsonString.decodeAs[WizardEvent].value shouldBe event
+      "encode WaitingForCard correctly" in:
+        val event: WizardEvent = InvitationEvent.WaitingForCard(p1, p1Cards, true)
+        val jsonString = event.toJson
+        jsonString shouldBe """{"event":{"type":"InvitationEvent","action":"WaitingForCard","destinationId":1,"fields":{"legalCards":[{"type":"Standard","color":"Green","rank":1},{"type":"Standard","color":"Yellow","rank":5}],"isTableEmpty":true}}}"""
+        jsonString.decodeAs[WizardEvent].value shouldBe event
     "FailureEvent" should:
       "encode ActionFailed correctly" in:
         val event: WizardEvent = FailureEvent.ActionFailed(p1, GameActionError.InvalidAction(None))
         val jsonString = event.toJson
         jsonString shouldBe """{"event":{"type":"FailureEvent","action":"ActionFailed","destinationId":1,"fields":{"reason":{"error":"InvalidAction","invitationEvent":null}}}}"""
         jsonString.decodeAs[WizardEvent].value shouldBe event
+    "decoding invalid WizardEvents" should:
+      "reject unknown actions, write-only events, missing fields, and malformed JSON" in:
+        """{"event":{"type":"LifecycleEvent","action":"Unknown","fields":{}}}"""
+          .decodeAs[WizardEvent]
+          .isLeft shouldBe true
+        """{"event":{"type":"ProgressEvent","action":"PhaseChanged","fields":{"phaseName":"Bidding"}}}"""
+          .decodeAs[WizardEvent]
+          .isLeft shouldBe true
+        """{"event":{"type":"LifecycleEvent","action":"GameStarted","fields":{}}}"""
+          .decodeAs[WizardEvent]
+          .isLeft shouldBe true
+        "{bad".decodeAs[WizardEvent].isLeft shouldBe true
