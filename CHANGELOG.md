@@ -1,3 +1,10 @@
+## [1.9.1](https://github.com/pallax03/WizardCardGame/compare/v1.9.0...v1.9.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **engine:** compose discarded async futures and add GameEngine.hasEvent ([af2bca7](https://github.com/pallax03/WizardCardGame/commit/af2bca75eab702bee751768d182ca9d2e6c48051))
+
 # [1.9.0](https://github.com/pallax03/WizardCardGame/compare/v1.8.0...v1.9.0) (2026-12-01)
 
 
