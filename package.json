@@ -13,7 +13,7 @@
   "scripts": {
     "prepare": "husky || true",
     "check": "npm run check:engine && npm run check:node",
-    "check:engine": "cd wizardEngine && sbt --batch check",
+    "check:engine": "cd wizardEngine && sbt --batch checkCoverage",
     "check:node": "npm run check --workspaces --if-present && vitest run --coverage",
     "build:node": "npm run build --workspaces --if-present",
     "format": "npm run format --workspaces --if-present && (cd wizardEngine && sbt --batch format)",
