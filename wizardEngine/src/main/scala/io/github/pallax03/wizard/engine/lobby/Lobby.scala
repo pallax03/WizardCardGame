@@ -95,9 +95,13 @@ case class Lobby(
           Right(newPlayer -> copy(players = players :+ newPlayer))
 
   def removePlayer(playerId: PlayerId): Either[LobbyError, Lobby] =
-    val newPlayers = players.filterNot(_.id == playerId)
-    if newPlayers.size == players.size then Left(LobbyError.PlayerNotFound(playerId))
-    else Right(copy(players = newPlayers))
+    if status != LobbyStatus.WAITING then Left(LobbyError.GameInProgress)
+    else
+      val newPlayers = players.filterNot(_.id == playerId)
+      if newPlayers.size == players.size then Left(LobbyError.PlayerNotFound(playerId))
+      else Right(copy(players = newPlayers))
+
+  def hasNoHumans: Boolean = !players.exists(_.isHuman)
 
   private def evaluateStatus(currentPlayers: List[Player]): LobbyStatus =
     if status == LobbyStatus.WAITING || status == LobbyStatus.FINISHED || status == LobbyStatus.PAUSED
@@ -162,3 +166,8 @@ case class Lobby(
         offlineIds,
         copy(players = newPlayers, status = evaluateStatus(newPlayers))
       )
+
+object Lobby:
+  /** Initializes an empty waiting room with default configuration. */
+  def empty(id: LobbyId): Lobby =
+    Lobby(id, List.empty, LobbyStatus.WAITING, GameConfiguration())

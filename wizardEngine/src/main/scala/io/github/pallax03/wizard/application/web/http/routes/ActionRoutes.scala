@@ -6,7 +6,7 @@ import cats.data.EitherT
 import cats.implicits.*
 
 import io.github.pallax03.wizard.application.web.http.endpoints.ActionEndpoints
-import io.github.pallax03.wizard.engine.lobby.{LobbyError, LobbyId, LobbyStatus}
+import io.github.pallax03.wizard.engine.lobby.*
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.model.core.GameAction
 import io.github.pallax03.wizard.engine.model.core.GameAction.PlayCard
@@ -39,7 +39,7 @@ class ActionRoutes(lobbyStatePort: LobbyStatePort, gameEnginePort: InboundPort)(
   ): Future[Either[LobbyError, Unit]] =
     (for
       (player, lobby) <- EitherT(lobbyStatePort.getAuthLobby(lobbyId, secret))
-      _ <- EitherT.cond[Future](lobby.status == LobbyStatus.IN_GAME, (), LobbyError.GamePaused)
+      _ <- EitherT.fromEither[Future](lobby.ensureInGame)
       _ <- EitherT(gameEnginePort.submitAction(lobbyId, actionBuilder(player.id)))
         .leftMap(LobbyError.GameActionRejected.apply)
       _ <- EitherT.right[LobbyError](lobbyStatePort.clearPlayerStrikes(lobbyId, player.id))

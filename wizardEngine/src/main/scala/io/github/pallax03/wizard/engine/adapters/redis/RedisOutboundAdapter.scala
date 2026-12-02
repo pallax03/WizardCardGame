@@ -11,7 +11,7 @@ import io.github.pallax03.wizard.codecs.engine.lobby.BotTaskCodecs.given
 import io.github.pallax03.wizard.codecs.engine.lobby.LobbyPlayerCodecs.given
 import io.github.pallax03.wizard.codecs.engine.model.WizardEventsCodecs.given
 import io.github.pallax03.wizard.codecs.syntax.CodecSyntax.*
-import io.github.pallax03.wizard.engine.lobby.{BotTask, LobbyId, LobbyPlayer, LobbyStatus}
+import io.github.pallax03.wizard.engine.lobby.*
 import io.github.pallax03.wizard.engine.model.events.{
   DestinationScoped,
   InvitationEvent,
@@ -98,12 +98,12 @@ class RedisOutboundAdapter(
       case _: LifecycleEvent.GameEnded =>
         lobbyStatePort
           .updateLobby[Unit](lobbyId) { lobby =>
-            Right(((), lobby.copy(status = LobbyStatus.FINISHED), None))
+            Right(((), lobby.finish, None))
           }
           .void
       case _: LifecycleEvent.GameCancelled =>
         lobbyStatePort
           .updateLobby[Unit](lobbyId): lobby =>
-            Right(((), lobby.copy(status = LobbyStatus.WAITING), None))
+            Right(((), lobby.resetToWaiting, None))
           .void
       case _ => Future.unit
