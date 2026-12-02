@@ -10,7 +10,7 @@ import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.model.basic.cards.Card
 import io.github.pallax03.wizard.engine.model.core.state.ServerCoreState
 import io.github.pallax03.wizard.engine.model.events.*
-import io.github.pallax03.wizard.engine.ports.{LobbyStatePort, PubSubPort, Subscription}
+import io.github.pallax03.wizard.engine.ports.{InMemoryLobbyStatePort, PubSubPort, Subscription}
 import io.github.pallax03.wizard.util.ChannelsKeys
 
 import org.scalatest.matchers.should.Matchers
@@ -48,29 +48,6 @@ class TestRedisOutboundAdapter extends AsyncWordSpec with Matchers:
 
     override def subscribe(channel: String, onMessage: String => Unit): Future[Subscription] =
       Future.successful(() => Future.unit)
-
-  private class InMemoryLobbyStatePort(initialLobby: Lobby) extends LobbyStatePort:
-    var currentLobby: Lobby = initialLobby
-
-    override def getLobby(lobbyId: LobbyId): Future[Either[LobbyError, Lobby]] =
-      Future.successful(Right(currentLobby))
-
-    override def getAuthLobby(
-        lobbyId: LobbyId,
-        secret: String
-    ): Future[Either[LobbyError, (Player, Lobby)]] =
-      Future.successful(Left(LobbyError.NotAuthenticated))
-
-    override def upsertLobby[A](lobbyId: LobbyId)(
-        f: Option[Lobby] => Either[LobbyError, (A, Lobby, Option[SystemEvent])]
-    ): Future[Either[LobbyError, A]] =
-      Future.successful(f(Some(currentLobby)).map { case (res, nextLobby, _) =>
-        currentLobby = nextLobby
-        res
-      })
-
-    override def deleteLobby(lobbyId: LobbyId): Future[Either[LobbyError, Unit]] =
-      Future.successful(Right(()))
 
   private def createAdapter(status: LobbyStatus = LobbyStatus.IN_GAME) =
     val p1 = PlayerId(1)
@@ -140,4 +117,4 @@ class TestRedisOutboundAdapter extends AsyncWordSpec with Matchers:
         _ <- publishFuture
       yield
         publishedActions shouldBe List("CardPlayed", "TrickWon", "RoundScored", "GameEnded")
-        lobbyPort.currentLobby.status shouldBe LobbyStatus.FINISHED
+        lobbyPort.currentLobby(lobbyId).map(_.status) shouldBe Some(LobbyStatus.FINISHED)

@@ -3,18 +3,14 @@ package io.github.pallax03.wizard.util
 import scala.jdk.CollectionConverters.*
 
 import ch.qos.logback.classic.joran.JoranConfigurator
-import ch.qos.logback.classic.{AsyncAppender, Level, Logger as LogbackLogger, LoggerContext}
+import ch.qos.logback.classic.{AsyncAppender, Level, LoggerContext}
 import ch.qos.logback.core.status.Status
 import org.slf4j.MDC
 
-import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers
-import org.scalatest.time.{Millis, Seconds, Span}
 import org.scalatest.wordspec.AnyWordSpec
 
-class TestWizardLogger extends AnyWordSpec with Matchers with Eventually:
-
-  given PatienceConfig = PatienceConfig(timeout = Span(5, Seconds), interval = Span(25, Millis))
+class TestWizardLogger extends AnyWordSpec with Matchers:
 
   "Logback configuration" should:
     "initialize without status errors and route root logging through AsyncAppender" in:
@@ -53,25 +49,26 @@ class TestWizardLogger extends AnyWordSpec with Matchers with Eventually:
       MDC.get("playerId") shouldBe null
 
     "evaluate debug messages lazily only when debug logging is enabled" in:
-      val logbackLogger = eventually:
-        WizardLogger.callerLogger match
-          case l: LogbackLogger => l
-          case other            => fail(s"SLF4J still initializing (got ${other.getClass.getName})")
-      val previousLevel = logbackLogger.getLevel
+      val context = new LoggerContext()
       try
-        logbackLogger.setLevel(Level.INFO)
+        val logger = context.getLogger("isolated-debug-test")
+        logger.setLevel(Level.INFO)
         var evaluatedAtInfo = false
-        WizardLogger.debug {
-          evaluatedAtInfo = true
-          "should not be evaluated"
-        }
+        WizardLogger.debugWith(
+          logger, {
+            evaluatedAtInfo = true
+            "should not be evaluated"
+          }
+        )
         evaluatedAtInfo shouldBe false
 
-        logbackLogger.setLevel(Level.DEBUG)
+        logger.setLevel(Level.DEBUG)
         var evaluatedAtDebug = false
-        WizardLogger.debug {
-          evaluatedAtDebug = true
-          "should be evaluated"
-        }
+        WizardLogger.debugWith(
+          logger, {
+            evaluatedAtDebug = true
+            "should be evaluated"
+          }
+        )
         evaluatedAtDebug shouldBe true
-      finally logbackLogger.setLevel(previousLevel)
+      finally context.stop()

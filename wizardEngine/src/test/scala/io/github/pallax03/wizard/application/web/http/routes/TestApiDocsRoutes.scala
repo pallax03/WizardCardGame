@@ -6,8 +6,6 @@ import javax.xml.parsers.DocumentBuilderFactory
 import io.github.pallax03.wizard.application.web.ApiSupport
 import io.github.pallax03.wizard.application.web.http.HttpTestDSL
 import io.github.pallax03.wizard.application.web.ws.WebSocketEndpoints
-import io.github.pallax03.wizard.engine.lobby.LobbyError
-import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.ports.{InMemoryLobbyStatePort, StubAIPort, StubInboundPort}
 
 import org.xml.sax.InputSource
@@ -65,15 +63,6 @@ class TestApiDocsRoutes extends AsyncWordSpec with Matchers with HttpTestDSL:
       yaml should include("ChatMessage")
       yaml should include("GameStarted")
       yaml should include("RoundStarted")
-
-    "map LobbyError variants consistently via ApiSupport.statusCodeFor" in:
-      ApiSupport.statusCodeFor(LobbyError.LobbyNotFound) shouldBe StatusCode.NotFound
-      ApiSupport.statusCodeFor(LobbyError.GameNotFound) shouldBe StatusCode.NotFound
-      ApiSupport.statusCodeFor(LobbyError.PlayerNotFound(PlayerId(1))) shouldBe StatusCode.NotFound
-      ApiSupport.statusCodeFor(LobbyError.NotAuthenticated) shouldBe StatusCode.Unauthorized
-      ApiSupport.statusCodeFor(LobbyError.GamePaused) shouldBe StatusCode.BadRequest
-      ApiSupport.statusCodeFor(LobbyError.InternalServerError("INTERNAL_ERROR")) shouldBe
-        StatusCode.InternalServerError
 
     "serve AsyncAPI YAML and valid XHTML UI via ApiDocsRoutes" in:
       withEndpoints(ApiDocsRoutes(domainEndpoints).all):

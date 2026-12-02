@@ -18,6 +18,7 @@ class TestLobbyRoutes extends AsyncWordSpec with Matchers with OptionValues with
   import application.web.http.*
   import codecs.engine.lobby.LobbyCodecs.given
   import codecs.engine.model.basic.PlayerIdCodecs.given
+  import codecs.engine.model.core.state.GameStateCodecs.given
   import codecs.http.HttpCodecs.given
   import codecs.http.LobbyRequestCodecs.given
   import engine.lobby.*
@@ -188,22 +189,23 @@ class TestLobbyRoutes extends AsyncWordSpec with Matchers with OptionValues with
             lobbyPort.currentLobby(defaultLobbyId).value.status shouldBe LobbyStatus.WAITING
 
       "return PlayerGameState when game exists" in:
+        val expectedState = PlayerGameState.from(
+          GameState.Bidding(
+            ServerCoreState
+              .initialize(List(aliceId, bobId, aiId), Round.start)
+              .copy(hands = handsOf(aliceId holds (Two of Blue))),
+            Bids.empty,
+            aliceId
+          ),
+          aliceId
+        )
         withLobbyRoutes(
           List(readyLobby(LobbyStatus.IN_GAME)),
-          StubInboundPort.returning(
-            PlayerGameState.from(
-              GameState.Bidding(
-                ServerCoreState
-                  .initialize(List(aliceId, bobId, aiId), Round.start)
-                  .copy(hands = handsOf(aliceId holds (Two of Blue))),
-                Bids.empty,
-                aliceId
-              ),
-              aliceId
-            )
-          )
+          StubInboundPort.returning(expectedState)
         ): (_, _) =>
-          get(s"$lobbyPath/game", bearer = aliceSecret).map(_.code shouldBe StatusCode.Ok)
+          get(s"$lobbyPath/game", bearer = aliceSecret).map: res =>
+            res.code shouldBe StatusCode.Ok
+            res.bodyAs[PlayerGameState] shouldBe expectedState
 
       "keep lobby IN_GAME and return 500 GAME_RECOVERED when state is recovered from checkpoint" in:
         withLobbyRoutes(

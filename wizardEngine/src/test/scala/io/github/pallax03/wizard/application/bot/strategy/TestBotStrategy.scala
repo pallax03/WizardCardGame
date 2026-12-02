@@ -17,6 +17,7 @@ class TestBotStrategy extends AsyncWordSpec with Matchers:
   import model.core.GameAction
   import model.core.state.{GameState, PlayerCoreState, ServerCoreState}
   import model.events.InvitationEvent.*
+  import model.rules.validateBid
   import ports.{StubAIPort, StubInboundPort}
 
   "BotStrategy" when:
@@ -43,18 +44,45 @@ class TestBotStrategy extends AsyncWordSpec with Matchers:
 
     "using Dumb difficulty" should:
       "resolve trump, bid, and card moves using PlayerGameState" in:
-        val cases = List(
-          (GameState.ChoosingTrump(core), trumpInv),
-          (GameState.Bidding(core, Bids.empty, botId), bidInv),
-          (GameState.Playing(core, Bids.empty, Table.empty, botId, Tricks.empty), cardInv)
-        )
-        Future
-          .traverse(cases) { (state, invitation) =>
-            val dumb =
-              BotStrategy(BotsDifficulty.Dumb, StubAIPort(StubInboundPort.returning(state)))
-            dumb.resolveInvitation(defaultLobbyId, invitation).map(_.playerId shouldBe botId)
-          }
-          .map(_ => succeed)
+        val choosing =
+          BotStrategy(
+            BotsDifficulty.Dumb,
+            StubAIPort(StubInboundPort.returning(GameState.ChoosingTrump(core)))
+          )
+        val bidding =
+          BotStrategy(
+            BotsDifficulty.Dumb,
+            StubAIPort(StubInboundPort.returning(GameState.Bidding(core, Bids.empty, botId)))
+          )
+        val playing =
+          BotStrategy(
+            BotsDifficulty.Dumb,
+            StubAIPort(
+              StubInboundPort.returning(
+                GameState.Playing(core, Bids.empty, Table.empty, botId, Tricks.empty)
+              )
+            )
+          )
+        for
+          a1 <- choosing.resolveInvitation(defaultLobbyId, trumpInv)
+          a2 <- bidding.resolveInvitation(defaultLobbyId, bidInv)
+          a3 <- playing.resolveInvitation(defaultLobbyId, cardInv)
+        yield
+          a1 match
+            case GameAction.ResolveTrumpColor(p, color) =>
+              p shouldBe botId
+              Card.Color.values should contain(color)
+            case other => fail(s"Unexpected trump action: $other")
+          a2 match
+            case GameAction.PlaceBid(p, bid) =>
+              p shouldBe botId
+              bid.validateBid(Round.start, Bids.empty, players.size).isRight shouldBe true
+            case other => fail(s"Unexpected bid action: $other")
+          a3 match
+            case GameAction.PlayCard(p, card) =>
+              p shouldBe botId
+              legalCards should contain(card)
+            case other => fail(s"Unexpected play action: $other")
 
       "fail cleanly when PlayerGameState is absent" in:
         val dumb = BotStrategy(BotsDifficulty.Dumb, StubAIPort(StubInboundPort()))

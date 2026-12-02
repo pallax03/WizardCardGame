@@ -32,9 +32,13 @@ object WizardLogger:
         .orElse(selfPrefix)
     LoggerFactory.getLogger(callerName)
 
-  def debug(msg: => String)(using ctx: LogContext = LogContext()): Unit =
-    val logger = callerLogger
+  private[util] def debugWith(logger: Logger, msg: => String)(using
+      ctx: LogContext = LogContext()
+  ): Unit =
     if logger.isDebugEnabled then withMDC(ctx)(logger.debug(msg))
+
+  def debug(msg: => String)(using ctx: LogContext = LogContext()): Unit =
+    debugWith(callerLogger, msg)
 
   def info(msg: String)(using ctx: LogContext = LogContext()): Unit =
     withMDC(ctx)(callerLogger.info(msg))

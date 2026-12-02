@@ -184,12 +184,21 @@ class TestTurnTimerVerticle extends AsyncWordSpec with Matchers with OptionValue
           )
 
       "ignore expirations for unknown players or non-active lobbies" in:
-        val lobby = (human(humanId) - bot(botId) - bot(otherBotId))
-          .asLobby(LobbyStatus.IN_GAME)
-        val (verticle, pubSub, _, inbound, _) = createHarness(lobby)
+        val active = (human(humanId) - bot(botId) - bot(otherBotId)).asLobby(LobbyStatus.IN_GAME)
+        val paused = active.copy(status = LobbyStatus.PAUSED)
+        val waiting = active.copy(status = LobbyStatus.WAITING)
+        val (vActive, pubSub1, _, inbound1, _) = createHarness(active)
+        val (vPaused, pubSub2, _, inbound2, _) = createHarness(paused)
+        val (vWaiting, pubSub3, _, inbound3, _) = createHarness(waiting)
 
-        verticle
-          .handleTurnTimeout(defaultLobbyId, PlayerId(99))
-          .map: _ =>
-            inbound.forcedFallbacks shouldBe empty
-            pubSub.published shouldBe empty
+        for
+          _ <- vActive.handleTurnTimeout(defaultLobbyId, PlayerId(99))
+          _ <- vPaused.handleTurnTimeout(defaultLobbyId, humanId)
+          _ <- vWaiting.handleTurnTimeout(defaultLobbyId, humanId)
+        yield
+          inbound1.forcedFallbacks shouldBe empty
+          pubSub1.published shouldBe empty
+          inbound2.forcedFallbacks shouldBe empty
+          pubSub2.published shouldBe empty
+          inbound3.forcedFallbacks shouldBe empty
+          pubSub3.published shouldBe empty
