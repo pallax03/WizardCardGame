@@ -11,18 +11,21 @@ object QualityPlugin extends AutoPlugin {
 
   override def buildSettings: Seq[Def.Setting[?]] =
     addCommandAlias(
-      "check",
+      "check:coverage",
       "scalafmtCheckAll; scalafixAll --check; coverage; test; coverageReport"
     ) ++
+      addCommandAlias("check", "scalafmtCheckAll; scalafixAll --check; test") ++
+      addCommandAlias("test:all", "test; integration/test") ++
       addCommandAlias("format", "scalafmtAll; scalafmtSbt; scalafixAll") ++
       addCommandAlias(
         "benchmark",
-        "Test / runMain io.github.pallax03.wizard.application.bot.strategy.arena.BotBenchmarkApp"
+        "benchmarks / runMain io.github.pallax03.wizard.application.bot.strategy.arena.BotBenchmarkApp"
       ) ++
       Seq(
         scalacOptions := Seq(
           "-deprecation",
           "-feature",
+          "-unchecked",
           "-Wunused:all",
           "-Werror",
           "-language:implicitConversions",
@@ -33,6 +36,8 @@ object QualityPlugin extends AutoPlugin {
 
   override def projectSettings: Seq[Def.Setting[?]] = Seq(
     Compile / packageDoc / publishArtifact := false,
+    Compile / scalacOptions ++= Seq("-Wvalue-discard", "-Wnonunit-statement"),
+    Test / scalacOptions --= Seq("-Wvalue-discard", "-Wnonunit-statement"),
     semanticdbEnabled := true,
     coverageMinimumStmtTotal := 75,
     coverageFailOnMinimum := true,
