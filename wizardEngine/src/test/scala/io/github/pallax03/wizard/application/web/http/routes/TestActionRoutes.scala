@@ -69,7 +69,8 @@ class TestActionRoutes extends AnyWordSpec with Matchers with OptionValues with 
               LobbyError.GameActionRejected(GameActionError.NotYourTurn(PlayerId(2)))
             )
             inbound.submittedActions shouldBe List((defaultLobbyId, GameAction.PlaceBid(p1, 1)))
-            lobbyPort.clearedStrikes shouldBe empty
+            lobbyPort.currentLobby(defaultLobbyId).value.players.head.strikes shouldBe 2
+            lobbyPort.emittedEvents shouldBe empty
 
       "submit trump, bid, and card actions and clear AFK strikes on success" in:
         withActionRoutes(): (lobbyPort, inbound) =>
@@ -83,8 +84,8 @@ class TestActionRoutes extends AnyWordSpec with Matchers with OptionValues with 
             (defaultLobbyId, GameAction.PlaceBid(p1, 2)),
             (defaultLobbyId, GameAction.PlayCard(p1, Ten of Red))
           )
-          lobbyPort.clearedStrikes should have size 3
           lobbyPort.currentLobby(defaultLobbyId).value.players.head.strikes shouldBe 0
+          lobbyPort.emittedEvents shouldBe List(SystemEvent.strikesUpdated(p1, 0))
 
     "handling unhandled server and recovery exceptions" should:
       "map recovery, game, and generic exceptions to structured 500 responses" in:

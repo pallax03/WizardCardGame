@@ -41,7 +41,15 @@ class TestRedisLobbyStateAdapter
       )
       val adapter = RedisLobbyStateAdapter(redis)
 
-      val player = adapter.addPlayer(defaultLobbyId, "Alice", None, Some("sec-1")).futureValue.value
+      val player = adapter
+        .upsertLobby(defaultLobbyId)(opt =>
+          opt
+            .getOrElse(Lobby.empty(defaultLobbyId))
+            .addPlayer("Alice", None, Some("sec-1"))
+            .map((p, l) => (p, l, Some(SystemEvent.joined(p.id))))
+        )
+        .futureValue
+        .value
       player.name shouldBe "Alice"
 
       val evalCmds = redis.commands.filter(_._1 == Command.EVAL)

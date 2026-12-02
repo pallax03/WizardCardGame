@@ -47,7 +47,11 @@ class LobbyRoutes(
       case None    => Some(req.secret.getOrElse(java.util.UUID.randomUUID().toString))
 
     lobbyStatePort
-      .addPlayer(lobbyId, req.name, req.difficulty, actualSecret)
+      .upsertLobby[Player](lobbyId): optLobby =>
+        optLobby
+          .getOrElse(Lobby.empty(lobbyId))
+          .addPlayer(req.name, req.difficulty, actualSecret)
+          .map((p, l) => (p, l, Some(SystemEvent.joined(p.id))))
       .map:
         case Right(player) => Right(AuthLobbyPlayer(lobbyId, player.id, player.secret))
         case Left(error)   => Left(error)

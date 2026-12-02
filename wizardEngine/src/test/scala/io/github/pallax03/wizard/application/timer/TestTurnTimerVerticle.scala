@@ -3,7 +3,6 @@ package io.github.pallax03.wizard.application.timer
 import io.vertx.redis.client.Command
 
 import io.github.pallax03.wizard.codecs.engine.lobby.LobbyPlayerCodecs.given
-import io.github.pallax03.wizard.codecs.engine.lobby.SystemEventCodecs.given
 import io.github.pallax03.wizard.codecs.syntax.CodecSyntax.*
 import io.github.pallax03.wizard.engine.adapters.redis.StubRedis
 import io.github.pallax03.wizard.engine.lobby.*
@@ -148,18 +147,35 @@ class TestTurnTimerVerticle extends AnyWordSpec with Matchers with OptionValues 
         val lobby = (human(humanId).withStrikes(1) - bot(botId) - bot(otherBotId))
           .asLobby(LobbyStatus.IN_GAME)
           .copy(configuration = GameConfiguration())
-        val (verticle, pubSub, _, inbound, lobbyPort) = createHarness(lobby)
+        val (verticle, _, redis, inbound, lobbyPort) = createHarness(lobby)
 
         verticle.handleTurnTimeout(defaultLobbyId, humanId).futureValue
 
         inbound.forcedFallbacks shouldBe empty
-        pubSub.published shouldBe List(
-          (ChannelsKeys.pubSubLobbyChannel(defaultLobbyId), SystemEvent.offline(humanId).toJson)
+        lobbyPort.emittedEvents should contain(SystemEvent.offline(humanId))
+        redis.commands should contain(
+          (Command.SET, List(ChannelsKeys.disconnectTimer(defaultLobbyId), "1", "EX", "30"))
         )
         val updatedHuman =
           lobbyPort.currentLobby(defaultLobbyId).value.players.find(_.id == humanId).value
         updatedHuman.strikes shouldBe 2
         updatedHuman.isOnline shouldBe false
+
+      "arm or clear disconnect timer on presence events" in:
+        val disconnecting = (human(humanId).offline - bot(botId) - bot(otherBotId))
+          .asLobby(LobbyStatus.DISCONNECTING)
+        val (verticle1, _, redis1, _, _) = createHarness(disconnecting)
+        verticle1.handlePresenceEvent(defaultLobbyId).futureValue
+        redis1.commands should contain(
+          (Command.SET, List(ChannelsKeys.disconnectTimer(defaultLobbyId), "1", "EX", "30"))
+        )
+
+        val active = (human(humanId) - bot(botId) - bot(otherBotId)).asLobby(LobbyStatus.IN_GAME)
+        val (verticle2, _, redis2, _, _) = createHarness(active)
+        verticle2.handlePresenceEvent(defaultLobbyId).futureValue
+        redis2.commands should contain(
+          (Command.DEL, List(ChannelsKeys.disconnectTimer(defaultLobbyId)))
+        )
 
       "ignore expirations for unknown players or non-active lobbies" in:
         val lobby = (human(humanId) - bot(botId) - bot(otherBotId))

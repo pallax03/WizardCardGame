@@ -11,7 +11,13 @@ import io.vertx.redis.client.{Command, Redis, Request}
 import io.github.pallax03.wizard.codecs.engine.lobby.LobbyPlayerCodecs.given
 import io.github.pallax03.wizard.codecs.engine.lobby.SystemEventCodecs.given
 import io.github.pallax03.wizard.codecs.syntax.CodecSyntax.*
-import io.github.pallax03.wizard.engine.lobby.{LobbyId, LobbyPlayer, LobbyStatus, SystemEvent}
+import io.github.pallax03.wizard.engine.lobby.{
+  Lobby,
+  LobbyId,
+  LobbyPlayer,
+  LobbyStatus,
+  SystemEvent
+}
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
 import io.github.pallax03.wizard.engine.ports.{InboundPort, LobbyStatePort, PubSubPort}
 import io.github.pallax03.wizard.util.FutureSyntax.*
@@ -56,6 +62,12 @@ class TurnTimerVerticle(
         msg => handleTurnEvent(msg).fireAndForget("turn event")
       )
       .fireAndForget("turn events subscribe")
+    pubSubPort
+      .subscribe(
+        ChannelsKeys.LOBBY_PRESENCE_CHANNEL,
+        msg => handlePresenceEvent(LobbyId(msg)).fireAndForget("lobby presence")
+      )
+      .fireAndForget("lobby presence subscribe")
 
   private[timer] def handleTurnEvent(jsonStr: String): Future[Unit] =
     (for
@@ -88,24 +100,58 @@ class TurnTimerVerticle(
         handleDisconnectTimeout(LobbyId(lobbyIdStr))
       case _ => ()
 
+  private[timer] def handlePresenceEvent(lobbyId: LobbyId): Future[Unit] =
+    lobbyStatePort
+      .getLobby(lobbyId)
+      .flatMap:
+        case Right(lobby) => syncDisconnectTimer(lobbyId, lobby)
+        case Left(_)      => Future.unit
+      .recover(_ => ())
+
+  private def syncDisconnectTimer(
+      lobbyId: LobbyId,
+      lobby: Lobby
+  ): Future[Unit] =
+    if !lobby.status.existGame then Future.unit
+    else if lobby.status == LobbyStatus.DISCONNECTING then
+      redisClient
+        .send(
+          RedisUtil.setWithDefaultTTL(
+            ChannelsKeys.disconnectTimer(lobbyId),
+            "1",
+            lobby.configuration.timer.toString
+          )
+        )
+        .asScala
+        .void
+    else
+      redisClient
+        .send(Request.cmd(Command.DEL).arg(ChannelsKeys.disconnectTimer(lobbyId)))
+        .asScala
+        .void
+
   private def handleHumanStrike(
       lobbyId: LobbyId,
       playerId: PlayerId,
       maxStrikes: Int
   ): Future[Unit] =
-    for
-      strikes <- lobbyStatePort.incrementPlayerStrikes(lobbyId, playerId)
-      _ <-
-        if strikes >= maxStrikes then
-          for
-            _ <- lobbyStatePort.setPlayerOnlineStatus(lobbyId, playerId, false)
-            _ <- pubSubPort.publish(
-              ChannelsKeys.pubSubLobbyChannel(lobbyId),
-              SystemEvent.offline(playerId).toJson
+    lobbyStatePort
+      .updateLobby[Int](lobbyId)(l =>
+        l.updateStrikes(playerId, 1)
+          .map((s, nl) => (s, nl, Some(SystemEvent.strikesUpdated(playerId, s))))
+      )
+      .flatMap:
+        case Right(strikes) if strikes >= maxStrikes =>
+          lobbyStatePort
+            .updateLobby[Lobby](lobbyId)(l =>
+              l.handleOnlineStatusChange(playerId, false)
+                .map(nl => (nl, nl, Some(SystemEvent.offline(playerId))))
             )
-          yield ()
-        else inboundPort.forceFallbackAction(lobbyId, playerId)
-    yield ()
+            .flatMap:
+              case Right(newLobby) => syncDisconnectTimer(lobbyId, newLobby)
+              case Left(_)         => Future.unit
+        case Right(_) => inboundPort.forceFallbackAction(lobbyId, playerId)
+        case Left(_)  => Future.unit
 
   private[timer] def handleTurnTimeout(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
     lobbyStatePort

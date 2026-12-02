@@ -18,10 +18,8 @@ import io.github.pallax03.wizard.engine.model.core.{GameAction, GameActionError}
 /** In-memory [[LobbyStatePort]] test double backed by real [[Lobby]] domain transitions. */
 class InMemoryLobbyStatePort(initial: Lobby*) extends LobbyStatePort:
   private val lobbies = mutable.Map.from(initial.map(l => l.uuid -> l))
-  private val _clearedStrikes = mutable.ListBuffer.empty[(LobbyId, PlayerId)]
   private val _emittedEvents = mutable.ListBuffer.empty[SystemEvent]
 
-  def clearedStrikes: List[(LobbyId, PlayerId)] = _clearedStrikes.toList
   def emittedEvents: List[SystemEvent] = _emittedEvents.toList
   def currentLobby(lobbyId: LobbyId): Option[Lobby] = lobbies.get(lobbyId)
 
@@ -39,71 +37,21 @@ class InMemoryLobbyStatePort(initial: Lobby*) extends LobbyStatePort:
         .flatMap(lobby => lobby.authenticate(secret).map(_ -> lobby))
     )
 
-  override def updateLobby[A](lobbyId: LobbyId)(
-      f: Lobby => Either[LobbyError, (A, Lobby, Option[SystemEvent])]
+  override def upsertLobby[A](lobbyId: LobbyId)(
+      f: Option[Lobby] => Either[LobbyError, (A, Lobby, Option[SystemEvent])]
   ): Future[Either[LobbyError, A]] =
     Future.successful:
-      for
-        lobby <- lobbies.get(lobbyId).toRight(LobbyError.LobbyNotFound)
-        (res, updated, optEvent) <- f(lobby)
-      yield
-        lobbies.update(lobbyId, updated)
-        optEvent.foreach(_emittedEvents.addOne)
+      val existing = lobbies.get(lobbyId)
+      f(existing).map: (res, updated, optEvent) =>
+        if !existing.contains(updated) then
+          lobbies.update(lobbyId, updated)
+          optEvent.foreach(_emittedEvents.addOne)
         res
 
   override def deleteLobby(lobbyId: LobbyId): Future[Either[LobbyError, Unit]] =
     Future.successful:
       lobbies.remove(lobbyId)
       Right(())
-
-  override def addPlayer(
-      lobbyId: LobbyId,
-      name: String,
-      difficulty: Option[BotsDifficulty] = None,
-      secret: Option[String] = None
-  ): Future[Either[LobbyError, Player]] =
-    Future.successful:
-      val lobby = lobbies.getOrElse(
-        lobbyId,
-        Lobby(lobbyId, Nil, LobbyStatus.WAITING, GameConfiguration())
-      )
-      lobby
-        .addPlayer(name, difficulty, secret)
-        .map: (player, updated) =>
-          lobbies.update(lobbyId, updated)
-          player
-
-  override def setPlayerOnlineStatus(
-      lobbyId: LobbyId,
-      playerId: PlayerId,
-      isOnline: Boolean
-  ): Future[Option[LobbyStatus]] =
-    Future.successful:
-      lobbies
-        .get(lobbyId)
-        .flatMap(_.handleOnlineStatusChange(playerId, isOnline).toOption)
-        .map: updated =>
-          lobbies.update(lobbyId, updated)
-          updated.status
-
-  override def clearPlayerStrikes(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
-    _clearedStrikes.addOne((lobbyId, playerId))
-    lobbies
-      .get(lobbyId)
-      .flatMap(_.resetStrikes(playerId).toOption)
-      .foreach: updated =>
-        lobbies.update(lobbyId, updated)
-    Future.unit
-
-  override def incrementPlayerStrikes(lobbyId: LobbyId, playerId: PlayerId): Future[Int] =
-    Future.successful:
-      lobbies
-        .get(lobbyId)
-        .flatMap(_.updateStrikes(playerId, 1).toOption)
-        .map: (count, updated) =>
-          lobbies.update(lobbyId, updated)
-          count
-        .getOrElse(0)
 
 /** In-memory [[InboundPort]] test double recording invocations and returning configured responses. */
 class StubInboundPort(

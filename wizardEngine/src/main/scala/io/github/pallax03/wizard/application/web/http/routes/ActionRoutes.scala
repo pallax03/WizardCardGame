@@ -24,7 +24,7 @@ import sttp.tapir.server.ServerEndpoint
  *  3. Submits the action to [[InboundPort.submitAction]], mapping engine rule violations to
  *     [[LobbyError.GameActionRejected]].
  *  4. Resets AFK strikes: upon a successful move, clears any accumulated inactivity strikes via
- *     [[LobbyStatePort.clearPlayerStrikes]].
+ *     [[Lobby.resetStrikes]] via [[LobbyStatePort.updateLobby]].
  *
  * Exposes all endpoints via [[all]] for registration into [[HttpServerVerticle]].
  */
@@ -42,7 +42,14 @@ class ActionRoutes(lobbyStatePort: LobbyStatePort, gameEnginePort: InboundPort)(
       _ <- EitherT.fromEither[Future](lobby.ensureInGame)
       _ <- EitherT(gameEnginePort.submitAction(lobbyId, actionBuilder(player.id)))
         .leftMap(LobbyError.GameActionRejected.apply)
-      _ <- EitherT.right[LobbyError](lobbyStatePort.clearPlayerStrikes(lobbyId, player.id))
+      _ <- EitherT.right[LobbyError](
+        lobbyStatePort
+          .updateLobby[Unit](lobbyId)(l =>
+            l.resetStrikes(player.id)
+              .map(nl => ((), nl, Some(SystemEvent.strikesUpdated(player.id, 0))))
+          )
+          .void
+      )
     yield ()).value
 
   private val chooseEndpoint: ServerEndpoint[Any, Future] =
