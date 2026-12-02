@@ -85,3 +85,18 @@ class TestHexagonalArchitecture extends AnyWordSpec with Matchers:
           s"$basePkg.engine.adapters..",
           s"$basePkg.application.."
         )
+
+    "checking codecs" should:
+      "not depend on adapters, Vert.x, or Prolog" in:
+        assertNoDependenciesOn(
+          s"$basePkg.codecs..",
+          s"$basePkg.engine.adapters..",
+          "io.vertx..",
+          "alice.tuprolog.."
+        )
+
+      "keep engine codecs decoupled from application layer" in:
+        assertNoDependenciesOn(
+          s"$basePkg.codecs.engine..",
+          s"$basePkg.application.."
+        )
