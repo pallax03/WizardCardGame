@@ -2,6 +2,7 @@ package io.github.pallax03.wizard.engine.model.core
 
 import scala.language.postfixOps
 import scala.reflect.ClassTag
+import scala.util.Random
 
 import io.github.pallax03.wizard.engine.model.basic.*
 import io.github.pallax03.wizard.engine.model.basic.bidding.{Bid, Bids, Tricks}
@@ -53,7 +54,7 @@ object GameEngine:
    * @return a [[GameEngine]] containing the initial state and starting events.
    * @throws GameException if internal setup invariants fail.
    */
-  def initializeGame(playersIds: List[PlayerId]): GameEngine =
+  def initializeGame(playersIds: List[PlayerId])(using rng: Random = Random): GameEngine =
     val initialRound = Round.start
     val initialCore = ServerCoreState.initialize(playersIds, initialRound)
     setupNewRound(initialRound, initialCore).prepend(LifecycleEvent.GameStarted(playersIds))
@@ -66,7 +67,7 @@ object GameEngine:
    * @param core the persistent core state to resume from.
    * @return a [[GameEngine]] representing the re-initialized round.
    */
-  def recoverRound(core: ServerCoreState): GameEngine =
+  def recoverRound(core: ServerCoreState)(using rng: Random = Random): GameEngine =
     setupNewRound(core.round, core)
 
   /**
@@ -84,7 +85,7 @@ object GameEngine:
   def processAction(
       state: ServerGameState,
       action: GameAction
-  ): Either[GameActionError, GameEngine] =
+  )(using rng: Random = Random): Either[GameActionError, GameEngine] =
     state match
       case currentState @ GameState.ChoosingTrump(_) =>
         action match
@@ -108,7 +109,7 @@ object GameEngine:
       currentState: GameState.Playing[ServerCoreState],
       playerId: PlayerId,
       card: Card
-  ): Either[GameActionError, GameEngine] =
+  )(using rng: Random): Either[GameActionError, GameEngine] =
     for
       _ <- currentState.playerTurn.validateTurnOf(playerId)
       playerHand = currentState.core.hands.getHand(playerId)
@@ -259,7 +260,7 @@ object GameEngine:
       state: GameState.Playing[ServerCoreState],
       updatedCore: ServerCoreState,
       completedTable: Table
-  ): GameEngine =
+  )(using rng: Random): GameEngine =
     val winningCard = completedTable
       .evaluateTrick(updatedCore.trump)
       .getOrElse(throw GameException.TableNoWinner)
@@ -311,7 +312,7 @@ object GameEngine:
       state: GameState.Playing[ServerCoreState],
       updatedCore: ServerCoreState,
       updatedTricks: Tricks
-  ): GameEngine =
+  )(using rng: Random): GameEngine =
     val updatedScoreboard = ScoringRules.compute(
       updatedCore.playersIds,
       state.bids,
@@ -322,7 +323,7 @@ object GameEngine:
     nextRoundOrEnd(updatedCore.copy(scoreboard = updatedScoreboard))
       .prepend(ProgressEvent.RoundScored(updatedCore.playersIds, updatedScoreboard))
 
-  private def nextRoundOrEnd(core: ServerCoreState): GameEngine =
+  private def nextRoundOrEnd(core: ServerCoreState)(using rng: Random): GameEngine =
     if core.round.isLastRound(core.playersIds.size) then
       GameState
         .Ended(core.playersIds, core.scoreboard)
@@ -335,8 +336,8 @@ object GameEngine:
   private def setupNewRound(
       round: Round,
       coreContext: ServerCoreState
-  ): GameEngine =
-    val (newCore, gameState) = round.initialize(Deck.create()).run(coreContext).value
+  )(using rng: Random): GameEngine =
+    val (newCore, gameState) = round.initialize(Deck.create(rng)).run(coreContext).value
 
     val invitationEvents: List[WizardEvent] = gameState match
       case GameState.ChoosingTrump(_) =>

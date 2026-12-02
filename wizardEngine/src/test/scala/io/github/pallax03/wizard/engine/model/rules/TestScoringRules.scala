@@ -9,7 +9,7 @@ class TestScoringRules extends AnyWordSpec with Matchers:
 
   import bidding.*
   import gameplay.Round
-  "ScoringRules integration" when:
+  "ScoringRules" when:
     val p0: PlayerId = PlayerId(0)
     val p1: PlayerId = PlayerId(1)
     val p2: PlayerId = PlayerId(2)

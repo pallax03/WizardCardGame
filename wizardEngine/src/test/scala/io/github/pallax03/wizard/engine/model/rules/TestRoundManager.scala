@@ -4,10 +4,11 @@ import io.github.pallax03.wizard.engine.model.basic.*
 import io.github.pallax03.wizard.engine.model.core.state.{GameState, ServerCoreState}
 import io.github.pallax03.wizard.engine.model.core.{GameActionError, GameException}
 
+import org.scalatest.OptionValues
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
-class TestRoundManager extends AnyWordSpec with Matchers:
+class TestRoundManager extends AnyWordSpec with Matchers with OptionValues:
 
   import cards.*
   import gameplay.*
@@ -35,7 +36,7 @@ class TestRoundManager extends AnyWordSpec with Matchers:
 
     "dealing cards" should:
       "distribute the correct amount of cards based on the round" in:
-        val initialDeck = Deck.create()
+        val initialDeck = Deck.create(new scala.util.Random(42L))
         val round = Round.start
         val (deckAfter, (hands, trump)) = round.deal(playersIds).run(initialDeck).value
 
@@ -45,7 +46,7 @@ class TestRoundManager extends AnyWordSpec with Matchers:
         deckAfter.cards should have length (Deck.TOTAL_SIZE - 3 - 1)
 
       "handle deals where no cards are left for the trump card" in:
-        val initialDeck = Deck.create()
+        val initialDeck = Deck.create(new scala.util.Random(42L))
         val maxRound = (1 until 20).foldLeft(Round.start)((r, _) => r.next)
 
         val (deckAfter, (hands, trump)) = maxRound.deal(playersIds).run(initialDeck).value
@@ -56,16 +57,14 @@ class TestRoundManager extends AnyWordSpec with Matchers:
         maxRound.isLastRound(playersIds.size) shouldBe true
 
       "popped trump should not be in deck or in any player's hand" in:
-        val initialDeck = Deck.create()
+        val initialDeck = Deck.create(new scala.util.Random(42L))
         val round = Round.start.next.next.next.next.next.next
         val (deckAfter, (hands, trump)) = round.deal(playersIds).run(initialDeck).value
 
-        trump.card.foreach { t =>
-          deckAfter.cards should not contain t
-          playersIds.foreach { player =>
-            hands.getHand(player).toList should not contain t
-          }
-        }
+        val t = trump.card.value
+        deckAfter.cards should not contain t
+        playersIds.foreach: player =>
+          hands.getHand(player).toList should not contain t
 
     "validating the turn of a player" should:
       "succeed if the action player matches the expected player" in:
@@ -98,7 +97,7 @@ class TestRoundManager extends AnyWordSpec with Matchers:
             biddingState.core.hands.getHand(p1).toList should have length 1
             biddingState.playerTurn shouldBe p1
             biddingState.core.trump shouldBe expectedTrump
-          case _ => ()
+          case other => fail(s"Expected GameState.Bidding, got $other")
 
       "correctly transition to ChoosingTrump state" in:
         val round = Round.start
@@ -112,4 +111,4 @@ class TestRoundManager extends AnyWordSpec with Matchers:
           case choosingState: GameState.ChoosingTrump[?] =>
             choosingState.core.hands.getHand(p1).toList should have length 1
             choosingState.core.trump shouldBe expectedTrump
-          case _ => ()
+          case other => fail(s"Expected GameState.Bidding, got $other")

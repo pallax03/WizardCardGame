@@ -17,7 +17,7 @@ import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
 class TestFallbackStrategy extends AnyWordSpec with Matchers:
-  given Random = new Random(42L)
+  private def freshRng: Random = new Random(42L)
 
   private val p1 = PlayerId(1)
   private val p2 = PlayerId(2)
@@ -32,6 +32,7 @@ class TestFallbackStrategy extends AnyWordSpec with Matchers:
   "FallbackStrategy" when:
     "handling ChoosingTrump" should:
       "return a ResolveTrumpColor action with a valid color for the dealer" in:
+        given Random = freshRng
         val state = GameState.ChoosingTrump(core)
         FallbackStrategy.fallbackMove(state, p1) match
           case Some(GameAction.ResolveTrumpColor(playerId, color)) =>
@@ -45,6 +46,7 @@ class TestFallbackStrategy extends AnyWordSpec with Matchers:
 
     "handling Bidding" should:
       "return a PlaceBid action within [0, round] avoiding the forbidden Hook Rule bid" in:
+        given Random = freshRng
         val round3Core = core.copy(round = Round.start.next.next)
         val bids = Bids.empty + (p2 -> 1) + (p3 -> 1)
         val state = GameState.Bidding(round3Core, bids, p1)
@@ -62,6 +64,7 @@ class TestFallbackStrategy extends AnyWordSpec with Matchers:
 
     "handling Playing" should:
       "return the first legal card respecting following color" in:
+        given Random = freshRng
         val table = Table.empty + (p2 plays (Ten of Blue))
         val state = GameState.Playing(core, Bids.empty, table, p1, Tricks.empty)
         FallbackStrategy.fallbackMove(state, p1) match
