@@ -20,5 +20,7 @@ export default {
     `prettier --write ${files.map((f) => JSON.stringify(f)).join(" ")}`,
   ],
   "wizardEngine/**/*.{scala,sbt}": () =>
-    "cd wizardEngine && sbt --batch scalafmtAll scalafmtSbt",
+    "cd wizardEngine && sbt --batch formatAll",
+  ".github/workflows/*.{yml,yaml}": () =>
+    "command -v actionlint >/dev/null 2>&1 && actionlint -ignore 'create-github-app-token@v3' || echo 'actionlint not installed; skipping local workflow lint'",
 };

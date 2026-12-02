@@ -149,7 +149,7 @@ object BotSelfPlayArena:
       instances(pid).strategy.resolveInvitation(defaultLobbyId, inv),
       60.seconds
     )
-    latencies(pid).addOne(System.nanoTime() - startNs)
+    (latencies(pid).addOne(System.nanoTime() - startNs): Unit)
 
     val flow = GameEngine
       .processAction(state, action)

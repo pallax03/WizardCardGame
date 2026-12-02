@@ -7,9 +7,13 @@ on:
   pull_request:
     branches:
       - master
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 defaults:
   run:
@@ -20,11 +24,74 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  application-test:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      node: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.filter.outputs.node == 'true' }}
+      engine: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.filter.outputs.engine == 'true' }}
+      workflows: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.filter.outputs.workflows == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+        if: ${{ github.event_name == 'push' }}
+        with:
+          fetch-depth: 0
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+        with:
+          filters: |
+            node:
+              - 'application/**'
+              - 'packages/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - '.node-version'
+              - 'vitest.config.*'
+              - '.github/actions/setup-node/**'
+              - '.github/workflows/ci.yml'
+            engine:
+              - 'wizardEngine/**'
+              - '.github/actions/setup-jvm/**'
+              - '.github/workflows/ci.yml'
+            workflows:
+              - '.github/workflows/**'
+              - '.github/actions/**'
+
+  workflow-lint:
+    needs: changes
+    if: ${{ needs.changes.outputs.workflows == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Lint GitHub Actions Workflows
+        run: |
+          curl -sSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz | tar -xz actionlint
+          ./actionlint -ignore 'create-github-app-token@v3'
+
+  node-check:
+    needs: changes
+    if: ${{ needs.changes.outputs.node == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node
+
+      - name: Check, Test & Build Node Workspaces
+        run: |
+          npm run check:node
+          npm run build:node
+
+  node-cross-os:
+    needs: changes
+    if: ${{ github.event_name != 'pull_request' && needs.changes.outputs.node == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -37,11 +104,41 @@ jobs:
           npm run check:node
           npm run build:node
 
-  wizard-engine-test:
+  engine-check:
+    needs: changes
+    if: ${{ needs.changes.outputs.engine == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup JVM & sbt
+        uses: ./.github/actions/setup-jvm
+
+      - name: Check Engine (Format, Lint, Unit Tests & Coverage)
+        working-directory: ./wizardEngine
+        run: sbt --batch checkCoverage
+
+  engine-integration:
+    needs: changes
+    if: ${{ needs.changes.outputs.engine == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup JVM & sbt
+        uses: ./.github/actions/setup-jvm
+
+      - name: Run Engine Integration Tests
+        working-directory: ./wizardEngine
+        run: sbt --batch "integration / test"
+
+  engine-cross-os:
+    needs: changes
+    if: ${{ github.event_name != 'pull_request' && needs.changes.outputs.engine == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -49,6 +146,23 @@ jobs:
       - name: Setup JVM & sbt
         uses: ./.github/actions/setup-jvm
 
-      - name: Check Engine (Format, Lint, Test & Coverage)
+      - name: Run Engine Fast Unit Tests
         working-directory: ./wizardEngine
-        run: sbt --batch check
+        run: sbt --batch test
+
+  ci-gate:
+    name: ci-gate
+    needs:
+      - changes
+      - workflow-lint
+      - node-check
+      - node-cross-os
+      - engine-check
+      - engine-integration
+      - engine-cross-os
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        if: ${{ needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: exit 1
