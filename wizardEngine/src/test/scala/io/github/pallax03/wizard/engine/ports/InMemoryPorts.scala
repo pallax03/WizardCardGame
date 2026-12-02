@@ -9,6 +9,7 @@ import io.github.pallax03.wizard.engine.model.basic.bidding.Bid
 import io.github.pallax03.wizard.engine.model.basic.cards.Card
 import io.github.pallax03.wizard.engine.model.core.state.{
   GameState,
+  PlayerCoreState,
   PlayerGameState,
   ServerGameState
 }
@@ -192,23 +193,23 @@ class StubAIPort(
     bid: Option[Bid] = None,
     card: Option[Card] = None
 ) extends AIPort(inbound):
-  override protected def resolveTrumpColorLogic(
+  override protected def chooseTrump(
+      state: GameState.ChoosingTrump[PlayerCoreState],
       playerId: PlayerId,
       difficulty: io.github.pallax03.wizard.engine.lobby.BotsDifficulty
-  ): PartialFunction[PlayerGameState, Option[Card.Color]] =
-    case _: GameState.ChoosingTrump[?] => trump
+  ): Option[Card.Color] = trump
 
-  override protected def placeBidLogic(
+  override protected def computeBid(
+      state: GameState.Bidding[PlayerCoreState],
       playerId: PlayerId,
       difficulty: io.github.pallax03.wizard.engine.lobby.BotsDifficulty
-  ): PartialFunction[PlayerGameState, Option[Bid]] =
-    case _: GameState.Bidding[?] => bid
+  ): Option[Bid] = bid
 
-  override protected def bestCardLogic(
+  override protected def computeCard(
+      state: GameState.Playing[PlayerCoreState],
       playerId: PlayerId,
       difficulty: io.github.pallax03.wizard.engine.lobby.BotsDifficulty
-  ): PartialFunction[PlayerGameState, Option[Card]] =
-    case _: GameState.Playing[?] => card
+  ): Option[Card] = card
 
 /** In-memory [[PubSubPort]] test double recording published messages and supporting local subscriptions. */
 class InMemoryPubSubPort extends PubSubPort:
