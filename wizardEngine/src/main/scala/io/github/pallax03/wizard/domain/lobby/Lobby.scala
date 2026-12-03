@@ -125,17 +125,21 @@ case class Lobby(
   /**
    * Updates the conversational [[BotTone]] for a bot-controlled seat (native or AFK replacement).
    *
-   * @return `(previousTone, updatedLobby)` on success, or `PlayerNotFound` / `NotABot`.
+   * @return `(previousTone, updatedPlayer, updatedLobby)` on success, or `PlayerNotFound` / `NotABot`.
    */
-  def updateBotTone(botId: PlayerId, newTone: BotTone): Either[LobbyError, (BotTone, Lobby)] =
+  def updateBotTone(
+      botId: PlayerId,
+      newTone: BotTone
+  ): Either[LobbyError, (BotTone, Player, Lobby)] =
     players.find(_.id == botId) match
       case None => Left(LobbyError.PlayerNotFound(botId))
       case Some(player) =>
         player.bot match
           case None => Left(LobbyError.NotABot(botId))
           case Some(cfg) =>
-            modifyPlayer(botId)(_.copy(bot = Some(cfg.copy(tone = newTone))))
-              .map(updated => (cfg.tone, updated))
+            val updatedPlayer = player.copy(bot = Some(cfg.copy(tone = newTone)))
+            modifyPlayer(botId)(_ => updatedPlayer)
+              .map(updated => (cfg.tone, updatedPlayer, updated))
 
   /**
    * Replaces all currently disconnected human players with automated bots to unblock the game.

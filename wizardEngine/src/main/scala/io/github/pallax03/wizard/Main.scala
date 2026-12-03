@@ -20,6 +20,7 @@ import io.github.pallax03.wizard.application.services.{
   BotTurnService,
   GameEngineService,
   GameEventDispatcher,
+  LobbyService,
   PlayerSessionService,
   TurnTimerService
 }
@@ -114,7 +115,8 @@ object Main:
       lobbyStatePort: LobbyStatePort,
       aiService: AIService
   )(using ec: ExecutionContext): Unit =
-    val lobbyRoutes = LobbyRoutes(lobbyStatePort, gameEngine)
+    val lobbyService = LobbyService(lobbyStatePort, gameEngine)
+    val lobbyRoutes = LobbyRoutes(lobbyStatePort, lobbyService)
     val actionRoutes = ActionRoutes(lobbyStatePort, gameEngine)
     val aiRoutes = AIRoutes(lobbyStatePort, aiService)
     val domainEndpoints = lobbyRoutes.all ++ actionRoutes.all ++ aiRoutes.all

@@ -117,11 +117,12 @@ class LobbySpec extends AnyWordSpec with Matchers with EitherValues:
       "update bot tone in any lobby state and reject non-bot or missing players" in:
         val inGame =
           (alice - ai - alice.copy(id = PlayerId(3)).replaceWithABot()).asLobby(LobbyStatus.IN_GAME)
-        val (oldTone, updated) = inGame.updateBotTone(ai.id, BotTone.Silent).value
+        val (oldTone, updatedBot, updated) = inGame.updateBotTone(ai.id, BotTone.Silent).value
         oldTone shouldBe BotTone.Friendly
+        updatedBot.bot.map(_.tone) shouldBe Some(BotTone.Silent)
         updated.players.find(_.id == ai.id).flatMap(_.bot).map(_.tone) shouldBe Some(BotTone.Silent)
 
-        val (afkOld, afkUpdated) = updated.updateBotTone(PlayerId(3), BotTone.Friendly).value
+        val (afkOld, _, afkUpdated) = updated.updateBotTone(PlayerId(3), BotTone.Friendly).value
         afkOld shouldBe BotTone.Toxic
         afkUpdated.players.find(_.id == PlayerId(3)).flatMap(_.bot).map(_.tone) shouldBe Some(
           BotTone.Friendly

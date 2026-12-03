@@ -4,10 +4,9 @@ import scala.concurrent.{ExecutionContext, Future}
 
 import io.github.pallax03.wizard.adapters.inbound.http.*
 import io.github.pallax03.wizard.adapters.inbound.http.endpoints.*
-import io.github.pallax03.wizard.application.ports.inbound.{GameLifecyclePort, GameQueryPort}
 import io.github.pallax03.wizard.application.ports.outbound.LobbyStatePort
+import io.github.pallax03.wizard.application.services.LobbyService
 import io.github.pallax03.wizard.domain.lobby.*
-import io.github.pallax03.wizard.domain.model.core.AbortedGameException
 
 import sttp.tapir.server.ServerEndpoint
 
@@ -31,7 +30,7 @@ import sttp.tapir.server.ServerEndpoint
  */
 class LobbyRoutes(
     lobbyStatePort: LobbyStatePort,
-    gameEngine: GameQueryPort & GameLifecyclePort
+    lobbyService: LobbyService
 )(using
     ec: ExecutionContext
 ):
@@ -83,45 +82,14 @@ class LobbyRoutes(
     LobbyEndpoints.getPlayerGame
       .serverSecurityLogicSuccess(Future.successful)
       .serverLogic { secret => lobbyId =>
-        (for
-          (player, lobby) <- EitherT(lobbyStatePort.getAuthLobby(lobbyId, secret))
-            .leftMap(ApiError.Lobby.apply)
-          _ <- EitherT.fromEither[Future](lobby.ensureGameActive).leftMap(ApiError.Lobby.apply)
-          state <- EitherT(
-            gameEngine
-              .getState(lobbyId, player.id)
-              .map(_.toRight(Future.successful(Left(ApiError.Lobby(LobbyError.GameNotFound)))))
-              .recover { case age: AbortedGameException => Left(Future.failed(age)) }
-              .flatMap {
-                case Right(gameState) => Future.successful(Right(gameState))
-                case Left(outcome) =>
-                  lobbyStatePort
-                    .updateLobby(lobbyId)(l => Right(((), l.resetToWaiting, None))) >> outcome
-              }
-          )
-        yield state).value
+        EitherT(lobbyService.getPlayerGame(lobbyId, secret)).leftMap(ApiError.Lobby.apply).value
       }
 
   private val startGameEndpoint: ServerEndpoint[Any, Future] =
     LobbyEndpoints.startGame
       .serverSecurityLogicSuccess(Future.successful)
       .serverLogic { secret => lobbyId =>
-        EitherT(lobbyStatePort.updateAuthLobby[Lobby](lobbyId, secret) { (player, lobby) =>
-          lobby.start.map { newLobby =>
-            val event =
-              if lobby.status == LobbyStatus.PAUSED then Some(SystemEvent.resumed(player.id))
-              else None
-            (lobby, newLobby, event)
-          }
-        }).leftMap(ApiError.Lobby.apply)
-          .flatMap { oldLobby =>
-            EitherT.right[ApiError](
-              if oldLobby.status == LobbyStatus.WAITING then
-                gameEngine.startGame(lobbyId, oldLobby.players.map(_.id))
-              else gameEngine.resumeGame(lobbyId)
-            )
-          }
-          .value
+        EitherT(lobbyService.startOrResumeGame(lobbyId, secret)).leftMap(ApiError.Lobby.apply).value
       }
 
   private val pauseGameEndpoint: ServerEndpoint[Any, Future] =
@@ -150,14 +118,8 @@ class LobbyRoutes(
     LobbyEndpoints.removePlayer
       .serverSecurityLogicSuccess(Future.successful)
       .serverLogic { secret => (lobbyId, playerId) =>
-        EitherT(lobbyStatePort.updateAuthLobby[Boolean](lobbyId, secret) { (_, lobby) =>
-          lobby
-            .removePlayer(playerId)
-            .map(newLobby => (newLobby.hasNoHumans, newLobby, Some(SystemEvent.left(playerId))))
-        }).flatMap { emptyLobby =>
-          if emptyLobby then EitherT(lobbyStatePort.deleteLobby(lobbyId))
-          else EitherT.rightT[Future, LobbyError](())
-        }.leftMap(ApiError.Lobby.apply)
+        EitherT(lobbyService.removePlayer(lobbyId, secret, playerId))
+          .leftMap(ApiError.Lobby.apply)
           .value
       }
 
@@ -165,13 +127,7 @@ class LobbyRoutes(
     LobbyEndpoints.returnLobby
       .serverSecurityLogicSuccess(Future.successful)
       .serverLogic { secret => lobbyId =>
-        EitherT(lobbyStatePort.updateAuthLobby[Unit](lobbyId, secret) { (_, lobby) =>
-          lobby.returnToLobby.map(newLobby => ((), newLobby, None))
-        }).leftMap(ApiError.Lobby.apply)
-          .flatMap { _ =>
-            EitherT.right[ApiError](gameEngine.deleteGame(lobbyId))
-          }
-          .value
+        EitherT(lobbyService.returnToLobby(lobbyId, secret)).leftMap(ApiError.Lobby.apply).value
       }
 
   private val updateBotToneEndpoint: ServerEndpoint[Any, Future] =
@@ -180,17 +136,12 @@ class LobbyRoutes(
       .serverLogic { secret => (lobbyId, botId, req) =>
         EitherT(lobbyStatePort.updateAuthLobby[PublicPlayerInfo](lobbyId, secret) {
           (caller, lobby) =>
-            lobby.updateBotTone(botId, req.tone).flatMap { (oldTone, updatedLobby) =>
-              updatedLobby.players
-                .find(_.id == botId)
-                .toRight(LobbyError.PlayerNotFound(botId))
-                .map { updatedBot =>
-                  val event =
-                    if oldTone != req.tone then
-                      Some(SystemEvent.botToneChanged(botId, oldTone, req.tone, caller.id))
-                    else None
-                  (PublicPlayerInfo.from(updatedBot), updatedLobby, event)
-                }
+            lobby.updateBotTone(botId, req.tone).map { (oldTone, updatedBot, updatedLobby) =>
+              val event =
+                if oldTone != req.tone then
+                  Some(SystemEvent.botToneChanged(botId, oldTone, req.tone, caller.id))
+                else None
+              (PublicPlayerInfo.from(updatedBot), updatedLobby, event)
             }
         }).leftMap(ApiError.Lobby.apply).value
       }

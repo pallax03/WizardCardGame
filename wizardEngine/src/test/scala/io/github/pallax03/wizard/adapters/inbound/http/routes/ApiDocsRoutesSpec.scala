@@ -10,7 +10,7 @@ import io.github.pallax03.wizard.application.ports.outbound.{
   StubAIPort,
   StubInboundPort
 }
-import io.github.pallax03.wizard.application.services.AIService
+import io.github.pallax03.wizard.application.services.{AIService, LobbyService}
 
 import org.xml.sax.InputSource
 import sttp.apispec.asyncapi.circe.yaml.*
@@ -29,7 +29,7 @@ class ApiDocsRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
   private val aiService = AIService(StubAIPort(), inboundPort)
 
   private val domainEndpoints =
-    LobbyRoutes(lobbyPort, inboundPort).all ++
+    LobbyRoutes(lobbyPort, LobbyService(lobbyPort, inboundPort)).all ++
       ActionRoutes(lobbyPort, inboundPort).all ++
       AIRoutes(lobbyPort, aiService).all
 
