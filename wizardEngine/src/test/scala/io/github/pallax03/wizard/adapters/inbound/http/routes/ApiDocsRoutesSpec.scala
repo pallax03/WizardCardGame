@@ -10,6 +10,7 @@ import io.github.pallax03.wizard.application.ports.outbound.{
   StubAIPort,
   StubInboundPort
 }
+import io.github.pallax03.wizard.application.services.AIService
 
 import org.xml.sax.InputSource
 import sttp.apispec.asyncapi.circe.yaml.*
@@ -25,12 +26,12 @@ class ApiDocsRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
 
   private val lobbyPort = InMemoryLobbyStatePort()
   private val inboundPort = StubInboundPort()
-  private val aiPort = StubAIPort(inboundPort)
+  private val aiService = AIService(StubAIPort(), inboundPort)
 
   private val domainEndpoints =
     LobbyRoutes(lobbyPort, inboundPort).all ++
       ActionRoutes(lobbyPort, inboundPort).all ++
-      AIRoutes(lobbyPort, aiPort).all
+      AIRoutes(lobbyPort, aiService).all
 
   "API Specifications" should:
     "version all REST endpoints under ApiSupport.LobbiesBasePath in OpenAPI" in:

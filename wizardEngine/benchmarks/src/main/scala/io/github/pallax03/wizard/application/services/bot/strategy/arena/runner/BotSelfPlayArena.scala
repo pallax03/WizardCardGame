@@ -63,13 +63,13 @@ object BotSelfPlayArena:
       seats: List[ArenaSeat],
       decks: IndexedSeq[Deck],
       dealId: Int
-  )(using ExecutionContext): List[SeatMatchResult] =
+  )(using ec: ExecutionContext): List[SeatMatchResult] =
     require(seats.size >= 3 && seats.size <= 6, s"Wizard requires 3-6 players, got ${seats.size}")
     val totalRounds = getMaxRound(seats.size)
 
     val inbound = new InMemoryInboundPort
     val playerIds = (1 to seats.size).map(PlayerId.apply).toList
-    val instances = playerIds.zip(seats.map(_.instantiate(inbound))).toMap
+    val instances = playerIds.zip(seats.map(_.instantiate(inbound, ec))).toMap
 
     val latencies = playerIds.map(_ -> mutable.ArrayBuffer.empty[Long]).toMap
     val exactBids = mutable.Map.from(playerIds.map(_ -> 0))
@@ -146,7 +146,7 @@ object BotSelfPlayArena:
     val pid = inv.destinationId
     val startNs = System.nanoTime()
     val action = Await.result(
-      instances(pid).strategy.resolveInvitation(defaultLobbyId, inv),
+      instances(pid).resolveInvitation(defaultLobbyId, inv),
       60.seconds
     )
     (latencies(pid).addOne(System.nanoTime() - startNs): Unit)

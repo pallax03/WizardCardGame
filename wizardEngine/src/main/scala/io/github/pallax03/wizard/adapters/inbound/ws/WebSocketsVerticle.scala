@@ -19,12 +19,12 @@ import sttp.model.StatusCode
  * Vert.x HTTP server verticle hosting the real-time WebSocket gateway.
  *
  *  - Authenticates the player against [[LobbyStatePort.getAuthLobby]].
- *  - On success: Upgrades connection to WebSocket and invokes [[WebSocketsPort.subscribeToLobbyEvents]].
+ *  - On success: Upgrades connection to WebSocket and invokes [[VertxWebSocketsAdapter.subscribeToLobbyEvents]].
  *  - On failure: Closes socket with the status code mapped via [[ApiSupport.statusCodeFor]].
  *  - Enforces a 60-second idle timeout.
  */
 class WebSocketsVerticle(
-    wsPortAdapter: WebSocketsPort,
+    wsPortAdapter: VertxWebSocketsAdapter,
     lobbyStatePort: LobbyStatePort,
     port: Int
 ) extends AbstractVerticle:

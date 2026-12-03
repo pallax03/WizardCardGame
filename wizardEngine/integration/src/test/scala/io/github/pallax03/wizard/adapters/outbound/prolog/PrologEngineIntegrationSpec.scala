@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.util
+package io.github.pallax03.wizard.adapters.outbound.prolog
 
 import io.github.pallax03.wizard.adapters.outbound.prolog.PrologEngine
 import io.github.pallax03.wizard.domain.model.basic.cards.Card.Color

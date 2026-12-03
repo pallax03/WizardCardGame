@@ -6,7 +6,7 @@ import cats.data.EitherT
 import cats.implicits.*
 
 import io.github.pallax03.wizard.adapters.inbound.http.endpoints.ActionEndpoints
-import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.ports.inbound.GameCommandPort
 import io.github.pallax03.wizard.application.ports.outbound.LobbyStatePort
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
@@ -29,7 +29,7 @@ import sttp.tapir.server.ServerEndpoint
  *
  * Exposes all endpoints via [[all]] for registration into [[HttpServerVerticle]].
  */
-class ActionRoutes(lobbyStatePort: LobbyStatePort, gameEnginePort: GameEnginePort)(using
+class ActionRoutes(lobbyStatePort: LobbyStatePort, gameEnginePort: GameCommandPort)(using
     ec: ExecutionContext
 ):
 

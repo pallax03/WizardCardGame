@@ -1,6 +1,7 @@
-package io.github.pallax03.wizard.presentation.domain.lobby
+package io.github.pallax03.wizard.presentation.internal
 
-import io.github.pallax03.wizard.domain.lobby.{BotTask, LobbyId}
+import io.github.pallax03.wizard.application.ports.outbound.BotTask
+import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.domain.model.events.InvitationEvent
 import io.github.pallax03.wizard.presentation.syntax.CodecSyntax.*

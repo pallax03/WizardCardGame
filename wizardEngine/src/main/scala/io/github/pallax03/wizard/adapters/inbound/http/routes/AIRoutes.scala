@@ -6,8 +6,9 @@ import cats.data.EitherT
 import cats.implicits.*
 
 import io.github.pallax03.wizard.adapters.inbound.http.endpoints.AIEndpoints
-import io.github.pallax03.wizard.application.ports.outbound.{AIPort, LobbyStatePort}
-import io.github.pallax03.wizard.domain.lobby.{AIError, LobbyError, LobbyId}
+import io.github.pallax03.wizard.application.ports.outbound.LobbyStatePort
+import io.github.pallax03.wizard.application.services.{AIError, AIService}
+import io.github.pallax03.wizard.domain.lobby.{LobbyError, LobbyId}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 
 import sttp.tapir.server.ServerEndpoint
@@ -23,7 +24,7 @@ import sttp.tapir.server.ServerEndpoint
  *
  * Exposes all endpoints via [[all]] for registration into [[HttpServerVerticle]].
  */
-class AIRoutes(lobbyStatePort: LobbyStatePort, aiPort: AIPort)(using ec: ExecutionContext):
+class AIRoutes(lobbyStatePort: LobbyStatePort, aiService: AIService)(using ec: ExecutionContext):
 
   private def handleHint[A](
       secret: String,
@@ -35,11 +36,11 @@ class AIRoutes(lobbyStatePort: LobbyStatePort, aiPort: AIPort)(using ec: Executi
       player = playerPair._1
       aiResultOpt <- EitherT(action(player.id)).leftMap {
         case AIError.GameNotFound => LobbyError.GameNotFound
-        case err                  => LobbyError.IAHintError(err)
+        case err                  => LobbyError.IAHintError(err.productPrefix)
       }
       aiResult <- EitherT.fromOption[Future](
         aiResultOpt,
-        LobbyError.IAHintError(AIError.NoHintFound)
+        LobbyError.IAHintError(AIError.NoHintFound.productPrefix)
       )
     yield aiResult).value
 
@@ -47,18 +48,18 @@ class AIRoutes(lobbyStatePort: LobbyStatePort, aiPort: AIPort)(using ec: Executi
     AIEndpoints.bestTrump
       .serverSecurityLogicSuccess(Future.successful)
       .serverLogic(secret =>
-        lobbyId => handleHint(secret, lobbyId, aiPort.resolvedTrumpColor(lobbyId, _))
+        lobbyId => handleHint(secret, lobbyId, aiService.resolvedTrumpColor(lobbyId, _))
       )
 
   private val hintBestBid: ServerEndpoint[Any, Future] =
     AIEndpoints.bestBid
       .serverSecurityLogicSuccess(Future.successful)
-      .serverLogic(secret => lobbyId => handleHint(secret, lobbyId, aiPort.placeBid(lobbyId, _)))
+      .serverLogic(secret => lobbyId => handleHint(secret, lobbyId, aiService.placeBid(lobbyId, _)))
 
   private val hintBestCard: ServerEndpoint[Any, Future] =
     AIEndpoints.bestCard
       .serverSecurityLogicSuccess(Future.successful)
-      .serverLogic(secret => lobbyId => handleHint(secret, lobbyId, aiPort.bestCard(lobbyId, _)))
+      .serverLogic(secret => lobbyId => handleHint(secret, lobbyId, aiService.bestCard(lobbyId, _)))
 
   val all: List[ServerEndpoint[Any, Future]] = List(
     hintBestTrump,

@@ -13,7 +13,7 @@ import alice.tuprolog.{Prolog, SolveInfo, Term, Theory}
  * lazy stream of solutions, allowing for elegant backtracking within Scala
  * via [[LazyList]].
  */
-object PrologEngine:
+private[prolog] object PrologEngine:
 
   given Conversion[String, Theory] = Theory.parseWithStandardOperators(_)
 

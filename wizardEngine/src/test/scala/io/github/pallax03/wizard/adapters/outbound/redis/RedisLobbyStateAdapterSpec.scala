@@ -105,4 +105,4 @@ class RedisLobbyStateAdapterSpec extends AsyncWordSpec with Matchers with Either
         )
         .map: result =>
           result shouldBe Left(LobbyError.InternalServerError("CAS_CONFLICT"))
-          redis.commands.count(_._1 == Command.EVAL) shouldBe RedisCasScripts.MaxRetries
+          redis.commands.count(_._1 == Command.EVAL) shouldBe RedisSupport.MaxRetries

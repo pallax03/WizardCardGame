@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.adapters.inbound.bot
+package io.github.pallax03.wizard.application.services
 
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Random
@@ -6,10 +6,9 @@ import scala.util.Random
 import cats.data.OptionT
 import cats.syntax.all.*
 
-import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.ports.inbound.GameCommandPort
 import io.github.pallax03.wizard.application.ports.outbound.*
-import io.github.pallax03.wizard.application.services.bot.strategy.BotStrategy
-import io.github.pallax03.wizard.domain.lobby.{BotTask, LobbyId}
+import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.core.GameAction
 import io.github.pallax03.wizard.domain.model.events.InvitationEvent
 import io.github.pallax03.wizard.util.WizardLogger
@@ -19,9 +18,9 @@ import io.github.pallax03.wizard.util.WizardLogger
  * dependencies.
  */
 class BotTurnService(
-    aiPort: AIPort,
+    aiService: AIService,
     lobbyStatePort: LobbyStatePort,
-    gameInboundPort: GameEnginePort,
+    gameEngine: GameCommandPort,
     taskQueuePort: BotTaskQueuePort,
     scheduleDelay: Int => Future[Unit]
 )(using ExecutionContext):
@@ -51,10 +50,8 @@ class BotTurnService(
       DEFAULT_BOT_DELAY_MS + TRICK_RECAP_DELAY_MS
     case _ => DEFAULT_BOT_DELAY_MS
 
-  def processTask(entryId: String, task: BotTask): Future[Unit] =
-    task.invitation match
-      case inv: InvitationEvent => dispatchBotInvitation(entryId, task.lobbyId, inv)
-      case _                    => taskQueuePort.ack(entryId)
+  private def processTask(entryId: String, task: BotTask): Future[Unit] =
+    dispatchBotInvitation(entryId, task.lobbyId, task.invitation)
 
   private def dispatchBotInvitation(
       entryId: String,
@@ -66,7 +63,7 @@ class BotTurnService(
         lobby <- OptionT(lobbyStatePort.getLobby(lobbyId).map(_.toOption))
         player <- OptionT.fromOption[Future](lobby.players.find(_.id == inv.destinationId))
         diff <- OptionT.fromOption[Future](player.bot.map(_.difficulty))
-        action <- OptionT.liftF(BotStrategy(diff, aiPort).resolveInvitation(lobbyId, inv))
+        action <- OptionT.liftF(aiService.resolveBotInvitation(lobbyId, inv, diff))
       yield action).value
 
     actionOptF
@@ -103,13 +100,13 @@ class BotTurnService(
       inv: InvitationEvent,
       action: GameAction
   ): Future[Unit] =
-    gameInboundPort
+    gameEngine
       .submitAction(lobbyId, action)
       .flatMap:
         case Right(_) => Future.unit
         case Left(err) =>
           WizardLogger.warn(s"Action failed for bot ${inv.destinationId} ($err). Forcing fallback.")
-          gameInboundPort.forceFallbackAction(lobbyId, inv.destinationId)
+          gameEngine.forceFallbackAction(lobbyId, inv.destinationId)
 
 object BotTurnService:
   private def DEFAULT_BOT_DELAY_MS: Int = Random.between(800, 2000)
