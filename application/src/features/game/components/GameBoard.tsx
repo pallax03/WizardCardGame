@@ -61,6 +61,7 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
     playersMap,
     gameState,
     revealedTrick,
+    isTrickRevealPending,
     revealSecondsLeft,
     dismissRevealedTrick,
     isMyTurn,
@@ -121,7 +122,10 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
     [players, myIndex],
   );
 
-  const isGameEnded = gameState.status === "GAME_ENDED";
+  const isGameEnded =
+    gameState.status === "GAME_ENDED" &&
+    !revealedTrick &&
+    !isTrickRevealPending;
   const isDisconnecting = lobby?.status === "DISCONNECTING";
 
   const totalPlayersCount = lobby?.players?.length || players.length || 0;

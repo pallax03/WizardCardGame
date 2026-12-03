@@ -632,7 +632,6 @@ export function gameReducer(
         ...state,
         status: "GAME_ENDED",
         scoreboard: finalScores,
-        lastTrick: null,
         currentTurn: {
           actionType: "NONE",
           playerId: null,

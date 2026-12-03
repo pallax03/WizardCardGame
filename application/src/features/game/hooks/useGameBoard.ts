@@ -93,6 +93,7 @@ export function useGameBoard(customPlayerId?: number) {
     round: number;
   } | null>(null);
   const [revealSecondsLeft, setRevealSecondsLeft] = useState(0);
+  const [handledTrickWonCount, setHandledTrickWonCount] = useState(0);
   const trickWonCountRef = useRef(0);
   const revealIdRef = useRef(0);
 
@@ -174,6 +175,7 @@ export function useGameBoard(customPlayerId?: number) {
       setIsHintLoading(false);
       hasConnectedRef.current = false;
       trickWonCountRef.current = 0;
+      setHandledTrickWonCount(0);
       setRevealedTrick(null);
       setRevealSecondsLeft(0);
     });
@@ -303,9 +305,10 @@ export function useGameBoard(customPlayerId?: number) {
   ]);
 
   useEffect(() => {
-    if (gameState.status === "GAME_ENDED" || gameState.status === "ABORTED") {
+    if (gameState.status === "ABORTED") {
       trickWonCountRef.current = trickWonCount;
       queueMicrotask(() => {
+        setHandledTrickWonCount(trickWonCount);
         setRevealedTrick(null);
         setRevealSecondsLeft(0);
       });
@@ -318,6 +321,7 @@ export function useGameBoard(customPlayerId?: number) {
       if (trickWonCount < trickWonCountRef.current) {
         trickWonCountRef.current = trickWonCount;
         queueMicrotask(() => {
+          setHandledTrickWonCount(trickWonCount);
           setRevealedTrick(null);
           setRevealSecondsLeft(0);
         });
@@ -357,6 +361,7 @@ export function useGameBoard(customPlayerId?: number) {
     const { entries, winningCard, winnerId, bids, tricksSnapshot, round } =
       snapshot;
     queueMicrotask(() => {
+      setHandledTrickWonCount(trickWonCount);
       setRevealedTrick({
         id: nextRevealId,
         entries,
@@ -395,9 +400,7 @@ export function useGameBoard(customPlayerId?: number) {
   useEffect(() => {
     if (
       revealedTrick &&
-      (!gameState.lastTrick ||
-        gameState.status === "GAME_ENDED" ||
-        gameState.status === "ABORTED")
+      (!gameState.lastTrick || gameState.status === "ABORTED")
     ) {
       queueMicrotask(() => dismissRevealedTrick());
     }
@@ -407,6 +410,15 @@ export function useGameBoard(customPlayerId?: number) {
     revealedTrick,
     dismissRevealedTrick,
   ]);
+
+  const isTrickRevealPending =
+    gameState.status !== "ABORTED" &&
+    trickWonCount > handledTrickWonCount &&
+    Boolean(
+      gameState.lastTrick &&
+      (gameState.lastTrick.entries.length > 0 ||
+        gameState.lastTrick.cards.length > 0),
+    );
 
   const isMyTurn = gameState.currentTurn.isMyTurn && playerId !== null;
   const hasAlreadyBid =
@@ -819,6 +831,7 @@ export function useGameBoard(customPlayerId?: number) {
     turnTimerDuration,
     // Reveal di fine presa (tavolo congelato + conto alla rovescia)
     revealedTrick,
+    isTrickRevealPending,
     revealSecondsLeft,
     dismissRevealedTrick,
     // Snapshot restore state
