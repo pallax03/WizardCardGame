@@ -26,6 +26,7 @@ class PrologTheoryIntegrationSpec extends AnyWordSpec with Matchers:
   private val p4 = PlayerId(4)
   private val turnOrder = List(p1, p2, p3, p4)
   private val baseScores = turnOrder.map(_ -> 0)
+  private def ctx(round: Int) = PrologGameContext(round, 15, turnOrder, p1, baseScores)
 
   "Prolog theory (api.pl)" when:
     "choosing trump color" should:
@@ -34,14 +35,14 @@ class PrologTheoryIntegrationSpec extends AnyWordSpec with Matchers:
         val specialHand = (wizard - jester - wizard).asHand
 
         BotsDifficulty.values.foreach: tier =>
-          val c1 = engine.chooseTrumpColor(tier, standardHand, 4, 15, turnOrder, p1, baseScores, 7)
-          val c2 = engine.chooseTrumpColor(tier, standardHand, 4, 15, turnOrder, p1, baseScores, 7)
+          val c1 = engine.chooseTrumpColor(tier, standardHand, ctx(4), 7)
+          val c2 = engine.chooseTrumpColor(tier, standardHand, ctx(4), 7)
           c1 shouldBe defined
           c1 shouldBe c2
           Card.Color.values should contain(c1.get)
 
           val special =
-            engine.chooseTrumpColor(tier, specialHand, 3, 15, turnOrder, p1, baseScores, 7)
+            engine.chooseTrumpColor(tier, specialHand, ctx(3), 7)
           special shouldBe defined
           Card.Color.values should contain(special.get)
 
@@ -60,7 +61,7 @@ class PrologTheoryIntegrationSpec extends AnyWordSpec with Matchers:
           trump <- trumps
         do
           val bid =
-            engine.placeBid(tier, hand, trump, 1, 1, 1, Nil, 4, 15, turnOrder, p1, baseScores, 11)
+            engine.placeBid(tier, BidQuery(hand, trump, 1, 1, 1), ctx(4), 11)
           bid shouldBe defined
           bid.get should be >= 0
           bid.get should be <= hand.toList.size
@@ -76,18 +77,9 @@ class PrologTheoryIntegrationSpec extends AnyWordSpec with Matchers:
           val adjusted =
             engine.adjustBid(
               tier,
-              hand,
-              trump,
-              3,
-              3,
-              2,
-              Nil,
+              BidQuery(hand, trump, 3, 3, 2),
+              ctx(4),
               rejected,
-              4,
-              15,
-              turnOrder,
-              p1,
-              baseScores,
               13
             )
           adjusted shouldBe defined
