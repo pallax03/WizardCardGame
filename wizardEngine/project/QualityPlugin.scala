@@ -30,7 +30,7 @@ object QualityPlugin extends AutoPlugin {
       addCommandAlias("testAll", "root / test; integration / test") ++
       addCommandAlias(
         "benchmark",
-        "benchmarks / runMain io.github.pallax03.wizard.application.bot.strategy.arena.BotBenchmarkApp"
+        "benchmarks / runMain io.github.pallax03.wizard.application.services.bot.strategy.arena.BotBenchmarkApp"
       ) ++
       Seq(
         scalacOptions := Seq(
@@ -54,12 +54,14 @@ object QualityPlugin extends AutoPlugin {
     coverageFailOnMinimum := true,
     coverageExcludedPackages := Seq(
       s"$BasePkg.Main",
-      s"$BasePkg.application.web.ws.*",
-      s"$BasePkg.application.web.http.(HttpServerVerticle|JoinLobbyRequest|PublicPlayerInfo|LobbyStateResponse|AuthLobbyPlayer).*",
-      s"$BasePkg.engine.adapters.redis.(RedisCasScripts|RedisGameRecoveryAdapter|RedisPubSubAdapter|RedisTurnTimerAdapter).*",
-      s"$BasePkg.engine.adapters.VertxWebSocketsAdapter.*",
-      s"$BasePkg.engine.ports.PubSubPort.*",
-      s"$BasePkg.util.(PrologEngine|RedisUtils).*"
+      s"$BasePkg.adapters.ChannelsKeys.*",
+      s"$BasePkg.adapters.inbound.bot.BotManagerVerticle.*",
+      s"$BasePkg.adapters.inbound.timer.TurnTimerVerticle.*",
+      s"$BasePkg.adapters.inbound.ws.*",
+      s"$BasePkg.adapters.inbound.http.(HttpServerVerticle|JoinLobbyRequest|PublicPlayerInfo|LobbyStateResponse|AuthLobbyPlayer).*",
+      s"$BasePkg.adapters.outbound.redis.(RedisCasScripts|RedisGameRecoveryAdapter|RedisPubSubAdapter|RedisTurnTimerAdapter|RedisUtil).*",
+      s"$BasePkg.adapters.outbound.prolog.PrologEngine.*",
+      s"$BasePkg.application.ports.outbound.PubSubPort.*"
     ).mkString(";")
   )
 }

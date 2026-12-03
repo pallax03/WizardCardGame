@@ -1,6 +1,7 @@
 package io.github.pallax03.wizard.util
 
-import io.github.pallax03.wizard.engine.model.basic.cards.Card.Color
+import io.github.pallax03.wizard.adapters.outbound.prolog.PrologEngine
+import io.github.pallax03.wizard.domain.model.basic.cards.Card.Color
 
 import alice.tuprolog.Prolog
 

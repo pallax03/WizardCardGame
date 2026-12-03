@@ -1,7 +1,7 @@
 package io.github.pallax03.wizard.util
 
-import io.github.pallax03.wizard.engine.lobby.LobbyId
-import io.github.pallax03.wizard.engine.model.basic.PlayerId
+import io.github.pallax03.wizard.domain.lobby.LobbyId
+import io.github.pallax03.wizard.domain.model.basic.PlayerId
 
 import org.slf4j.{Logger, LoggerFactory, MDC}
 

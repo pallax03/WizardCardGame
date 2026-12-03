@@ -6,15 +6,15 @@ import scala.concurrent.{ExecutionContext, Future, Promise}
 import io.vertx.core.{AbstractVerticle, Vertx}
 import io.vertx.redis.client.{ProtocolVersion, Redis, RedisOptions}
 
-import io.github.pallax03.wizard.application.bot.{BotManagerVerticle, BotTurnService}
-import io.github.pallax03.wizard.application.timer.{TurnTimerService, TurnTimerVerticle}
-import io.github.pallax03.wizard.application.web.http.HttpServerVerticle
-import io.github.pallax03.wizard.application.web.http.routes.*
-import io.github.pallax03.wizard.application.web.ws.WebSocketsVerticle
-import io.github.pallax03.wizard.engine.adapters.VertxWebSocketsAdapter
-import io.github.pallax03.wizard.engine.adapters.prolog.WizardPrologAdapter
-import io.github.pallax03.wizard.engine.adapters.redis.*
-import io.github.pallax03.wizard.engine.ports.*
+import io.github.pallax03.wizard.adapters.inbound.bot.{BotManagerVerticle, BotTurnService}
+import io.github.pallax03.wizard.adapters.inbound.http.HttpServerVerticle
+import io.github.pallax03.wizard.adapters.inbound.http.routes.*
+import io.github.pallax03.wizard.adapters.inbound.timer.{TurnTimerService, TurnTimerVerticle}
+import io.github.pallax03.wizard.adapters.inbound.ws.{VertxWebSocketsAdapter, WebSocketsVerticle}
+import io.github.pallax03.wizard.adapters.outbound.prolog.WizardPrologAdapter
+import io.github.pallax03.wizard.adapters.outbound.redis.*
+import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.ports.outbound.*
 import io.github.pallax03.wizard.util.FutureSyntax.*
 import io.github.pallax03.wizard.util.WizardLogger
 
@@ -63,9 +63,9 @@ object Main:
 
     val pubSubPort: PubSubPort = RedisPubSubAdapter(redisClient)
     val lobbyStatePort: LobbyStatePort = RedisLobbyStateAdapter(redisClient)
-    val outPort: OutboundPort = RedisOutboundAdapter(pubSubPort, redisClient, lobbyStatePort)
+    val outPort: GameEventPort = RedisOutboundAdapter(pubSubPort, redisClient, lobbyStatePort)
     val recoveryPort: GameRecoveryPort = RedisGameRecoveryAdapter(redisClient, outPort)
-    val inPort: InboundPort = RedisInboundAdapter(redisClient, outPort, recoveryPort)
+    val inPort: GameEnginePort = RedisInboundAdapter(redisClient, outPort, recoveryPort)
     val prologPort = WizardPrologAdapter(inPort)
 
     role match
@@ -100,7 +100,7 @@ object Main:
 
   private def runHTTPServer(
       vertx: Vertx,
-      gameEngineInPort: InboundPort,
+      gameEngineInPort: GameEnginePort,
       lobbyStatePort: LobbyStatePort,
       prologPort: AIPort
   )(using ec: ExecutionContext): Unit =
@@ -118,7 +118,7 @@ object Main:
 
   private def runWSServer(
       vertx: Vertx,
-      inPort: InboundPort,
+      inPort: GameEnginePort,
       lobbyStatePort: LobbyStatePort,
       pubSubPort: PubSubPort
   ): Unit =
