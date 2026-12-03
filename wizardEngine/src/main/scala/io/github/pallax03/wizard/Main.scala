@@ -72,7 +72,7 @@ object Main:
     val pubSubPort: PubSubPort = RedisPubSubAdapter(redisClient)
     val lobbyStatePort: LobbyStatePort = RedisLobbyStateAdapter(redisClient)
     val botTaskQueuePort: BotTaskQueuePort = RedisBotTaskQueueAdapter(redisClient)
-    val turnTimerPort: TurnTimerPort = RedisTurnTimerAdapter(redisClient)
+    val turnTimerPort: TurnTimerPort = RedisTurnTimerAdapter(redisClient, pubSubPort)
     val gameEvents: GameEventPort =
       GameEventDispatcher(pubSubPort, lobbyStatePort, botTaskQueuePort, turnTimerPort)
     val gameStateRepo: GameStateRepository = RedisGameStateAdapter(redisClient)
@@ -98,7 +98,7 @@ object Main:
         val turnTimerService = TurnTimerService(turnTimerPort, gameEngine, lobbyStatePort)
         deploy(
           vertx,
-          TurnTimerVerticle(pubSubPort, turnTimerPort, turnTimerService),
+          TurnTimerVerticle(turnTimerPort, turnTimerService),
           "turn timer",
           0
         )

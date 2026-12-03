@@ -263,6 +263,18 @@ class InMemoryTurnTimerPort extends TurnTimerPort:
     _notifiedTurns.addOne((lobbyId, playerId))
     Future.unit
 
+  override def subscribeTurnEvents(onTurn: (LobbyId, PlayerId) => Unit): Future[Subscription] =
+    Future.successful(() => Future.unit)
+
+  override def subscribePresenceEvents(onPresence: LobbyId => Unit): Future[Subscription] =
+    Future.successful(() => Future.unit)
+
+  override def subscribeExpirations(
+      onTurnTimeout: (LobbyId, PlayerId) => Unit,
+      onDisconnectTimeout: LobbyId => Unit
+  ): Future[Subscription] =
+    Future.successful(() => Future.unit)
+
 /** In-memory [[BotTaskQueuePort]] test double for [[BotManagerVerticleSpec]]. */
 class InMemoryBotTaskQueuePort(
     polled: List[BotTaskEntry] = Nil,
