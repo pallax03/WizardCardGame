@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.adapters.inbound.timer
+package io.github.pallax03.wizard.application.services.timer
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -16,7 +16,7 @@ import io.github.pallax03.wizard.util.{LogContext, WizardLogger}
  */
 class TurnTimerService(
     turnTimerPort: TurnTimerPort,
-    inboundPort: GameEnginePort,
+    gameEngine: GameEnginePort,
     lobbyStatePort: LobbyStatePort
 )(using ExecutionContext):
 
@@ -70,7 +70,7 @@ class TurnTimerService(
             .flatMap:
               case Right(newLobby) => syncDisconnectTimer(lobbyId, newLobby)
               case Left(_)         => Future.unit
-        case Right(_) => inboundPort.forceFallbackAction(lobbyId, playerId)
+        case Right(_) => gameEngine.forceFallbackAction(lobbyId, playerId)
         case Left(_)  => Future.unit
 
   def handleTurnTimeout(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
@@ -80,7 +80,7 @@ class TurnTimerService(
         case Right(lobby) if lobby.status == LobbyStatus.IN_GAME =>
           lobby.players.find(_.id == playerId) match
             case Some(player) if player.isBot =>
-              inboundPort.forceFallbackAction(lobbyId, playerId)
+              gameEngine.forceFallbackAction(lobbyId, playerId)
             case Some(_) =>
               handleHumanStrike(lobbyId, playerId, lobby.configuration.maxStrikes)
             case None => Future.unit
@@ -103,7 +103,7 @@ class TurnTimerService(
               lobbyStatePort.publishSystemEvent(lobbyId, SystemEvent.afkReplaced(pid))
             )
             _ <-
-              if newStatus == LobbyStatus.IN_GAME then inboundPort.resumeGame(lobbyId)
+              if newStatus == LobbyStatus.IN_GAME then gameEngine.resumeGame(lobbyId)
               else Future.unit
           yield ()
         case _ => Future.unit

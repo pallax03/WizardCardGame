@@ -3,25 +3,13 @@ package io.github.pallax03.wizard.adapters.inbound.ws
 import scala.collection.concurrent.TrieMap
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
-
 import io.vertx.core.Vertx
 import io.vertx.core.buffer.Buffer
 import io.vertx.core.http.ServerWebSocket
-
 import io.github.pallax03.wizard.adapters.ChannelsKeys
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
-import io.github.pallax03.wizard.application.ports.outbound.{
-  LobbyStatePort,
-  PubSubPort,
-  Subscription
-}
-import io.github.pallax03.wizard.domain.lobby.{
-  ChatMessage,
-  LobbyError,
-  LobbyId,
-  LobbyStatus,
-  SystemEvent
-}
+import io.github.pallax03.wizard.application.ports.outbound.{LobbyStatePort, PubSubPort, Subscription}
+import io.github.pallax03.wizard.domain.lobby.{ChatMessage, LobbyError, LobbyId, LobbyStatus, SystemEvent}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.presentation.domain.lobby.LobbyCodecs.given
 import io.github.pallax03.wizard.presentation.syntax.CodecSyntax.*
@@ -37,7 +25,7 @@ object VertxWebSocketsAdapter:
   private val PONG_TIMEOUT_MS: Long = 60000
 
 /**
- * Vert.x WebSocket adapter implementing [[io.github.pallax03.wizard.application.ports.outbound.WebSocketsPort]].
+ * Vert.x WebSocket adapter implementing [[WebSocketsPort]].
  *
  * Bridges client [[ServerWebSocket]] sessions with distributed Redis Pub/Sub channels:
  *  - Event Streaming: Subscribes clients to both broadcast and unicast game events via [[PubSubPort]].
@@ -50,7 +38,7 @@ class VertxWebSocketsAdapter(
     val vertx: Vertx,
     val pubSubPort: PubSubPort,
     val lobbyStatePort: LobbyStatePort,
-    val gameEngineInPort: GameEnginePort
+    val gameEngine: GameEnginePort
 ) extends WebSocketsPort:
 
   private val sessions: TrieMap[(LobbyId, PlayerId), ClientSession] = TrieMap.empty
@@ -94,7 +82,7 @@ class VertxWebSocketsAdapter(
               val publishPresence =
                 pubSubPort.publish(ChannelsKeys.LOBBY_PRESENCE_CHANNEL, lobbyId.toString)
               if lobbyStatus != LobbyStatus.PAUSED && lobbyStatus.existGame then
-                publishPresence.flatMap(_ => gameEngineInPort.resumeGame(lobbyId))
+                publishPresence.flatMap(_ => gameEngine.resumeGame(lobbyId))
               else publishPresence
             case Left(_) => Future.unit
 

@@ -3,6 +3,7 @@ import io.vertx.core.AbstractVerticle
 
 import io.github.pallax03.wizard.adapters.ChannelsKeys
 import io.github.pallax03.wizard.application.ports.outbound.{PubSubPort, TurnTimerPort}
+import io.github.pallax03.wizard.application.services.timer.TurnTimerService
 import io.github.pallax03.wizard.domain.lobby.{LobbyId, LobbyPlayer}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.presentation.domain.lobby.LobbyPlayerCodecs.given

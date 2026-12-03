@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.adapters.inbound.bot
+package io.github.pallax03.wizard.application.services.bot
 
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Random
@@ -21,7 +21,7 @@ import io.github.pallax03.wizard.util.WizardLogger
 class BotTurnService(
     aiPort: AIPort,
     lobbyStatePort: LobbyStatePort,
-    gameInboundPort: GameEnginePort,
+    gameEngine: GameEnginePort,
     taskQueuePort: BotTaskQueuePort,
     scheduleDelay: Int => Future[Unit]
 )(using ExecutionContext):
@@ -103,13 +103,13 @@ class BotTurnService(
       inv: InvitationEvent,
       action: GameAction
   ): Future[Unit] =
-    gameInboundPort
+    gameEngine
       .submitAction(lobbyId, action)
       .flatMap:
         case Right(_) => Future.unit
         case Left(err) =>
           WizardLogger.warn(s"Action failed for bot ${inv.destinationId} ($err). Forcing fallback.")
-          gameInboundPort.forceFallbackAction(lobbyId, inv.destinationId)
+          gameEngine.forceFallbackAction(lobbyId, inv.destinationId)
 
 object BotTurnService:
   private def DEFAULT_BOT_DELAY_MS: Int = Random.between(800, 2000)

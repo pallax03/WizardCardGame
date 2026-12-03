@@ -4,6 +4,7 @@ import scala.concurrent.ExecutionContext.Implicits.global
 
 import io.vertx.core.AbstractVerticle
 
+import io.github.pallax03.wizard.application.services.bot.BotTurnService
 import io.github.pallax03.wizard.util.FutureSyntax.*
 
 /** Humble Object Vert.x verticle scheduling periodic polls and reclaims on [[BotTurnService]]. */

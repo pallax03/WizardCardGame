@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.adapters.inbound.timer
+package io.github.pallax03.wizard.application.services.timer
 
 import io.github.pallax03.wizard.application.ports.outbound.{
   InMemoryLobbyStatePort,

@@ -19,20 +19,6 @@ object LobbyId:
   def apply(id: String): LobbyId = id
   def generate: LobbyId = UUID.randomUUID().toString
 
-import io.github.pallax03.wizard.domain.model.core.GameActionError
-import io.github.pallax03.wizard.domain.lobby.AIError
-
-/** Domain errors returned by lobby lifecycle and player management operations. */
-enum LobbyError:
-  case Full, GameInProgress, GamePaused, NotEnoughPlayers, PlayersOffline,
-    LobbyNotFound, GameNotFound, NotAuthenticated
-  case PlayerNotFound(playerId: PlayerId)
-  case NotABot(playerId: PlayerId)
-  case GameActionRejected(err: GameActionError)
-  case IAHintError(err: AIError)
-  case ConfigurationInvalid(err: ConfigurationErrors)
-  case InternalServerError(code: String)
-
 /**
  * Aggregate root managing game room lifecycle, player registration, and distributed session recovery.
  *

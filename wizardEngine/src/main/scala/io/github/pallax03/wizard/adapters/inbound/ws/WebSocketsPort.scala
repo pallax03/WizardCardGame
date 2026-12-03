@@ -1,11 +1,12 @@
 package io.github.pallax03.wizard.adapters.inbound.ws
 
-import scala.concurrent.Future
-
-import io.vertx.core.http.ServerWebSocket
+import io.github.pallax03.wizard.application.ports.outbound.PubSubPort
 
 import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
+import io.vertx.core.http.ServerWebSocket
+
+import scala.concurrent.Future
 
 /**
  * Outbound delivery port bridging distributed broker events to connected WebSocket clients.

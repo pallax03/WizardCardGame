@@ -6,15 +6,17 @@ import scala.concurrent.{ExecutionContext, Future, Promise}
 import io.vertx.core.{AbstractVerticle, Vertx}
 import io.vertx.redis.client.{ProtocolVersion, Redis, RedisOptions}
 
-import io.github.pallax03.wizard.adapters.inbound.bot.{BotManagerVerticle, BotTurnService}
+import io.github.pallax03.wizard.adapters.inbound.bot.BotManagerVerticle
 import io.github.pallax03.wizard.adapters.inbound.http.HttpServerVerticle
 import io.github.pallax03.wizard.adapters.inbound.http.routes.*
-import io.github.pallax03.wizard.adapters.inbound.timer.{TurnTimerService, TurnTimerVerticle}
+import io.github.pallax03.wizard.adapters.inbound.timer.TurnTimerVerticle
 import io.github.pallax03.wizard.adapters.inbound.ws.{VertxWebSocketsAdapter, WebSocketsVerticle}
 import io.github.pallax03.wizard.adapters.outbound.prolog.WizardPrologAdapter
 import io.github.pallax03.wizard.adapters.outbound.redis.*
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
 import io.github.pallax03.wizard.application.ports.outbound.*
+import io.github.pallax03.wizard.application.services.bot.BotTurnService
+import io.github.pallax03.wizard.application.services.timer.TurnTimerService
 import io.github.pallax03.wizard.util.FutureSyntax.*
 import io.github.pallax03.wizard.util.WizardLogger
 
@@ -63,10 +65,10 @@ object Main:
 
     val pubSubPort: PubSubPort = RedisPubSubAdapter(redisClient)
     val lobbyStatePort: LobbyStatePort = RedisLobbyStateAdapter(redisClient)
-    val outPort: GameEventPort = RedisOutboundAdapter(pubSubPort, redisClient, lobbyStatePort)
-    val recoveryPort: GameRecoveryPort = RedisGameRecoveryAdapter(redisClient, outPort)
-    val inPort: GameEnginePort = RedisInboundAdapter(redisClient, outPort, recoveryPort)
-    val prologPort = WizardPrologAdapter(inPort)
+    val gameEvents: GameEventPort = RedisOutboundAdapter(pubSubPort, redisClient, lobbyStatePort)
+    val recoveryPort: GameRecoveryPort = RedisGameRecoveryAdapter(redisClient, gameEvents)
+    val gameEngine: GameEnginePort = RedisInboundAdapter(redisClient, gameEvents, recoveryPort)
+    val aiPort: AIPort = WizardPrologAdapter(gameEngine)
 
     role match
       case "bot_worker" =>
@@ -77,7 +79,7 @@ object Main:
           vertx.setTimer(delayMs.toLong, _ => p.success(()))
           p.future
         val botTurnService =
-          BotTurnService(prologPort, lobbyStatePort, inPort, botTaskQueuePort, scheduleDelay)
+          BotTurnService(aiPort, lobbyStatePort, gameEngine, botTaskQueuePort, scheduleDelay)
         deploy(vertx, BotManagerVerticle(botTurnService), "bot worker", 0)
 
       case _ =>
@@ -85,28 +87,28 @@ object Main:
           s"Starting as ENGINE (http=$httpPort, ws=$wsPort, redis=$redisHost:$redisPort)"
         )
         val turnTimerPort: TurnTimerPort = RedisTurnTimerAdapter(redisClient)
-        val turnTimerService = TurnTimerService(turnTimerPort, inPort, lobbyStatePort)
+        val turnTimerService = TurnTimerService(turnTimerPort, gameEngine, lobbyStatePort)
         deploy(
           vertx,
           TurnTimerVerticle(pubSubPort, turnTimerPort, turnTimerService),
           "turn timer",
           0
         )
-        runHTTPServer(vertx, inPort, lobbyStatePort, prologPort)
-        runWSServer(vertx, inPort, lobbyStatePort, pubSubPort)
+        runHTTPServer(vertx, gameEngine, lobbyStatePort, aiPort)
+        runWSServer(vertx, gameEngine, lobbyStatePort, pubSubPort)
 
   private def isProduction: Boolean =
     sys.env.getOrElse("APP_ENV", "development").toLowerCase == "production"
 
   private def runHTTPServer(
       vertx: Vertx,
-      gameEngineInPort: GameEnginePort,
+      gameEngine: GameEnginePort,
       lobbyStatePort: LobbyStatePort,
-      prologPort: AIPort
+      aiPort: AIPort
   )(using ec: ExecutionContext): Unit =
-    val lobbyRoutes = LobbyRoutes(lobbyStatePort, gameEngineInPort)
-    val actionRoutes = ActionRoutes(lobbyStatePort, gameEngineInPort)
-    val aiRoutes = AIRoutes(lobbyStatePort, prologPort)
+    val lobbyRoutes = LobbyRoutes(lobbyStatePort, gameEngine)
+    val actionRoutes = ActionRoutes(lobbyStatePort, gameEngine)
+    val aiRoutes = AIRoutes(lobbyStatePort, aiPort)
     val domainEndpoints = lobbyRoutes.all ++ actionRoutes.all ++ aiRoutes.all
 
     val docsEndpoints =
@@ -118,11 +120,11 @@ object Main:
 
   private def runWSServer(
       vertx: Vertx,
-      inPort: GameEnginePort,
+      gameEngine: GameEnginePort,
       lobbyStatePort: LobbyStatePort,
       pubSubPort: PubSubPort
   ): Unit =
-    val wsAdapter = VertxWebSocketsAdapter(vertx, pubSubPort, lobbyStatePort, inPort)
+    val wsAdapter = VertxWebSocketsAdapter(vertx, pubSubPort, lobbyStatePort, gameEngine)
     deploy(vertx, WebSocketsVerticle(wsAdapter, lobbyStatePort, wsPort), "WebSocket", wsPort)
 
   private def deploy(vertx: Vertx, verticle: AbstractVerticle, name: String, port: Int): Unit =

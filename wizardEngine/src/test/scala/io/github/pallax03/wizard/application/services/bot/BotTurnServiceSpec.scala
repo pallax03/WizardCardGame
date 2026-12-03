@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.adapters.inbound.bot
+package io.github.pallax03.wizard.application.services.bot
 import scala.collection.mutable
 import scala.concurrent.Future
 
