@@ -4,7 +4,7 @@
   "private": true,
   "description": "Wizard Card Game",
   "workspaces": [
-    "application",
+    "app",
     "packages/*"
   ],
   "engines": {
@@ -18,7 +18,7 @@
     "build:node": "npm run build --workspaces --if-present",
     "format": "npm run format --workspaces --if-present && (cd wizardEngine && sbt --batch format)",
     "lint:ci": "actionlint -ignore 'create-github-app-token@v3'",
-    "docker:dev_client": "npm -w application run dev | docker compose up --build --force-recreate --remove-orphans",
+    "docker:dev_client": "npm -w app run dev | docker compose up --build --force-recreate --remove-orphans",
     "docker:full": "docker compose --profile frontend up --build --force-recreate --remove-orphans",
     "docker:clean": "docker compose --profile frontend down -v --remove-orphans"
   },

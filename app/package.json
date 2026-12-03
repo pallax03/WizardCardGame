@@ -1,5 +1,5 @@
 {
-  "name": "@wizard/application",
+  "name": "@wizard/app",
   "version": "0.0.0",
   "private": true,
   "engines": {

@@ -13,7 +13,7 @@ components:
   wizardEngine/src/main/scala/*: pair
   wizardEngine/src/test/*: pair
   packages/*: pair
-  application/*: copilot
+  app/*: copilot
   .github/workflows/*: assist
 ---
 
