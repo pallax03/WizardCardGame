@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.application.services.bot.strategy.arena.runner
+package io.github.pallax03.wizard.benchmarks.arena.runner
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -6,7 +6,7 @@ import io.github.pallax03.wizard.adapters.outbound.prolog.{
   TrackingPrologAdapter,
   WizardPrologEngine
 }
-import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.ports.inbound.GameQueryPort
 import io.github.pallax03.wizard.application.services.AIService
 import io.github.pallax03.wizard.domain.lobby.{BotsDifficulty, LobbyId}
 import io.github.pallax03.wizard.domain.model.core.GameAction
@@ -20,7 +20,7 @@ final case class SeatInstance(
 
 final case class ArenaSeat(
     name: String,
-    instantiate: (GameEnginePort, ExecutionContext) => SeatInstance
+    instantiate: (GameQueryPort, ExecutionContext) => SeatInstance
 )
 
 object ArenaSeat:

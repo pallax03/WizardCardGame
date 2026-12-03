@@ -25,7 +25,7 @@ class ActionRoutesSpec extends AsyncWordSpec with Matchers with OptionValues wit
     GameException,
     RecoveredGameException
   }
-  import application.ports.outbound.{InMemoryLobbyStatePort, StubInboundPort}
+  import application.ports.{InMemoryLobbyStatePort, StubGameEnginePort}
 
   "ActionRoutes" when:
     val p1 = PlayerId(1)
@@ -38,10 +38,10 @@ class ActionRoutesSpec extends AsyncWordSpec with Matchers with OptionValues wit
         lobby: Lobby = activeLobby,
         actionResult: Either[GameActionError, Unit] = Right(())
     )(
-        test: Backend[Future] ?=> (InMemoryLobbyStatePort, StubInboundPort) => Future[Assertion]
+        test: Backend[Future] ?=> (InMemoryLobbyStatePort, StubGameEnginePort) => Future[Assertion]
     ): Future[Assertion] =
       val lobbyPort = InMemoryLobbyStatePort(lobby)
-      val inbound = StubInboundPort(actionResult = Future.successful(actionResult))
+      val inbound = StubGameEnginePort(actionResult = Future.successful(actionResult))
       withEndpoints(ActionRoutes(lobbyPort, inbound).all)(test(lobbyPort, inbound))
 
     "handling authentication and lobby phase" should:
@@ -101,7 +101,7 @@ class ActionRoutesSpec extends AsyncWordSpec with Matchers with OptionValues wit
         Future
           .traverse(cases) { (ex, expectedCode) =>
             val lobbyPort = InMemoryLobbyStatePort(activeLobby)
-            val inbound = StubInboundPort(actionResult = Future.failed(ex))
+            val inbound = StubGameEnginePort(actionResult = Future.failed(ex))
             withEndpoints(ActionRoutes(lobbyPort, inbound).all):
               postJson(s"$lobbyPath/play", Ten of Red, bearer = secret).map: res =>
                 res.code shouldBe StatusCode.InternalServerError

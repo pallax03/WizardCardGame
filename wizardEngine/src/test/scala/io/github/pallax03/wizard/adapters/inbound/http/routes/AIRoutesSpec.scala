@@ -25,7 +25,7 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
   import domain.model.basic.cards.Card
   import domain.model.basic.gameplay.{Round, Table}
   import domain.model.core.state.{GameState, PlayerCoreState, ServerCoreState}
-  import application.ports.outbound.{InMemoryLobbyStatePort, StubAIPort, StubInboundPort}
+  import application.ports.{InMemoryLobbyStatePort, StubAIPort, StubGameEnginePort}
 
   "AIRoutes" when:
     val p1 = PlayerId(1)
@@ -68,7 +68,7 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
         )
         Future
           .traverse(cases) { (segment, state, expectedJson) =>
-            withAIRoutes(StubInboundPort.returning(state)):
+            withAIRoutes(StubGameEnginePort.returning(state)):
               get(s"$hintPath/$segment", bearer = secret).map: res =>
                 res.code shouldBe StatusCode.Ok
                 res.body.value shouldBe expectedJson
@@ -77,7 +77,7 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
 
     "mapping authentication and AI errors" should:
       "return 401 when token is invalid and 404 when game is not found" in:
-        withAIRoutes(StubInboundPort()):
+        withAIRoutes(StubGameEnginePort()):
           for
             unauth <- get(s"$hintPath/card", bearer = "wrong")
             notFound <- get(s"$hintPath/card", bearer = secret)
@@ -88,13 +88,13 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
 
       "return 400 InvalidPhase or NoHintFound on phase mismatch or empty hint" in:
         for
-          _ <- withAIRoutes(StubInboundPort.returning(choosingTrump)):
+          _ <- withAIRoutes(StubGameEnginePort.returning(choosingTrump)):
             get(s"$hintPath/bid", bearer = secret).map: wrongPhase =>
               wrongPhase.code shouldBe StatusCode.BadRequest
               wrongPhase.errorBody shouldBe
                 errorJson(ApiError.AIHint(AIError.InvalidPhase(choosingTrump)))
           res <- withAIRoutes(
-            StubInboundPort.returning(
+            StubGameEnginePort.returning(
               GameState.Playing(core, Bids.empty, Table.empty, p1, Tricks.empty)
             ),
             card = None

@@ -2,7 +2,7 @@ package io.github.pallax03.wizard.application.services
 import scala.collection.mutable
 import scala.concurrent.Future
 
-import io.github.pallax03.wizard.application.ports.outbound.*
+import io.github.pallax03.wizard.application.ports.*
 import io.github.pallax03.wizard.application.services.{AIService, BotTurnService}
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.*
@@ -24,7 +24,7 @@ class BotTurnServiceSpec extends AsyncWordSpec with Matchers:
   private def newService(
       taskQueue: BotTaskQueuePort = InMemoryBotTaskQueuePort(),
       lobby: Option[Lobby] = None,
-      inbound: StubInboundPort = StubInboundPort(),
+      inbound: StubGameEnginePort = StubGameEnginePort(),
       recordedDelays: mutable.ListBuffer[Int] = mutable.ListBuffer.empty
   ): BotTurnService =
     val lobbyPort = lobby.fold(InMemoryLobbyStatePort())(InMemoryLobbyStatePort(_))
@@ -51,7 +51,7 @@ class BotTurnServiceSpec extends AsyncWordSpec with Matchers:
             polled = List(missingLobbyTask),
             reclaimed = List(missingLobbyTask)
           )
-        val inbound = StubInboundPort()
+        val inbound = StubGameEnginePort()
         val service = newService(queue, inbound = inbound)
 
         for
@@ -73,7 +73,7 @@ class BotTurnServiceSpec extends AsyncWordSpec with Matchers:
             .copy(hands = handsOf(b1 holds (One of Red))),
           b1
         )
-        val inbound = StubInboundPort.returning(GameState.Bidding(core, Bids.empty, b1))
+        val inbound = StubGameEnginePort.returning(GameState.Bidding(core, Bids.empty, b1))
         val inv = InvitationEvent.WaitingForBid(b1, 1, isFirstBid = true)
         val queue =
           InMemoryBotTaskQueuePort(polled = List(BotTaskEntry("2-0", BotTask(defaultLobbyId, inv))))
@@ -91,7 +91,7 @@ class BotTurnServiceSpec extends AsyncWordSpec with Matchers:
     "submitting bot actions with fallback" should:
       "submit the chosen action cleanly when accepted" in:
         val p1 = PlayerId(1)
-        val inbound = StubInboundPort()
+        val inbound = StubGameEnginePort()
         val service = newService(inbound = inbound)
         val inv = InvitationEvent.WaitingForBid(p1, 1, isFirstBid = true)
         val action = GameAction.PlaceBid(p1, 1)
@@ -105,7 +105,7 @@ class BotTurnServiceSpec extends AsyncWordSpec with Matchers:
       "force fallback when GameEnginePort rejects the submitted action" in:
         val p1 = PlayerId(1)
         val inbound =
-          StubInboundPort(actionResult =
+          StubGameEnginePort(actionResult =
             Future.successful(Left(GameActionError.NotYourTurn(PlayerId(2))))
           )
         val service = newService(inbound = inbound)

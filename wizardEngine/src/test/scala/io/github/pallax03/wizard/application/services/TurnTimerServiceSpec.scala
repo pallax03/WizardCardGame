@@ -1,9 +1,9 @@
 package io.github.pallax03.wizard.application.services
 
-import io.github.pallax03.wizard.application.ports.outbound.{
+import io.github.pallax03.wizard.application.ports.{
   InMemoryLobbyStatePort,
   InMemoryTurnTimerPort,
-  StubInboundPort
+  StubGameEnginePort
 }
 import io.github.pallax03.wizard.application.services.TurnTimerService
 import io.github.pallax03.wizard.domain.lobby.*
@@ -25,11 +25,11 @@ class TurnTimerServiceSpec extends AsyncWordSpec with Matchers with OptionValues
     ): (
         TurnTimerService,
         InMemoryTurnTimerPort,
-        StubInboundPort,
+        StubGameEnginePort,
         InMemoryLobbyStatePort
     ) =
       val timerPort = InMemoryTurnTimerPort()
-      val inbound = StubInboundPort()
+      val inbound = StubGameEnginePort()
       val lobbyPort = InMemoryLobbyStatePort(lobby)
       val service = TurnTimerService(timerPort, inbound, lobbyPort)
       (service, timerPort, inbound, lobbyPort)

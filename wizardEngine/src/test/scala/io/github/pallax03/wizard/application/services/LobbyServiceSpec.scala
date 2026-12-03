@@ -2,9 +2,9 @@ package io.github.pallax03.wizard.application.services
 
 import scala.concurrent.Future
 
-import io.github.pallax03.wizard.application.ports.outbound.{
+import io.github.pallax03.wizard.application.ports.{
   InMemoryLobbyStatePort,
-  StubInboundPort
+  StubGameEnginePort
 }
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.*
@@ -38,13 +38,13 @@ class LobbyServiceSpec extends AsyncWordSpec with Matchers with EitherValues wit
     "getting player game state" should:
       "return PlayerGameState when game exists" in:
         val lobby = (human(p1, secret) - bot(p2) - bot(p3)).asLobby(LobbyStatus.IN_GAME)
-        val service = LobbyService(InMemoryLobbyStatePort(lobby), StubInboundPort.returning(state))
+        val service = LobbyService(InMemoryLobbyStatePort(lobby), StubGameEnginePort.returning(state))
         service.getPlayerGame(defaultLobbyId, secret).map(_.value shouldBe state)
 
       "reconcile missing engine state back to WAITING and return GameNotFound" in:
         val lobby = (human(p1, secret) - bot(p2) - bot(p3)).asLobby(LobbyStatus.IN_GAME)
         val lobbyPort = InMemoryLobbyStatePort(lobby)
-        val service = LobbyService(lobbyPort, StubInboundPort())
+        val service = LobbyService(lobbyPort, StubGameEnginePort())
 
         service
           .getPlayerGame(defaultLobbyId, secret)
@@ -57,7 +57,7 @@ class LobbyServiceSpec extends AsyncWordSpec with Matchers with EitherValues wit
         val lobbyPort = InMemoryLobbyStatePort(lobby)
         val service = LobbyService(
           lobbyPort,
-          StubInboundPort.failing(AbortedGameException(GameException.CorruptedState("bad")))
+          StubGameEnginePort.failing(AbortedGameException(GameException.CorruptedState("bad")))
         )
 
         recoverToSucceededIf[AbortedGameException](
@@ -69,8 +69,8 @@ class LobbyServiceSpec extends AsyncWordSpec with Matchers with EitherValues wit
       "start a fresh game from WAITING and resume from PAUSED" in:
         val waiting = (human(p1, secret) - bot(p2) - bot(p3)).asLobby(LobbyStatus.WAITING)
         val paused = waiting.copy(status = LobbyStatus.PAUSED)
-        val inbound1 = StubInboundPort()
-        val inbound2 = StubInboundPort()
+        val inbound1 = StubGameEnginePort()
+        val inbound2 = StubGameEnginePort()
 
         for
           r1 <- LobbyService(InMemoryLobbyStatePort(waiting), inbound1)
@@ -87,7 +87,7 @@ class LobbyServiceSpec extends AsyncWordSpec with Matchers with EitherValues wit
       "delete game on returnToLobby and delete empty waiting lobby on removePlayer" in:
         val finished = (human(p1, secret) - bot(p2) - bot(p3)).asLobby(LobbyStatus.FINISHED)
         val waiting = (human(p1, secret) - bot(p2) - bot(p3)).asLobby(LobbyStatus.WAITING)
-        val inbound = StubInboundPort()
+        val inbound = StubGameEnginePort()
         val waitingPort = InMemoryLobbyStatePort(waiting)
 
         for
@@ -103,7 +103,7 @@ class LobbyServiceSpec extends AsyncWordSpec with Matchers with EitherValues wit
     "managing players, lobby info, pause, configuration, and bot tone" should:
       "assign a secret to humans and keep bot secret empty on addPlayer" in:
         val lobbyPort = InMemoryLobbyStatePort()
-        val service = LobbyService(lobbyPort, StubInboundPort())
+        val service = LobbyService(lobbyPort, StubGameEnginePort())
 
         for
           h <- service.addPlayer(defaultLobbyId, "Alice", None, None)
@@ -121,16 +121,16 @@ class LobbyServiceSpec extends AsyncWordSpec with Matchers with EitherValues wit
         val waitingPort = InMemoryLobbyStatePort(waiting)
 
         for
-          paused <- LobbyService(inGamePort, StubInboundPort()).pauseGame(defaultLobbyId, secret)
-          cfg <- LobbyService(waitingPort, StubInboundPort())
+          paused <- LobbyService(inGamePort, StubGameEnginePort()).pauseGame(defaultLobbyId, secret)
+          cfg <- LobbyService(waitingPort, StubGameEnginePort())
             .updateConfiguration(defaultLobbyId, secret, GameConfiguration(timer = 45))
-          t1 <- LobbyService(inGamePort, StubInboundPort())
+          t1 <- LobbyService(inGamePort, StubGameEnginePort())
             .updateBotTone(defaultLobbyId, secret, p2, BotTone.Silent)
-          t2 <- LobbyService(inGamePort, StubInboundPort())
+          t2 <- LobbyService(inGamePort, StubGameEnginePort())
             .updateBotTone(defaultLobbyId, secret, p2, BotTone.Silent)
         yield
           paused shouldBe Right(())
           cfg shouldBe Right(GameConfiguration(timer = 45))
           t1.value.bot.value.tone shouldBe BotTone.Silent
           t2.value.bot.value.tone shouldBe BotTone.Silent
-          inGamePort.emittedEvents.count(_.isInstanceOf[SystemEvent]) shouldBe 2
+          inGamePort.emittedEvents should have size 2

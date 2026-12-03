@@ -2,7 +2,7 @@ package io.github.pallax03.wizard.application.services
 
 import scala.concurrent.Future
 
-import io.github.pallax03.wizard.application.ports.outbound.{
+import io.github.pallax03.wizard.application.ports.{
   InMemoryGameEventPort,
   InMemoryGameStateRepository,
   InMemoryTurnTimerPort

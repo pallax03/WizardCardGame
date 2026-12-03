@@ -97,8 +97,7 @@ class LobbyService(
     lobbyStatePort.updateAuthLobby[Player](lobbyId, secret): (caller, lobby) =>
       lobby.updateBotTone(botId, tone).map { (oldTone, updatedBot, updatedLobby) =>
         val event =
-          if oldTone != tone then
-            Some(SystemEvent.botToneChanged(botId, oldTone, tone, caller.id))
+          if oldTone != tone then Some(SystemEvent.botToneChanged(botId, oldTone, tone, caller.id))
           else None
         (updatedBot, updatedLobby, event)
       }

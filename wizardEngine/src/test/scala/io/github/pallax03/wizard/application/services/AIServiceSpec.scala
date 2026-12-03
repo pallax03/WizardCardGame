@@ -2,7 +2,7 @@ package io.github.pallax03.wizard.application.services
 
 import scala.concurrent.Future
 
-import io.github.pallax03.wizard.application.ports.outbound.{AIPort, StubAIPort, StubInboundPort}
+import io.github.pallax03.wizard.application.ports.{AIPort, StubAIPort, StubGameEnginePort}
 import io.github.pallax03.wizard.application.services.{AIError, AIService}
 import io.github.pallax03.wizard.domain.lobby.{BotsDifficulty, defaultLobbyId}
 import io.github.pallax03.wizard.domain.model.basic.*
@@ -97,7 +97,7 @@ class AIServiceSpec extends AsyncWordSpec with Matchers with EitherValues:
         card: Option[Card] = None
     ): (AIService, SpyAIPort) =
       val port = SpyAIPort(trump, bid, adjustedBid, card)
-      (AIService(port, StubInboundPort.returning(state)), port)
+      (AIService(port, StubGameEnginePort.returning(state)), port)
 
     "in ChoosingTrump phase" should:
       "delegate to chooseTrump and reject bid/card queries as InvalidPhase" in:
@@ -198,7 +198,7 @@ class AIServiceSpec extends AsyncWordSpec with Matchers with EitherValues:
 
     "handling engine failures" should:
       "map missing game state to AIError.GameNotFound" in:
-        AIService(SpyAIPort(), StubInboundPort())
+        AIService(SpyAIPort(), StubGameEnginePort())
           .bestCard(defaultLobbyId, p1)
           .map(_ shouldBe Left(AIError.GameNotFound))
 
@@ -210,7 +210,7 @@ class AIServiceSpec extends AsyncWordSpec with Matchers with EitherValues:
         )
         Future
           .traverse(errors)(ex =>
-            AIService(SpyAIPort(), StubInboundPort.failing(ex)).bestCard(defaultLobbyId, p1)
+            AIService(SpyAIPort(), StubGameEnginePort.failing(ex)).bestCard(defaultLobbyId, p1)
           )
           .map(results => all(results) shouldBe Left(AIError.NoHintFound))
 
@@ -232,7 +232,7 @@ class AIServiceSpec extends AsyncWordSpec with Matchers with EitherValues:
           (
             AIService(
               StubAIPort(trump = Some(Yellow)),
-              StubInboundPort.returning(GameState.ChoosingTrump(botCore))
+              StubGameEnginePort.returning(GameState.ChoosingTrump(botCore))
             ),
             trumpInv,
             GameAction.ResolveTrumpColor(botId, Yellow)
@@ -240,7 +240,7 @@ class AIServiceSpec extends AsyncWordSpec with Matchers with EitherValues:
           (
             AIService(
               StubAIPort(bid = Some(1)),
-              StubInboundPort.returning(GameState.Bidding(botCore, Bids.empty, botId))
+              StubGameEnginePort.returning(GameState.Bidding(botCore, Bids.empty, botId))
             ),
             bidInv,
             GameAction.PlaceBid(botId, 1)
@@ -248,7 +248,7 @@ class AIServiceSpec extends AsyncWordSpec with Matchers with EitherValues:
           (
             AIService(
               StubAIPort(card = Some(Five of Red)),
-              StubInboundPort.returning(
+              StubGameEnginePort.returning(
                 GameState.Playing(botCore, Bids.empty, Table.empty, botId, Tricks.empty)
               )
             ),
@@ -265,7 +265,7 @@ class AIServiceSpec extends AsyncWordSpec with Matchers with EitherValues:
           .map(_ => succeed)
 
       "fall back cleanly via FallbackStrategy when AI returns no hint" in:
-        val inbound = StubInboundPort.returning(
+        val inbound = StubGameEnginePort.returning(
           GameState.Playing(botCore, Bids.empty, Table.empty, botId, Tricks.empty)
         )
         AIService(StubAIPort(), inbound)
@@ -279,15 +279,15 @@ class AIServiceSpec extends AsyncWordSpec with Matchers with EitherValues:
       "fall back cleanly across all phases when AI returns no hint (Dumb)" in:
         val choosing = AIService(
           StubAIPort(),
-          StubInboundPort.returning(GameState.ChoosingTrump(botCore))
+          StubGameEnginePort.returning(GameState.ChoosingTrump(botCore))
         )
         val bidding = AIService(
           StubAIPort(),
-          StubInboundPort.returning(GameState.Bidding(botCore, Bids.empty, botId))
+          StubGameEnginePort.returning(GameState.Bidding(botCore, Bids.empty, botId))
         )
         val playing = AIService(
           StubAIPort(),
-          StubInboundPort.returning(
+          StubGameEnginePort.returning(
             GameState.Playing(botCore, Bids.empty, Table.empty, botId, Tricks.empty)
           )
         )
@@ -315,9 +315,9 @@ class AIServiceSpec extends AsyncWordSpec with Matchers with EitherValues:
       "fail cleanly when AI fails and state is absent or errored" in:
         for
           _ <- recoverToSucceededIf[IllegalStateException]:
-            AIService(StubAIPort(), StubInboundPort())
+            AIService(StubAIPort(), StubGameEnginePort())
               .resolveBotInvitation(defaultLobbyId, cardInv, BotsDifficulty.Hard)
           res <- recoverToSucceededIf[RuntimeException]:
-            AIService(StubAIPort(), StubInboundPort.failing(new RuntimeException("boom")))
+            AIService(StubAIPort(), StubGameEnginePort.failing(new RuntimeException("boom")))
               .resolveBotInvitation(defaultLobbyId, cardInv, BotsDifficulty.Hard)
         yield res

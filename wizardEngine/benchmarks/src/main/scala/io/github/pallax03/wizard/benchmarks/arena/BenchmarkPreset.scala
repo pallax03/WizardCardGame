@@ -1,7 +1,7 @@
-package io.github.pallax03.wizard.application.services.bot.strategy.arena
+package io.github.pallax03.wizard.benchmarks.arena
 
-import io.github.pallax03.wizard.application.services.bot.strategy.arena.runner.ArenaSeat
-import io.github.pallax03.wizard.application.services.bot.strategy.arena.runner.ArenaSeat.*
+import io.github.pallax03.wizard.benchmarks.arena.runner.ArenaSeat
+import io.github.pallax03.wizard.benchmarks.arena.runner.ArenaSeat.*
 
 enum BenchmarkPreset(
     val cliName: String,
