@@ -1,14 +1,24 @@
 package io.github.pallax03.wizard.adapters.inbound.http
 
+import io.github.pallax03.wizard.application.services.AIError
 import io.github.pallax03.wizard.domain.lobby.{
   BotTone,
   BotsDifficulty,
   GameConfiguration,
+  LobbyError,
   LobbyId,
   LobbyStatus,
   Player
 }
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
+import io.github.pallax03.wizard.domain.model.core.GameActionError
+
+/** Unified HTTP/WebSocket transport error envelope preserving wire JSON compatibility. */
+enum ApiError:
+  case Lobby(err: LobbyError)
+  case ActionRejected(err: GameActionError)
+  case AIHint(err: AIError)
+  case Internal(code: String)
 
 /** Request payload to create or join a lobby as a human or automated bot. */
 case class JoinLobbyRequest(

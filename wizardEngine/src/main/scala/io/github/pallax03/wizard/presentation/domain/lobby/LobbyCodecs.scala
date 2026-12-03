@@ -92,28 +92,3 @@ object LobbyCodecs:
   given Schema[Player] = Schema.derived
   given Schema[GameConfiguration] = Schema.derived
   given Schema[Lobby] = Schema.derived
-
-  given Encoder[LobbyError] = Encoder.instance:
-    case LobbyError.GameActionRejected(err) =>
-      Json.obj("code" -> Json.fromString(err.productPrefix))
-    case LobbyError.IAHintError(code)         => Json.obj("code" -> Json.fromString(code))
-    case LobbyError.InternalServerError(code) => Json.obj("code" -> Json.fromString(code))
-    case LobbyError.ConfigurationInvalid(err) =>
-      Json.obj(
-        "code" -> Json.fromString(err.productPrefix),
-        "min" -> Json.fromInt(err.min),
-        "max" -> Json.fromInt(err.max)
-      )
-    case err => Json.obj("code" -> Json.fromString(err.productPrefix))
-  given Decoder[LobbyError] = Decoder.instance: _ =>
-    Right(null.asInstanceOf[LobbyError])
-
-  private case class ErrorResponse(code: String)
-  private case class BoundsErrorResponse(code: String, min: Int, max: Int)
-
-  given Schema[LobbyError] = Schema(
-    SchemaType.SCoproduct[LobbyError](
-      List(Schema.derived[ErrorResponse], Schema.derived[BoundsErrorResponse]),
-      None
-    )(_ => None)
-  ).name(Schema.SName("LobbyError"))

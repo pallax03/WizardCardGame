@@ -70,7 +70,7 @@ class RedisLobbyStateAdapter(redisClient: Redis) extends LobbyStatePort:
     RedisSupport.casLoop[Either[LobbyError, A]](
       redisClient,
       ChannelsKeys.lobby(lobbyId),
-      Future.successful(Left(LobbyError.InternalServerError("CAS_CONFLICT")))
+      Future.successful(Left(LobbyError.ConcurrentModification))
     ): raw =>
       Future.successful:
         raw.traverse(_.decodeAs[Lobby]).left.map(_ => LobbyError.LobbyNotFound).flatMap(f) match

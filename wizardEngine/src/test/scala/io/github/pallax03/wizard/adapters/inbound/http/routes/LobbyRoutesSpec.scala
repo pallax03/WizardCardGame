@@ -213,7 +213,7 @@ class LobbyRoutesSpec extends AsyncWordSpec with Matchers with OptionValues with
         ): (lobbyPort, _) =>
           get(s"$lobbyPath/game", bearer = aliceSecret).map: res =>
             res.code shouldBe StatusCode.InternalServerError
-            res.errorBody shouldBe errorJson(LobbyError.InternalServerError("GAME_RECOVERED"))
+            res.errorBody shouldBe errorJson(ApiError.Internal("GAME_RECOVERED"))
             lobbyPort.currentLobby(defaultLobbyId).value.status shouldBe LobbyStatus.IN_GAME
 
       "reconcile lobby to WAITING and return 500 GAME_ABORTED when recovery aborts the game" in:
@@ -223,5 +223,5 @@ class LobbyRoutesSpec extends AsyncWordSpec with Matchers with OptionValues with
         ): (lobbyPort, _) =>
           get(s"$lobbyPath/game", bearer = aliceSecret).map: res =>
             res.code shouldBe StatusCode.InternalServerError
-            res.errorBody shouldBe errorJson(LobbyError.InternalServerError("GAME_ABORTED"))
+            res.errorBody shouldBe errorJson(ApiError.Internal("GAME_ABORTED"))
             lobbyPort.currentLobby(defaultLobbyId).value.status shouldBe LobbyStatus.WAITING

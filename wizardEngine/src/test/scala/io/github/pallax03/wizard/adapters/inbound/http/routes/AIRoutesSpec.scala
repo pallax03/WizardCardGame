@@ -16,7 +16,7 @@ import org.scalatest.wordspec.AsyncWordSpec
 
 class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
 
-  import adapters.inbound.http.ApiSupport
+  import adapters.inbound.http.{ApiError, ApiSupport}
   import presentation.domain.model.basic.CardCodecs.given
   import presentation.syntax.CodecSyntax.*
   import domain.lobby.*
@@ -84,7 +84,7 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
           yield
             unauth.code shouldBe StatusCode.Unauthorized
             notFound.code shouldBe StatusCode.NotFound
-            notFound.errorBody shouldBe errorJson(LobbyError.GameNotFound)
+            notFound.errorBody shouldBe errorJson(ApiError.Lobby(LobbyError.GameNotFound))
 
       "return 400 InvalidPhase or NoHintFound on phase mismatch or empty hint" in:
         for
@@ -92,7 +92,7 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
             get(s"$hintPath/bid", bearer = secret).map: wrongPhase =>
               wrongPhase.code shouldBe StatusCode.BadRequest
               wrongPhase.errorBody shouldBe
-                errorJson(LobbyError.IAHintError(AIError.InvalidPhase(choosingTrump).productPrefix))
+                errorJson(ApiError.AIHint(AIError.InvalidPhase(choosingTrump)))
           res <- withAIRoutes(
             StubInboundPort.returning(
               GameState.Playing(core, Bids.empty, Table.empty, p1, Tricks.empty)
@@ -102,6 +102,6 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
             get(s"$hintPath/card", bearer = secret).map: noHint =>
               noHint.code shouldBe StatusCode.BadRequest
               noHint.errorBody shouldBe errorJson(
-                LobbyError.IAHintError(AIError.NoHintFound.productPrefix)
+                ApiError.AIHint(AIError.NoHintFound)
               )
         yield res

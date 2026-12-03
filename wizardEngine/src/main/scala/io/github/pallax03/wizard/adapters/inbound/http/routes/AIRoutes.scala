@@ -5,6 +5,7 @@ import scala.concurrent.{ExecutionContext, Future}
 import cats.data.EitherT
 import cats.implicits.*
 
+import io.github.pallax03.wizard.adapters.inbound.http.ApiError
 import io.github.pallax03.wizard.adapters.inbound.http.endpoints.AIEndpoints
 import io.github.pallax03.wizard.application.ports.outbound.LobbyStatePort
 import io.github.pallax03.wizard.application.services.{AIError, AIService}
@@ -30,17 +31,18 @@ class AIRoutes(lobbyStatePort: LobbyStatePort, aiService: AIService)(using ec: E
       secret: String,
       lobbyId: LobbyId,
       action: PlayerId => Future[Either[AIError, Option[A]]]
-  ): Future[Either[LobbyError, A]] =
+  ): Future[Either[ApiError, A]] =
     (for
       playerPair <- EitherT(lobbyStatePort.getAuthLobby(lobbyId, secret))
+        .leftMap(ApiError.Lobby.apply)
       player = playerPair._1
       aiResultOpt <- EitherT(action(player.id)).leftMap {
-        case AIError.GameNotFound => LobbyError.GameNotFound
-        case err                  => LobbyError.IAHintError(err.productPrefix)
+        case AIError.GameNotFound => ApiError.Lobby(LobbyError.GameNotFound)
+        case err                  => ApiError.AIHint(err)
       }
       aiResult <- EitherT.fromOption[Future](
         aiResultOpt,
-        LobbyError.IAHintError(AIError.NoHintFound.productPrefix)
+        ApiError.AIHint(AIError.NoHintFound)
       )
     yield aiResult).value
 

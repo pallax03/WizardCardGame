@@ -5,6 +5,7 @@ import scala.concurrent.{ExecutionContext, Future}
 import cats.data.EitherT
 import cats.implicits.*
 
+import io.github.pallax03.wizard.adapters.inbound.http.ApiError
 import io.github.pallax03.wizard.adapters.inbound.http.endpoints.ActionEndpoints
 import io.github.pallax03.wizard.application.ports.inbound.GameCommandPort
 import io.github.pallax03.wizard.application.ports.outbound.LobbyStatePort
@@ -37,13 +38,14 @@ class ActionRoutes(lobbyStatePort: LobbyStatePort, gameEnginePort: GameCommandPo
       secret: String,
       lobbyId: LobbyId,
       actionBuilder: PlayerId => GameAction
-  ): Future[Either[LobbyError, Unit]] =
+  ): Future[Either[ApiError, Unit]] =
     (for
       (player, lobby) <- EitherT(lobbyStatePort.getAuthLobby(lobbyId, secret))
-      _ <- EitherT.fromEither[Future](lobby.ensureInGame)
+        .leftMap(ApiError.Lobby.apply)
+      _ <- EitherT.fromEither[Future](lobby.ensureInGame).leftMap(ApiError.Lobby.apply)
       _ <- EitherT(gameEnginePort.submitAction(lobbyId, actionBuilder(player.id)))
-        .leftMap(LobbyError.GameActionRejected.apply)
-      _ <- EitherT.right[LobbyError](
+        .leftMap(ApiError.ActionRejected.apply)
+      _ <- EitherT.right[ApiError](
         lobbyStatePort
           .updateLobby[Unit](lobbyId)(l =>
             l.resetStrikes(player.id)
