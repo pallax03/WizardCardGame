@@ -2,6 +2,8 @@ package io.github.pallax03.wizard.adapters.outbound.redis
 
 import scala.concurrent.{ExecutionContext, Future}
 
+import cats.syntax.all.*
+
 import io.vertx.redis.client.{Command, Redis, Request}
 
 import io.github.pallax03.wizard.adapters.{ChannelsKeys, LobbyPlayer}
@@ -30,6 +32,9 @@ class RedisTurnTimerAdapter(redisClient: Redis)(using ExecutionContext) extends 
       "1",
       ttlSeconds.toString
     )
+
+  override def clearTurnTimer(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
+    RedisSupport.del(redisClient, ChannelsKeys.turnTimer(lobbyId, playerId))
 
   override def armDisconnectTimer(lobbyId: LobbyId, ttlSeconds: Int): Future[Unit] =
     RedisSupport.setWithTTL(

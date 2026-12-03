@@ -1,6 +1,7 @@
 package io.github.pallax03.wizard.application.ports.outbound
 
 import scala.collection.mutable
+import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
@@ -215,11 +216,13 @@ class InMemoryPubSubPort extends PubSubPort:
 class InMemoryTurnTimerPort extends TurnTimerPort:
   var expirationEventsEnabled: Boolean = false
   private val _armedTurnTimers = mutable.ListBuffer.empty[(LobbyId, PlayerId, Int)]
+  private val _clearedTurnTimers = mutable.ListBuffer.empty[(LobbyId, PlayerId)]
   private val _armedDisconnectTimers = mutable.ListBuffer.empty[(LobbyId, Int)]
   private val _clearedDisconnectTimers = mutable.ListBuffer.empty[LobbyId]
   private val _notifiedTurns = mutable.ListBuffer.empty[(LobbyId, PlayerId)]
 
   def armedTurnTimers: List[(LobbyId, PlayerId, Int)] = _armedTurnTimers.toList
+  def clearedTurnTimers: List[(LobbyId, PlayerId)] = _clearedTurnTimers.toList
   def armedDisconnectTimers: List[(LobbyId, Int)] = _armedDisconnectTimers.toList
   def clearedDisconnectTimers: List[LobbyId] = _clearedDisconnectTimers.toList
   def notifiedTurns: List[(LobbyId, PlayerId)] = _notifiedTurns.toList
@@ -230,6 +233,10 @@ class InMemoryTurnTimerPort extends TurnTimerPort:
 
   override def armTurnTimer(lobbyId: LobbyId, playerId: PlayerId, ttlSeconds: Int): Future[Unit] =
     _armedTurnTimers.addOne((lobbyId, playerId, ttlSeconds))
+    Future.unit
+
+  override def clearTurnTimer(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
+    _clearedTurnTimers.addOne((lobbyId, playerId))
     Future.unit
 
   override def armDisconnectTimer(lobbyId: LobbyId, ttlSeconds: Int): Future[Unit] =
@@ -278,4 +285,81 @@ class InMemoryBotTaskQueuePort(
 
   override def ack(entryId: String): Future[Unit] =
     _ackedIds.addOne(entryId)
+    Future.unit
+
+/** In-memory [[GameEventPort]] test double recording published event batches. */
+class InMemoryGameEventPort extends GameEventPort:
+  val batches: mutable.ListBuffer[(LobbyId, List[WizardEvent])] = mutable.ListBuffer.empty
+  def allEvents: List[WizardEvent] = batches.toList.flatMap(_._2)
+
+  override def publish(lobbyId: LobbyId, events: WizardEvent*): Future[Unit] =
+    batches.addOne((lobbyId, events.toList))
+    Future.unit
+
+/**
+ * In-memory [[GameStateRepository]] test double supporting scripted CAS conflicts and
+ * corrupted-state simulation.
+ */
+class InMemoryGameStateRepository(
+    initialState: Option[ServerGameState] = None,
+    initialCheckpoint: Option[ServerGameState] = None,
+    corruptedOnGet: Option[Throwable] = None,
+    corruptedCheckpointOnGet: Option[Throwable] = None,
+    conflictReplacement: Option[ServerGameState] = None
+) extends GameStateRepository:
+  private val states = mutable.Map.empty[LobbyId, ServerGameState]
+  private val checkpoints = mutable.Map.empty[LobbyId, ServerGameState]
+  private var conflictPending = conflictReplacement.isDefined
+  var getCalls: Int = 0
+  var casAttempts: Int = 0
+
+  initialState.foreach(s => states.update(defaultLobbyId, s))
+  initialCheckpoint.foreach(s => checkpoints.update(defaultLobbyId, s))
+
+  def currentState(lobbyId: LobbyId): Option[ServerGameState] = states.get(lobbyId)
+  def currentCheckpoint(lobbyId: LobbyId): Option[ServerGameState] = checkpoints.get(lobbyId)
+
+  override def get(lobbyId: LobbyId): Future[Option[ServerGameState]] =
+    getCalls += 1
+    corruptedOnGet.fold(Future.successful(states.get(lobbyId)))(Future.failed)
+
+  override def save(lobbyId: LobbyId, state: ServerGameState): Future[Unit] =
+    states.update(lobbyId, state)
+    Future.unit
+
+  override def delete(lobbyId: LobbyId): Future[Unit] =
+    states.remove(lobbyId)
+    Future.unit
+
+  override def updateWithCas[A](
+      lobbyId: LobbyId,
+      onMissing: => Future[A],
+      onExhausted: => Future[A]
+  )(
+      transform: ServerGameState => Future[Either[A, (ServerGameState, A, () => Future[Unit])]]
+  ): Future[A] =
+    get(lobbyId).flatMap:
+      case None => onMissing
+      case Some(state) =>
+        transform(state).flatMap:
+          case Left(a) => Future.successful(a)
+          case Right((next, a, onCommit)) =>
+            casAttempts += 1
+            if conflictPending then
+              conflictPending = false
+              conflictReplacement.foreach(states.update(lobbyId, _))
+              updateWithCas(lobbyId, onMissing, onExhausted)(transform)
+            else
+              states.update(lobbyId, next)
+              onCommit().map(_ => a)
+
+  override def getCheckpoint(lobbyId: LobbyId): Future[Option[ServerGameState]] =
+    corruptedCheckpointOnGet.fold(Future.successful(checkpoints.get(lobbyId)))(Future.failed)
+
+  override def saveCheckpoint(lobbyId: LobbyId, state: ServerGameState): Future[Unit] =
+    checkpoints.update(lobbyId, state)
+    Future.unit
+
+  override def deleteCheckpoint(lobbyId: LobbyId): Future[Unit] =
+    checkpoints.remove(lobbyId)
     Future.unit

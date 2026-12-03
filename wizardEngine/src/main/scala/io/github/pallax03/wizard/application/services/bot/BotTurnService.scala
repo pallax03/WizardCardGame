@@ -6,7 +6,7 @@ import scala.util.Random
 import cats.data.OptionT
 import cats.syntax.all.*
 
-import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.ports.inbound.GameCommandPort
 import io.github.pallax03.wizard.application.ports.outbound.*
 import io.github.pallax03.wizard.application.services.ai.AIService
 import io.github.pallax03.wizard.domain.lobby.LobbyId
@@ -21,7 +21,7 @@ import io.github.pallax03.wizard.util.WizardLogger
 class BotTurnService(
     aiService: AIService,
     lobbyStatePort: LobbyStatePort,
-    gameEngine: GameEnginePort,
+    gameEngine: GameCommandPort,
     taskQueuePort: BotTaskQueuePort,
     scheduleDelay: Int => Future[Unit]
 )(using ExecutionContext):

@@ -4,7 +4,7 @@ import scala.concurrent.{ExecutionContext, Future}
 
 import io.github.pallax03.wizard.adapters.inbound.http.*
 import io.github.pallax03.wizard.adapters.inbound.http.endpoints.*
-import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.ports.inbound.{GameLifecyclePort, GameQueryPort}
 import io.github.pallax03.wizard.application.ports.outbound.LobbyStatePort
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.core.AbortedGameException
@@ -31,7 +31,7 @@ import sttp.tapir.server.ServerEndpoint
  */
 class LobbyRoutes(
     lobbyStatePort: LobbyStatePort,
-    gameEngine: GameEnginePort
+    gameEngine: GameQueryPort & GameLifecyclePort
 )(using
     ec: ExecutionContext
 ):

@@ -15,7 +15,7 @@ import io.github.pallax03.wizard.adapters.outbound.prolog.WizardPrologAdapter
 import io.github.pallax03.wizard.adapters.outbound.redis.*
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
 import io.github.pallax03.wizard.application.ports.outbound.*
-import io.github.pallax03.wizard.application.services.GameEventDispatcher
+import io.github.pallax03.wizard.application.services.{GameEngineService, GameEventDispatcher}
 import io.github.pallax03.wizard.application.services.ai.AIService
 import io.github.pallax03.wizard.application.services.bot.BotTurnService
 import io.github.pallax03.wizard.application.services.timer.TurnTimerService
@@ -71,8 +71,8 @@ object Main:
     val turnTimerPort: TurnTimerPort = RedisTurnTimerAdapter(redisClient)
     val gameEvents: GameEventPort =
       GameEventDispatcher(pubSubPort, lobbyStatePort, botTaskQueuePort, turnTimerPort)
-    val recoveryPort: GameRecoveryPort = RedisGameRecoveryAdapter(redisClient, gameEvents)
-    val gameEngine: GameEnginePort = RedisInboundAdapter(redisClient, gameEvents, recoveryPort)
+    val gameStateRepo: GameStateRepository = RedisGameStateAdapter(redisClient)
+    val gameEngine: GameEnginePort = GameEngineService(gameStateRepo, gameEvents, turnTimerPort)
     val aiPort: AIPort = WizardPrologAdapter()
     val aiService = AIService(aiPort, gameEngine)
 

@@ -4,7 +4,7 @@ import scala.concurrent.{ExecutionContext, Future}
 
 import cats.syntax.all.*
 
-import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.ports.inbound.{GameCommandPort, GameLifecyclePort}
 import io.github.pallax03.wizard.application.ports.outbound.{LobbyStatePort, TurnTimerPort}
 import io.github.pallax03.wizard.domain.lobby.{Lobby, LobbyId, LobbyStatus, SystemEvent}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
@@ -16,7 +16,7 @@ import io.github.pallax03.wizard.util.{LogContext, WizardLogger}
  */
 class TurnTimerService(
     turnTimerPort: TurnTimerPort,
-    gameEngine: GameEnginePort,
+    gameEngine: GameCommandPort & GameLifecyclePort,
     lobbyStatePort: LobbyStatePort
 )(using ExecutionContext):
 

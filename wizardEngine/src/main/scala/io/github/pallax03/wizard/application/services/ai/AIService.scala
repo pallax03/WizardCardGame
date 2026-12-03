@@ -4,7 +4,7 @@ import scala.concurrent.{ExecutionContext, Future}
 
 import cats.data.OptionT
 
-import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.ports.inbound.GameQueryPort
 import io.github.pallax03.wizard.application.ports.outbound.AIPort
 import io.github.pallax03.wizard.domain.lobby.{AIError, BotsDifficulty, LobbyId}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
@@ -32,7 +32,7 @@ import io.github.pallax03.wizard.domain.model.rules.TableRules.legalCards
  * Enforces phase verification, Hook Rule compliance (`adjustBid`), single-legal-card
  * short-circuit, move legality filtering, and [[FallbackStrategy]] recovery.
  */
-class AIService(aiPort: AIPort, gameEngine: GameEnginePort)(using ExecutionContext):
+class AIService(aiPort: AIPort, gameEngine: GameQueryPort)(using ExecutionContext):
 
   private def onRunningPhase[T](lobbyId: LobbyId)(playerId: PlayerId)(
       phaseLogic: PartialFunction[PlayerGameState, T]
