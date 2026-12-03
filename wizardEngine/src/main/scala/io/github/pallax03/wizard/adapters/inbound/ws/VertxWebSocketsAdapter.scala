@@ -8,11 +8,12 @@ import io.vertx.core.Vertx
 import io.vertx.core.buffer.Buffer
 import io.vertx.core.http.ServerWebSocket
 
+import io.github.pallax03.wizard.adapters.inbound.http.ApiError
 import io.github.pallax03.wizard.application.ports.outbound.{PubSubPort, Subscription}
 import io.github.pallax03.wizard.application.services.PlayerSessionService
-import io.github.pallax03.wizard.domain.lobby.{ChatMessage, LobbyError, LobbyId}
+import io.github.pallax03.wizard.domain.lobby.{ChatMessage, LobbyId}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
-import io.github.pallax03.wizard.presentation.domain.lobby.LobbyCodecs.given
+import io.github.pallax03.wizard.presentation.http.HttpCodecs.given
 import io.github.pallax03.wizard.presentation.syntax.CodecSyntax.*
 import io.github.pallax03.wizard.presentation.ws.WsMessageCodecs.given
 import io.github.pallax03.wizard.util.FutureSyntax.*
@@ -55,7 +56,7 @@ class VertxWebSocketsAdapter(
           given LogContext = LogContext(lobbyId, playerId)
           WizardLogger.warn(s"Rejected malformed WebSocket message: ${err.getMessage}")
           ws.writeTextMessage(
-            (LobbyError.InternalServerError("INVALID_WS_MESSAGE"): LobbyError).toJson
+            (ApiError.Internal("INVALID_WS_MESSAGE"): ApiError).toJson
           ).discard()
 
     pubSubPort

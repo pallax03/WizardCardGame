@@ -19,14 +19,14 @@ import io.github.pallax03.wizard.util.FutureSyntax.*
  * Redis adapter for [[io.github.pallax03.wizard.application.ports.outbound.LobbyStatePort]].
  *
  * Implements distributed lobby storage using Redis Key-Value and atomic Compare-And-Swap (CAS)
- * mutations via [[RedisCasScripts.casScript]] and [[RedisCasScripts.casLoop]].
+ * mutations via [[RedisSupport.casLoop]].
  *
  * Concurrency Model:
  *  - On mutation (`upsertLobby`, `updateLobby`), reads the raw JSON state.
  *  - Skips the Redis write and [[SystemEvent]] broadcast if the serialized state is unchanged.
  *  - Submits Lua script to update the record only if the raw JSON matches what was read.
- *  - Retries up to [[RedisCasScripts.MaxRetries]] times on concurrent modification, then returns
- *    `Left(LobbyError.InternalServerError("CAS_CONFLICT"))`.
+ *  - Retries up to 10 times (default `attemptsLeft`) on concurrent modification, then returns
+ *    `Left(LobbyError.ConcurrentModification)`.
  *  - Broadcasts any resulting [[SystemEvent]] on `pubSubLobbyChannel` upon successful write.
  */
 class RedisLobbyStateAdapter(redisClient: Redis) extends LobbyStatePort:
@@ -70,7 +70,7 @@ class RedisLobbyStateAdapter(redisClient: Redis) extends LobbyStatePort:
     RedisSupport.casLoop[Either[LobbyError, A]](
       redisClient,
       ChannelsKeys.lobby(lobbyId),
-      Future.successful(Left(LobbyError.InternalServerError("CAS_CONFLICT")))
+      Future.successful(Left(LobbyError.ConcurrentModification))
     ): raw =>
       Future.successful:
         raw.traverse(_.decodeAs[Lobby]).left.map(_ => LobbyError.LobbyNotFound).flatMap(f) match

@@ -23,6 +23,13 @@ sealed trait GameState[+C <: CoreState] extends Product:
     case GameState.Playing(core, _, _, _, _, _) => core.playersIds
     case GameState.Ended(ids, _)                => ids
 
+  /** Returns `Some(core)` for active phases, or `None` when the game has ended. */
+  def coreOpt: Option[C] = this match
+    case GameState.ChoosingTrump(core)          => Some(core)
+    case GameState.Bidding(core, _, _)          => Some(core)
+    case GameState.Playing(core, _, _, _, _, _) => Some(core)
+    case GameState.Ended(_, _)                  => None
+
 object GameState:
   case class ChoosingTrump[C <: CoreState](core: C) extends GameState[C]
   case class Bidding[C <: CoreState](core: C, bids: Bids, playerTurn: PlayerId) extends GameState[C]

@@ -1,7 +1,7 @@
 package io.github.pallax03.wizard.adapters.inbound.ws
 
-import io.github.pallax03.wizard.adapters.inbound.http.ApiSupport
-import io.github.pallax03.wizard.domain.lobby.{ChatMessage, LobbyError, LobbyId, SystemEvent}
+import io.github.pallax03.wizard.adapters.inbound.http.{ApiError, ApiSupport}
+import io.github.pallax03.wizard.domain.lobby.{ChatMessage, LobbyId, SystemEvent}
 import io.github.pallax03.wizard.domain.model.events.WizardEvent
 import io.github.pallax03.wizard.presentation.ws.WsMessageCodecs.given
 
@@ -29,7 +29,7 @@ object WebSocketEndpoints:
   val lobbyEvents: Endpoint[
     Unit,
     (LobbyId, String),
-    LobbyError,
+    ApiError,
     VertxStreams.Pipe[ChatMessage, WsServerMessage],
     VertxStreams & WebSockets
   ] =

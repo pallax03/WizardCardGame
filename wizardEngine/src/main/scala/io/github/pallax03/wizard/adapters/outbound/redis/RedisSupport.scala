@@ -11,7 +11,7 @@ import io.github.pallax03.wizard.util.FutureSyntax.*
 /** Shared Redis key-value, Pub/Sub, and Compare-And-Swap (CAS) helpers. */
 private[redis] object RedisSupport:
 
-  val DefaultTTL: String = "86400"
+  private val DefaultTTL: String = "86400"
   val MaxRetries: Int = 5
 
   private val casScript: String =

@@ -8,7 +8,7 @@ import io.github.pallax03.wizard.domain.model.core.{
   GameException,
   RecoveredGameException
 }
-import io.github.pallax03.wizard.presentation.domain.lobby.LobbyCodecs.given
+import io.github.pallax03.wizard.presentation.http.HttpCodecs.given
 import io.github.pallax03.wizard.util.WizardLogger
 
 import sttp.model.StatusCode
@@ -48,75 +48,78 @@ object ApiSupport:
   val lobbyIdPath: EndpointInput[LobbyId] =
     path[String](LobbyIdParam).map(LobbyId.apply)(_.toString)
 
-  /** Maps a [[LobbyError]] to its corresponding HTTP [[StatusCode]]. */
-  def statusCodeFor(error: LobbyError): StatusCode = error match
-    case LobbyError.LobbyNotFound | LobbyError.GameNotFound | LobbyError.PlayerNotFound(_) =>
+  /** Maps an [[ApiError]] to its corresponding HTTP [[StatusCode]]. */
+  def statusCodeFor(error: ApiError): StatusCode = error match
+    case ApiError.Lobby(
+          LobbyError.LobbyNotFound | LobbyError.GameNotFound | LobbyError.PlayerNotFound(_)
+        ) =>
       StatusCode.NotFound
-    case LobbyError.NotAuthenticated       => StatusCode.Unauthorized
-    case LobbyError.InternalServerError(_) => StatusCode.InternalServerError
-    case _                                 => StatusCode.BadRequest
+    case ApiError.Lobby(LobbyError.NotAuthenticated) => StatusCode.Unauthorized
+    case ApiError.Lobby(LobbyError.ConcurrentModification) | ApiError.Internal(_) =>
+      StatusCode.InternalServerError
+    case _ => StatusCode.BadRequest
 
   /** Extracts `lobbyId` from the request path segments following the `lobbies` resource segment. */
   private def extractLobbyId(segments: Seq[String]): Option[String] =
     segments.dropWhile(_ != LobbiesResource).drop(1).headOption.filter(_.nonEmpty)
 
-  /** Maps an unhandled domain or recovery exception to a log message and client [[LobbyError]]. */
-  private def mapException(endpointShow: String, ex: Throwable): (String, LobbyError) = ex match
+  /** Maps an unhandled domain or recovery exception to a log message and client [[ApiError]]. */
+  private def mapException(endpointShow: String, ex: Throwable): (String, ApiError) = ex match
     case rge: RecoveredGameException =>
       (
         s"RECOVERED GameException (${rge.ge}), endpoint: $endpointShow",
-        LobbyError.InternalServerError("GAME_RECOVERED")
+        ApiError.Internal("GAME_RECOVERED")
       )
     case age: AbortedGameException =>
       (
         s"ABORTED GameException (${age.ge}), endpoint: $endpointShow",
-        LobbyError.InternalServerError("GAME_ABORTED")
+        ApiError.Internal("GAME_ABORTED")
       )
     case ge: GameException =>
       (
         s"NOT HANDLED GameException (${ge.getMessage}), endpoint: $endpointShow",
-        LobbyError.InternalServerError("GAME_EXCEPTION")
+        ApiError.Internal("GAME_EXCEPTION")
       )
     case _ =>
       (
         s"CRITICAL $endpointShow",
-        LobbyError.InternalServerError("INTERNAL_ERROR")
+        ApiError.Internal("INTERNAL_ERROR")
       )
 
   /** Centralized Tapir server exception handler mapping domain and recovery failures to JSON responses. */
   val exceptionHandler: ExceptionHandler[Future] = ExceptionHandler[Future](ctx =>
     val lobbyIdOpt = extractLobbyId(ctx.request.pathSegments)
     WizardLogger.withContext(lobbyIdOpt):
-      val (logMsg, lobbyError) = mapException(ctx.endpoint.show, ctx.e)
+      val (logMsg, apiError) = mapException(ctx.endpoint.show, ctx.e)
       WizardLogger.error(logMsg, ctx.e)
-      val status = statusCodeFor(lobbyError)
+      val status = statusCodeFor(apiError)
       Future.successful(
-        Some(ValuedEndpointOutput(jsonBody[LobbyError].and(statusCode(status)), lobbyError))
+        Some(ValuedEndpointOutput(jsonBody[ApiError].and(statusCode(status)), apiError))
       )
   )
 
-  /** Shared error output: maps [[LobbyError]] to 400 / 401 / 404 for OpenAPI/AsyncAPI. */
-  private val errorOutput: EndpointOutput[LobbyError] =
-    oneOf[LobbyError](
-      oneOfVariantValueMatcher(StatusCode.NotFound, jsonBody[LobbyError]) {
-        case err: LobbyError if statusCodeFor(err) == StatusCode.NotFound => true
+  /** Shared error output: maps [[ApiError]] to 400 / 401 / 404 for OpenAPI/AsyncAPI. */
+  private val errorOutput: EndpointOutput[ApiError] =
+    oneOf[ApiError](
+      oneOfVariantValueMatcher(StatusCode.NotFound, jsonBody[ApiError]) {
+        case err: ApiError if statusCodeFor(err) == StatusCode.NotFound => true
       },
-      oneOfVariantValueMatcher(StatusCode.Unauthorized, jsonBody[LobbyError]) {
-        case err: LobbyError if statusCodeFor(err) == StatusCode.Unauthorized => true
+      oneOfVariantValueMatcher(StatusCode.Unauthorized, jsonBody[ApiError]) {
+        case err: ApiError if statusCodeFor(err) == StatusCode.Unauthorized => true
       },
-      oneOfVariantValueMatcher(StatusCode.BadRequest, jsonBody[LobbyError]) { case _: LobbyError =>
+      oneOfVariantValueMatcher(StatusCode.BadRequest, jsonBody[ApiError]) { case _: ApiError =>
         true
       }
     )
 
   /** Shared public base endpoint for lobby REST resources. */
-  val baseLobbyEndpoint: Endpoint[Unit, Unit, LobbyError, Unit, Any] =
+  val baseLobbyEndpoint: Endpoint[Unit, Unit, ApiError, Unit, Any] =
     endpoint.in("api" / VersionSegment / LobbiesResource).errorOut(errorOutput)
 
   /** Shared authenticated base endpoint for a specific lobby REST resource. */
-  val secureLobbyEndpoint: Endpoint[String, LobbyId, LobbyError, Unit, Any] =
+  val secureLobbyEndpoint: Endpoint[String, LobbyId, ApiError, Unit, Any] =
     baseLobbyEndpoint.securityIn(auth.bearer[String]()).in(lobbyIdPath)
 
   /** Shared base WebSocket endpoint for a specific lobby event stream. */
-  val baseWsLobbyEndpoint: Endpoint[Unit, LobbyId, LobbyError, Unit, Any] =
+  val baseWsLobbyEndpoint: Endpoint[Unit, LobbyId, ApiError, Unit, Any] =
     endpoint.get.in("ws" / VersionSegment / LobbiesResource / lobbyIdPath).errorOut(errorOutput)

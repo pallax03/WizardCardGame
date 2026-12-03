@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.application.services.bot.strategy.arena.runner
+package io.github.pallax03.wizard.arena.runner
 
 import java.util.concurrent.Executors
 
@@ -7,19 +7,20 @@ import scala.concurrent.duration.*
 import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.util.Random
 
-import io.github.pallax03.wizard.application.ports.outbound.InMemoryInboundPort
-import io.github.pallax03.wizard.application.services.bot.strategy.arena.metrics.*
-import io.github.pallax03.wizard.application.services.bot.strategy.arena.metrics.MetricsModels.{
-  SeatMatchResult,
-  TournamentReport
-}
-import io.github.pallax03.wizard.domain.lobby.defaultLobbyId
+import io.github.pallax03.wizard.application.ports.inbound.GameQueryPort
+import io.github.pallax03.wizard.arena.metrics.MetricsAggregator
+import io.github.pallax03.wizard.arena.metrics.MetricsModels.{SeatMatchResult, TournamentReport}
+import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.basic.bidding.Bid
 import io.github.pallax03.wizard.domain.model.basic.cards.Deck
 import io.github.pallax03.wizard.domain.model.basic.gameplay.{Round, next}
 import io.github.pallax03.wizard.domain.model.basic.{PlayerId, Scoreboard}
 import io.github.pallax03.wizard.domain.model.core.GameEngine
-import io.github.pallax03.wizard.domain.model.core.state.{ServerCoreState, ServerGameState}
+import io.github.pallax03.wizard.domain.model.core.state.{
+  PlayerGameState,
+  ServerCoreState,
+  ServerGameState
+}
 import io.github.pallax03.wizard.domain.model.events.{ActionEvent, InvitationEvent, ProgressEvent}
 import io.github.pallax03.wizard.domain.model.rules.RoundManager.*
 
@@ -67,9 +68,11 @@ object BotSelfPlayArena:
     require(seats.size >= 3 && seats.size <= 6, s"Wizard requires 3-6 players, got ${seats.size}")
     val totalRounds = getMaxRound(seats.size)
 
-    val inbound = new InMemoryInboundPort
+    @volatile var currentState: Option[ServerGameState] = None
+    val gameQuery: GameQueryPort = (_, pid) =>
+      Future.successful(currentState.map(PlayerGameState.from(_, pid)))
     val playerIds = (1 to seats.size).map(PlayerId.apply).toList
-    val instances = playerIds.zip(seats.map(_.instantiate(inbound, ec))).toMap
+    val instances = playerIds.zip(seats.map(_.instantiate(gameQuery, ec))).toMap
 
     val latencies = playerIds.map(_ -> mutable.ArrayBuffer.empty[Long]).toMap
     val exactBids = mutable.Map.from(playerIds.map(_ -> 0))
@@ -87,7 +90,7 @@ object BotSelfPlayArena:
       val outcome = stepRound(
         state = initialState,
         invitationOpt = initialState.pendingInvitation(newCore.dealerId),
-        inbound = inbound,
+        setState = s => currentState = Some(s),
         instances = instances,
         latencies = latencies,
         roundIdx = roundIdx
@@ -131,7 +134,7 @@ object BotSelfPlayArena:
   private def stepRound(
       state: ServerGameState,
       invitationOpt: Option[InvitationEvent],
-      inbound: InMemoryInboundPort,
+      setState: ServerGameState => Unit,
       instances: Map[PlayerId, SeatInstance],
       latencies: Map[PlayerId, mutable.ArrayBuffer[Long]],
       roundIdx: Int,
@@ -141,12 +144,12 @@ object BotSelfPlayArena:
     val inv = invitationOpt.getOrElse(
       throw new AssertionError(s"Missing invitation in round $roundIdx for state $state")
     )
-    inbound.update(state)
+    setState(state)
 
     val pid = inv.destinationId
     val startNs = System.nanoTime()
     val action = Await.result(
-      instances(pid).resolveInvitation(defaultLobbyId, inv),
+      instances(pid).resolveInvitation(LobbyId("arena"), inv),
       60.seconds
     )
     (latencies(pid).addOne(System.nanoTime() - startNs): Unit)
@@ -172,7 +175,7 @@ object BotSelfPlayArena:
         stepRound(
           flow.state,
           nextInv,
-          inbound,
+          setState,
           instances,
           latencies,
           roundIdx,

@@ -1,10 +1,11 @@
-package io.github.pallax03.wizard.application.ports.outbound
+package io.github.pallax03.wizard.application.ports
 
 import scala.collection.mutable
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.ports.outbound.*
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.domain.model.basic.bidding.Bid
@@ -61,18 +62,18 @@ class InMemoryLobbyStatePort(initial: Lobby*) extends LobbyStatePort:
     Future.unit
 
 /** In-memory [[GameEnginePort]] test double recording invocations and returning configured responses. */
-class StubInboundPort(
+class StubGameEnginePort(
     stateHandler: (LobbyId, PlayerId) => Future[Option[PlayerGameState]] = (_, _) =>
       Future.successful(None),
     actionResult: Future[Either[GameActionError, Unit]] = Future.successful(Right(()))
 ) extends GameEnginePort:
-  private val _startedGames = mutable.ListBuffer.empty[(LobbyId, List[PlayerId], GameConfiguration)]
+  private val _startedGames = mutable.ListBuffer.empty[(LobbyId, List[PlayerId])]
   private val _resumedGames = mutable.ListBuffer.empty[LobbyId]
   private val _deletedGames = mutable.ListBuffer.empty[LobbyId]
   private val _submittedActions = mutable.ListBuffer.empty[(LobbyId, GameAction)]
   private val _forcedFallbacks = mutable.ListBuffer.empty[(LobbyId, PlayerId)]
 
-  def startedGames: List[(LobbyId, List[PlayerId], GameConfiguration)] = _startedGames.toList
+  def startedGames: List[(LobbyId, List[PlayerId])] = _startedGames.toList
   def resumedGames: List[LobbyId] = _resumedGames.toList
   def deletedGames: List[LobbyId] = _deletedGames.toList
   def submittedActions: List[(LobbyId, GameAction)] = _submittedActions.toList
@@ -81,12 +82,8 @@ class StubInboundPort(
   override def getState(lobbyId: LobbyId, playerId: PlayerId): Future[Option[PlayerGameState]] =
     stateHandler(lobbyId, playerId)
 
-  override def startGame(
-      lobbyId: LobbyId,
-      players: List[PlayerId],
-      config: GameConfiguration
-  ): Future[Unit] =
-    _startedGames.addOne((lobbyId, players, config))
+  override def startGame(lobbyId: LobbyId, players: List[PlayerId]): Future[Unit] =
+    _startedGames.addOne((lobbyId, players))
     Future.unit
 
   override def resumeGame(lobbyId: LobbyId): Future[Unit] =
@@ -108,38 +105,12 @@ class StubInboundPort(
     _forcedFallbacks.addOne((lobbyId, playerId))
     Future.unit
 
-object StubInboundPort:
-  def returning(state: PlayerGameState): StubInboundPort =
-    StubInboundPort(stateHandler = (_, _) => Future.successful(Some(state)))
+object StubGameEnginePort:
+  def returning(state: PlayerGameState): StubGameEnginePort =
+    StubGameEnginePort(stateHandler = (_, _) => Future.successful(Some(state)))
 
-  def failing(error: Throwable): StubInboundPort =
-    StubInboundPort(stateHandler = (_, _) => Future.failed(error))
-
-/** In-memory [[GameEnginePort]] backed by a mutable [[ServerGameState]] enforcing Fog of War. */
-class InMemoryInboundPort extends GameEnginePort:
-  @volatile private var currentState: Option[ServerGameState] = None
-
-  def update(state: ServerGameState): Unit = currentState = Some(state)
-
-  override def getState(lobbyId: LobbyId, playerId: PlayerId): Future[Option[PlayerGameState]] =
-    Future.successful(currentState.map(PlayerGameState.from(_, playerId)))
-
-  override def startGame(
-      lobbyId: LobbyId,
-      players: List[PlayerId],
-      config: GameConfiguration
-  ): Future[Unit] = Future.unit
-
-  override def resumeGame(lobbyId: LobbyId): Future[Unit] = Future.unit
-  override def deleteGame(lobbyId: LobbyId): Future[Unit] = Future.unit
-
-  override def submitAction(
-      lobbyId: LobbyId,
-      action: GameAction
-  ): Future[Either[GameActionError, Unit]] = Future.successful(Right(()))
-
-  override def forceFallbackAction(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
-    Future.unit
+  def failing(error: Throwable): StubGameEnginePort =
+    StubGameEnginePort(stateHandler = (_, _) => Future.failed(error))
 
 /** In-memory [[AIPort]] test double returning fixed hints for each matching game phase. */
 class StubAIPort(
@@ -275,7 +246,7 @@ class InMemoryTurnTimerPort extends TurnTimerPort:
   ): Future[Subscription] =
     Future.successful(() => Future.unit)
 
-/** In-memory [[BotTaskQueuePort]] test double for [[BotManagerVerticleSpec]]. */
+/** In-memory [[BotTaskQueuePort]] test double recording enqueued tasks and pending claims. */
 class InMemoryBotTaskQueuePort(
     polled: List[BotTaskEntry] = Nil,
     reclaimed: List[BotTaskEntry] = Nil

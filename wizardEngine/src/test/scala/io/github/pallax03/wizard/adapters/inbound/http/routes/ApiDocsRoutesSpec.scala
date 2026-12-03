@@ -5,12 +5,12 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 import io.github.pallax03.wizard.adapters.inbound.http.{ApiSupport, HttpTestDSL}
 import io.github.pallax03.wizard.adapters.inbound.ws.WebSocketEndpoints
-import io.github.pallax03.wizard.application.ports.outbound.{
+import io.github.pallax03.wizard.application.ports.{
   InMemoryLobbyStatePort,
   StubAIPort,
-  StubInboundPort
+  StubGameEnginePort
 }
-import io.github.pallax03.wizard.application.services.AIService
+import io.github.pallax03.wizard.application.services.{AIService, LobbyService}
 
 import org.xml.sax.InputSource
 import sttp.apispec.asyncapi.circe.yaml.*
@@ -25,11 +25,11 @@ import org.scalatest.wordspec.AsyncWordSpec
 class ApiDocsRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
 
   private val lobbyPort = InMemoryLobbyStatePort()
-  private val inboundPort = StubInboundPort()
+  private val inboundPort = StubGameEnginePort()
   private val aiService = AIService(StubAIPort(), inboundPort)
 
   private val domainEndpoints =
-    LobbyRoutes(lobbyPort, inboundPort).all ++
+    LobbyRoutes(LobbyService(lobbyPort, inboundPort)).all ++
       ActionRoutes(lobbyPort, inboundPort).all ++
       AIRoutes(lobbyPort, aiService).all
 

@@ -30,7 +30,7 @@ object QualityPlugin extends AutoPlugin {
       addCommandAlias("testAll", "root / test; integration / test") ++
       addCommandAlias(
         "benchmark",
-        "benchmarks / runMain io.github.pallax03.wizard.application.services.bot.strategy.arena.BotBenchmarkApp"
+        "benchmarks / runMain io.github.pallax03.wizard.arena.BotBenchmarkApp"
       ) ++
       Seq(
         scalacOptions := Seq(
@@ -58,7 +58,7 @@ object QualityPlugin extends AutoPlugin {
       s"$BasePkg.adapters.inbound.bot.BotManagerVerticle.*",
       s"$BasePkg.adapters.inbound.timer.TurnTimerVerticle.*",
       s"$BasePkg.adapters.inbound.ws.*",
-      s"$BasePkg.adapters.inbound.http.(HttpServerVerticle|JoinLobbyRequest|PublicPlayerInfo|LobbyStateResponse|AuthLobbyPlayer).*",
+      s"$BasePkg.adapters.inbound.http.(HttpServerVerticle|JoinLobbyRequest|UpdateBotToneRequest|PublicPlayerInfo|LobbyStateResponse|AuthLobbyPlayer).*",
       s"$BasePkg.adapters.outbound.redis.(RedisGameStateAdapter|RedisPubSubAdapter|RedisSupport|RedisTurnTimerAdapter).*",
       s"$BasePkg.adapters.outbound.prolog.PrologEngine.*",
       s"$BasePkg.application.ports.outbound.PubSubPort.*"

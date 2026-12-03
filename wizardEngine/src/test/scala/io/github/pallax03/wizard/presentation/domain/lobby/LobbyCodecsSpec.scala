@@ -11,7 +11,6 @@ class LobbyCodecsSpec extends AnyWordSpec with Matchers:
   import LobbyCodecs.given
   import io.github.pallax03.wizard.domain.lobby.*
   import io.github.pallax03.wizard.domain.model.basic.PlayerId
-  import io.github.pallax03.wizard.domain.model.core.GameActionError
 
   "LobbyCodecs" should:
     val players = List(
@@ -40,28 +39,6 @@ class LobbyCodecsSpec extends AnyWordSpec with Matchers:
       val jsonWithoutCreatedAt =
         """{"lobbyId":"uuid-1234","players":[],"status":"WAITING","configuration":{"timer":30,"maxStrikes":2}}"""
       jsonWithoutCreatedAt.decodeAs[Lobby].value.createdAt shouldBe 0L
-
-    "encode simple LobbyError variants with their productPrefix" in:
-      (LobbyError.Full: LobbyError).toJson shouldBe """{"code":"Full"}"""
-      (LobbyError.NotAuthenticated: LobbyError).toJson shouldBe """{"code":"NotAuthenticated"}"""
-
-    "encode wrapped LobbyError variants correctly" in:
-      val p1 = PlayerId(1)
-      val actionErr: LobbyError = LobbyError.GameActionRejected(GameActionError.NotYourTurn(p1))
-      val aiErr: LobbyError = LobbyError.IAHintError("NoHintFound")
-      val notFoundErr: LobbyError = LobbyError.PlayerNotFound(p1)
-      val notABotErr: LobbyError = LobbyError.NotABot(p1)
-      val internalErr: LobbyError = LobbyError.InternalServerError("REDIS_DOWN")
-      actionErr.toJson shouldBe """{"code":"NotYourTurn"}"""
-      aiErr.toJson shouldBe """{"code":"NoHintFound"}"""
-      notFoundErr.toJson shouldBe """{"code":"PlayerNotFound"}"""
-      notABotErr.toJson shouldBe """{"code":"NotABot"}"""
-      internalErr.toJson shouldBe """{"code":"REDIS_DOWN"}"""
-
-    "encode ConfigurationInvalid with min and max bounds" in:
-      val configErr: LobbyError =
-        LobbyError.ConfigurationInvalid(ConfigurationErrors.TimerNotValid)
-      configErr.toJson shouldBe """{"code":"TimerNotValid","min":15,"max":90}"""
 
     "reject unknown LobbyStatus, invalid difficulty, missing fields, and malformed JSON" in:
       """{"lobbyId":"uuid-1234","players":[],"status":"BOGUS","configuration":{"timer":30,"maxStrikes":2}}"""

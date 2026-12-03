@@ -2,7 +2,7 @@ package io.github.pallax03.wizard.application.ports.inbound
 
 import scala.concurrent.Future
 
-import io.github.pallax03.wizard.domain.lobby.{GameConfiguration, LobbyId}
+import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.domain.model.core.state.PlayerGameState
 import io.github.pallax03.wizard.domain.model.core.{GameAction, GameActionError}
@@ -13,7 +13,7 @@ trait GameQueryPort:
 
 /** Lifecycle port for starting, resuming, and deleting game sessions. */
 trait GameLifecyclePort:
-  def startGame(lobbyId: LobbyId, players: List[PlayerId], config: GameConfiguration): Future[Unit]
+  def startGame(lobbyId: LobbyId, players: List[PlayerId]): Future[Unit]
   def resumeGame(lobbyId: LobbyId): Future[Unit]
   def deleteGame(lobbyId: LobbyId): Future[Unit]
 

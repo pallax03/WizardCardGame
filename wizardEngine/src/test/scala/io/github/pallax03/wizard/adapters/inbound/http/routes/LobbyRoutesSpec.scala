@@ -26,7 +26,8 @@ class LobbyRoutesSpec extends AsyncWordSpec with Matchers with OptionValues with
   import domain.model.basic.gameplay.Round
   import domain.model.core.{AbortedGameException, GameException, RecoveredGameException}
   import domain.model.core.state.{GameState, PlayerGameState, ServerCoreState}
-  import application.ports.outbound.{InMemoryLobbyStatePort, StubInboundPort}
+  import application.ports.{InMemoryLobbyStatePort, StubGameEnginePort}
+  import application.services.LobbyService
 
   "LobbyRoutes" when:
     val aliceId = PlayerId(0)
@@ -43,12 +44,12 @@ class LobbyRoutesSpec extends AsyncWordSpec with Matchers with OptionValues with
 
     def withLobbyRoutes(
         lobbies: List[Lobby] = Nil,
-        inbound: StubInboundPort = StubInboundPort()
+        inbound: StubGameEnginePort = StubGameEnginePort()
     )(
-        test: Backend[Future] ?=> (InMemoryLobbyStatePort, StubInboundPort) => Future[Assertion]
+        test: Backend[Future] ?=> (InMemoryLobbyStatePort, StubGameEnginePort) => Future[Assertion]
     ): Future[Assertion] =
       val port = InMemoryLobbyStatePort(lobbies*)
-      withEndpoints(LobbyRoutes(port, inbound).all)(test(port, inbound))
+      withEndpoints(LobbyRoutes(LobbyService(port, inbound)).all)(test(port, inbound))
 
     "creating and joining a lobby" should:
       "assign a secret to humans and keep bot secret empty" in:
@@ -200,7 +201,7 @@ class LobbyRoutesSpec extends AsyncWordSpec with Matchers with OptionValues with
         )
         withLobbyRoutes(
           List(readyLobby(LobbyStatus.IN_GAME)),
-          StubInboundPort.returning(expectedState)
+          StubGameEnginePort.returning(expectedState)
         ): (_, _) =>
           get(s"$lobbyPath/game", bearer = aliceSecret).map: res =>
             res.code shouldBe StatusCode.Ok
@@ -209,19 +210,19 @@ class LobbyRoutesSpec extends AsyncWordSpec with Matchers with OptionValues with
       "keep lobby IN_GAME and return 500 GAME_RECOVERED when state is recovered from checkpoint" in:
         withLobbyRoutes(
           List(readyLobby(LobbyStatus.IN_GAME)),
-          StubInboundPort.failing(RecoveredGameException(GameException.TableNoWinner))
+          StubGameEnginePort.failing(RecoveredGameException(GameException.TableNoWinner))
         ): (lobbyPort, _) =>
           get(s"$lobbyPath/game", bearer = aliceSecret).map: res =>
             res.code shouldBe StatusCode.InternalServerError
-            res.errorBody shouldBe errorJson(LobbyError.InternalServerError("GAME_RECOVERED"))
+            res.errorBody shouldBe errorJson(ApiError.Internal("GAME_RECOVERED"))
             lobbyPort.currentLobby(defaultLobbyId).value.status shouldBe LobbyStatus.IN_GAME
 
       "reconcile lobby to WAITING and return 500 GAME_ABORTED when recovery aborts the game" in:
         withLobbyRoutes(
           List(readyLobby(LobbyStatus.IN_GAME)),
-          StubInboundPort.failing(AbortedGameException(GameException.CorruptedState("bad")))
+          StubGameEnginePort.failing(AbortedGameException(GameException.CorruptedState("bad")))
         ): (lobbyPort, _) =>
           get(s"$lobbyPath/game", bearer = aliceSecret).map: res =>
             res.code shouldBe StatusCode.InternalServerError
-            res.errorBody shouldBe errorJson(LobbyError.InternalServerError("GAME_ABORTED"))
+            res.errorBody shouldBe errorJson(ApiError.Internal("GAME_ABORTED"))
             lobbyPort.currentLobby(defaultLobbyId).value.status shouldBe LobbyStatus.WAITING

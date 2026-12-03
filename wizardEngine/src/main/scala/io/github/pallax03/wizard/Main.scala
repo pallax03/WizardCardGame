@@ -1,9 +1,9 @@
 package io.github.pallax03.wizard
 
+import scala.concurrent.ExecutionContext
 import scala.concurrent.ExecutionContext.Implicits.global
-import scala.concurrent.{ExecutionContext, Future, Promise}
 
-import io.vertx.core.{AbstractVerticle, Vertx}
+import io.vertx.core.Vertx
 import io.vertx.redis.client.{ProtocolVersion, Redis, RedisOptions}
 
 import io.github.pallax03.wizard.adapters.inbound.bot.BotManagerVerticle
@@ -20,6 +20,7 @@ import io.github.pallax03.wizard.application.services.{
   BotTurnService,
   GameEngineService,
   GameEventDispatcher,
+  LobbyService,
   PlayerSessionService,
   TurnTimerService
 }
@@ -29,7 +30,7 @@ import io.github.pallax03.wizard.util.WizardLogger
 /**
  * Application entry point and hexagonal runtime assembler.
  *
- * Configures the Vert.x runtime and connects Redis-backed adapter implementations to domain ports.
+ * Configures the Vert.x runtime and wires Redis and Prolog adapters to application ports and services.
  * The deployment profile is selected at startup via the `ROLE` environment variable:
  *  - `engine` (default): full game node hosting [[TurnTimerVerticle]] (keyspace-based turn timers),
  *    [[HttpServerVerticle]] (Tapir REST routes + Swagger UI in development), and [[WebSocketsVerticle]]
@@ -55,19 +56,17 @@ object Main:
   private val redisPort: Int = sys.env.getOrElse("REDIS_PORT", "6379").toInt
   private val redisPassword: Option[String] = sys.env.get("REDIS_PASSWORD")
   private val redisPoolSize: Int = sys.env.getOrElse("REDIS_POOL_SIZE", "6").toInt
+  private val isProduction: Boolean =
+    sys.env.getOrElse("APP_ENV", "development").toLowerCase == "production"
   private val role: String = sys.env.getOrElse("ROLE", "engine").toLowerCase
 
   def main(args: Array[String]): Unit =
     val vertx = Vertx.vertx()
+    val redisClient = createRedisClient(vertx)
 
-    val redisOptions = RedisOptions()
-      .setConnectionString(s"redis://$redisHost:$redisPort")
-      .setMaxPoolSize(redisPoolSize)
-      .setPreferredProtocolVersion(ProtocolVersion.RESP2)
-
-    redisPassword.foreach(redisOptions.setPassword)
-
-    val redisClient = Redis.createClient(vertx, redisOptions)
+    val _ = sys.addShutdownHook:
+      redisClient.close()
+      val _ = vertx.close()
 
     val pubSubPort: PubSubPort = RedisPubSubAdapter(redisClient)
     val lobbyStatePort: LobbyStatePort = RedisLobbyStateAdapter(redisClient)
@@ -77,56 +76,56 @@ object Main:
       GameEventDispatcher(pubSubPort, lobbyStatePort, botTaskQueuePort, turnTimerPort)
     val gameStateRepo: GameStateRepository = RedisGameStateAdapter(redisClient)
     val gameEngine: GameEnginePort = GameEngineService(gameStateRepo, gameEvents, turnTimerPort)
-    val aiPort: AIPort = WizardPrologAdapter()
-    val aiService = AIService(aiPort, gameEngine)
+    val aiService = AIService(WizardPrologAdapter(), gameEngine)
 
     role match
       case "bot_worker" =>
         WizardLogger.info(s"Starting as BOT WORKER (redis=$redisHost:$redisPort)")
-        val scheduleDelay: Int => Future[Unit] = delayMs =>
-          val p = Promise[Unit]()
-          vertx.setTimer(delayMs.toLong, _ => p.success(()))
-          p.future
         val botTurnService =
-          BotTurnService(aiService, lobbyStatePort, gameEngine, botTaskQueuePort, scheduleDelay)
-        deploy(vertx, BotManagerVerticle(botTurnService), "bot worker", 0)
+          BotTurnService(aiService, lobbyStatePort, gameEngine, botTaskQueuePort, vertx.delay)
+        vertx.deployOrFail(BotManagerVerticle(botTurnService), "bot worker")
 
-      case _ =>
+      case "engine" =>
         WizardLogger.info(
           s"Starting as ENGINE (http=$httpPort, ws=$wsPort, redis=$redisHost:$redisPort)"
         )
         val turnTimerService = TurnTimerService(turnTimerPort, gameEngine, lobbyStatePort)
-        deploy(
-          vertx,
-          TurnTimerVerticle(turnTimerPort, turnTimerService),
-          "turn timer",
-          0
-        )
-        runHTTPServer(vertx, gameEngine, lobbyStatePort, aiService)
-        runWSServer(vertx, gameEngine, lobbyStatePort, pubSubPort)
+        vertx.deployOrFail(TurnTimerVerticle(turnTimerPort, turnTimerService), "turn timer")
+        deployHttpServer(vertx, gameEngine, lobbyStatePort, aiService)
+        deployWsServer(vertx, gameEngine, lobbyStatePort, pubSubPort)
 
-  private def isProduction: Boolean =
-    sys.env.getOrElse("APP_ENV", "development").toLowerCase == "production"
+      case unknown =>
+        WizardLogger.error(s"Unknown ROLE '$unknown'. Expected 'engine' or 'bot_worker'.")
+        redisClient.close()
+        val _ = vertx.close()
+        sys.exit(1)
 
-  private def runHTTPServer(
+  private def createRedisClient(vertx: Vertx): Redis =
+    val options = RedisOptions()
+      .setConnectionString(s"redis://$redisHost:$redisPort")
+      .setMaxPoolSize(redisPoolSize)
+      .setPreferredProtocolVersion(ProtocolVersion.RESP2)
+    redisPassword.foreach(options.setPassword)
+    Redis.createClient(vertx, options)
+
+  private def deployHttpServer(
       vertx: Vertx,
       gameEngine: GameEnginePort,
       lobbyStatePort: LobbyStatePort,
       aiService: AIService
-  )(using ec: ExecutionContext): Unit =
-    val lobbyRoutes = LobbyRoutes(lobbyStatePort, gameEngine)
-    val actionRoutes = ActionRoutes(lobbyStatePort, gameEngine)
-    val aiRoutes = AIRoutes(lobbyStatePort, aiService)
-    val domainEndpoints = lobbyRoutes.all ++ actionRoutes.all ++ aiRoutes.all
+  )(using ExecutionContext): Unit =
+    val lobbyService = LobbyService(lobbyStatePort, gameEngine)
+    val domainEndpoints =
+      LobbyRoutes(lobbyService).all ++
+        ActionRoutes(lobbyStatePort, gameEngine).all ++
+        AIRoutes(lobbyStatePort, aiService).all
+    val allEndpoints =
+      if isProduction then domainEndpoints
+      else domainEndpoints ++ ApiDocsRoutes(domainEndpoints).all
 
-    val docsEndpoints =
-      if !isProduction then ApiDocsRoutes(domainEndpoints).all
-      else List.empty
+    vertx.deployOrFail(HttpServerVerticle(allEndpoints, httpPort), "HTTP", Some(httpPort))
 
-    val allEndpoints = domainEndpoints ++ docsEndpoints
-    deploy(vertx, HttpServerVerticle(allEndpoints, httpPort), "HTTP", httpPort)
-
-  private def runWSServer(
+  private def deployWsServer(
       vertx: Vertx,
       gameEngine: GameEnginePort,
       lobbyStatePort: LobbyStatePort,
@@ -134,11 +133,8 @@ object Main:
   ): Unit =
     val sessionService = PlayerSessionService(lobbyStatePort, pubSubPort, gameEngine)
     val wsAdapter = VertxWebSocketsAdapter(vertx, pubSubPort, sessionService)
-    deploy(vertx, WebSocketsVerticle(wsAdapter, lobbyStatePort, wsPort), "WebSocket", wsPort)
-
-  private def deploy(vertx: Vertx, verticle: AbstractVerticle, name: String, port: Int): Unit =
-    vertx
-      .deployVerticle(verticle)
-      .onDone: ar =>
-        if ar.succeeded() then WizardLogger.info(s"[$name] deployed (port=$port)")
-        else WizardLogger.error(s"[$name] Deploy FAILED: ${ar.cause().getMessage}", ar.cause())
+    vertx.deployOrFail(
+      WebSocketsVerticle(wsAdapter, lobbyStatePort, wsPort),
+      "WebSocket",
+      Some(wsPort)
+    )

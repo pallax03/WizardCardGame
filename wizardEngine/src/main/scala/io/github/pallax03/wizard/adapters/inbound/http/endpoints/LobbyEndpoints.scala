@@ -1,7 +1,7 @@
 package io.github.pallax03.wizard.adapters.inbound.http.endpoints
 
-import io.github.pallax03.wizard.adapters.inbound.http.{ApiSupport, *}
-import io.github.pallax03.wizard.domain.lobby.{GameConfiguration, LobbyError, LobbyId}
+import io.github.pallax03.wizard.adapters.inbound.http.{ApiError, ApiSupport, *}
+import io.github.pallax03.wizard.domain.lobby.{GameConfiguration, LobbyId}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.domain.model.core.state.PlayerGameState
 import io.github.pallax03.wizard.presentation.domain.lobby.LobbyCodecs.given
@@ -17,11 +17,11 @@ import sttp.tapir.json.circe.*
 object LobbyEndpoints:
 
   /** Shared base for all lobby endpoints: prefix + tag + error mapping. */
-  private val base: Endpoint[Unit, Unit, LobbyError, Unit, Any] =
+  private val base: Endpoint[Unit, Unit, ApiError, Unit, Any] =
     ApiSupport.baseLobbyEndpoint.tag("Lobby")
 
   /** POST - create a new lobby and return the creator's IDs. */
-  val createLobby: Endpoint[Unit, JoinLobbyRequest, LobbyError, AuthLobbyPlayer, Any] =
+  val createLobby: Endpoint[Unit, JoinLobbyRequest, ApiError, AuthLobbyPlayer, Any] =
     base.post
       .summary("Create lobby")
       .description(
@@ -31,7 +31,7 @@ object LobbyEndpoints:
       .out(jsonBody[AuthLobbyPlayer])
 
   /** POST /{lobbyId} - join an existing lobby. */
-  val joinLobby: Endpoint[Unit, (LobbyId, JoinLobbyRequest), LobbyError, AuthLobbyPlayer, Any] =
+  val joinLobby: Endpoint[Unit, (LobbyId, JoinLobbyRequest), ApiError, AuthLobbyPlayer, Any] =
     base.post
       .summary("Join lobby")
       .description("Adds a player (or bot) to an existing lobby identified by lobbyId.")
@@ -40,7 +40,7 @@ object LobbyEndpoints:
       .out(jsonBody[AuthLobbyPlayer])
 
   /** GET /{lobbyId} - retrieve lobby state. */
-  val getLobbyInfo: Endpoint[Unit, LobbyId, LobbyError, LobbyStateResponse, Any] =
+  val getLobbyInfo: Endpoint[Unit, LobbyId, ApiError, LobbyStateResponse, Any] =
     base.get
       .summary("Get lobby info")
       .description("Returns lobbyId and current players. 404 if lobby does not exist.")
@@ -48,11 +48,11 @@ object LobbyEndpoints:
       .out(jsonBody[LobbyStateResponse])
 
   /** Shared secure base for lobby endpoints: requires Bearer token + lobbyId. */
-  private val secureBase: Endpoint[String, LobbyId, LobbyError, Unit, Any] =
+  private val secureBase: Endpoint[String, LobbyId, ApiError, Unit, Any] =
     ApiSupport.secureLobbyEndpoint.tag("Lobby")
 
   /** GET /{lobbyId}/game - retrieve the player's specific game state. */
-  val getPlayerGame: Endpoint[String, LobbyId, LobbyError, PlayerGameState, Any] =
+  val getPlayerGame: Endpoint[String, LobbyId, ApiError, PlayerGameState, Any] =
     secureBase.get
       .summary("Get game state")
       .description("Returns the PlayerGameState tailored for the authenticated player.")
@@ -60,7 +60,7 @@ object LobbyEndpoints:
       .out(jsonBody[PlayerGameState])
 
   /** POST /{lobbyId}/start - start the game for a waiting lobby. */
-  val startGame: Endpoint[String, LobbyId, LobbyError, Unit, Any] =
+  val startGame: Endpoint[String, LobbyId, ApiError, Unit, Any] =
     secureBase.post
       .summary("Start game")
       .description(
@@ -69,14 +69,14 @@ object LobbyEndpoints:
       .in("start")
 
   /** POST /{lobbyId}/pause - pause an active game. */
-  val pauseGame: Endpoint[String, LobbyId, LobbyError, Unit, Any] =
+  val pauseGame: Endpoint[String, LobbyId, ApiError, Unit, Any] =
     secureBase.post
       .summary("Pause game")
       .description("Transitions an IN_GAME lobby to PAUSED.")
       .in("pause")
 
   /** POST /{lobbyId}/return - return to lobby (deletes game). */
-  val returnLobby: Endpoint[String, LobbyId, LobbyError, Unit, Any] =
+  val returnLobby: Endpoint[String, LobbyId, ApiError, Unit, Any] =
     secureBase.post
       .summary("Return to lobby")
       .description(
@@ -86,7 +86,7 @@ object LobbyEndpoints:
 
   /** POST /{lobbyId}/configuration - update the game configuration. */
   val updateConfiguration
-      : Endpoint[String, (LobbyId, GameConfiguration), LobbyError, GameConfiguration, Any] =
+      : Endpoint[String, (LobbyId, GameConfiguration), ApiError, GameConfiguration, Any] =
     secureBase.post
       .summary("Update Game Configuration")
       .description("Updates the game configuration for a waiting or paused lobby.")
@@ -95,7 +95,7 @@ object LobbyEndpoints:
       .out(jsonBody[GameConfiguration])
 
   /** DELETE /{lobbyId} - remove a player. */
-  val removePlayer: Endpoint[String, (LobbyId, PlayerId), LobbyError, Unit, Any] =
+  val removePlayer: Endpoint[String, (LobbyId, PlayerId), ApiError, Unit, Any] =
     secureBase.delete
       .summary("Remove player")
       .description("Removes playerId from lobbyId. Authenticated player must be in the lobby.")
@@ -106,7 +106,7 @@ object LobbyEndpoints:
   val updateBotTone: Endpoint[
     String,
     (LobbyId, PlayerId, UpdateBotToneRequest),
-    LobbyError,
+    ApiError,
     PublicPlayerInfo,
     Any
   ] =

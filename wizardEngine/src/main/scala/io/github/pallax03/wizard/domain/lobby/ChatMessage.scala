@@ -7,6 +7,5 @@ case class ChatMessage(
     playerId: PlayerId,
     text: String,
     destinationId: Option[PlayerId] = None,
-    timestamp: Option[String] = None,
-    `type`: String = "message"
+    timestamp: Option[String] = None
 )

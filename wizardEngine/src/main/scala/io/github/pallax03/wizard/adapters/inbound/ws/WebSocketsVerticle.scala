@@ -6,10 +6,10 @@ import io.vertx.core.http.HttpServerOptions
 import io.vertx.core.{AbstractVerticle, Promise as VertxPromise}
 import io.vertx.ext.web.{Router, RoutingContext}
 
-import io.github.pallax03.wizard.adapters.inbound.http.ApiSupport
+import io.github.pallax03.wizard.adapters.inbound.http.{ApiError, ApiSupport}
 import io.github.pallax03.wizard.application.ports.outbound.LobbyStatePort
 import io.github.pallax03.wizard.domain.lobby.LobbyId
-import io.github.pallax03.wizard.presentation.domain.lobby.LobbyCodecs.given
+import io.github.pallax03.wizard.presentation.http.HttpCodecs.given
 import io.github.pallax03.wizard.presentation.syntax.CodecSyntax.toJson
 import io.github.pallax03.wizard.util.FutureSyntax.*
 
@@ -72,7 +72,8 @@ class WebSocketsVerticle(
                   .subscribeToLobbyEvents(lobbyId, player.id, ws)
                   .fireAndForget("ws subscribe")
               case Success(Left(err)) =>
-                ws.close(ApiSupport.statusCodeFor(err).code.toShort, err.toJson).discard()
+                val apiErr = ApiError.Lobby(err)
+                ws.close(ApiSupport.statusCodeFor(apiErr).code.toShort, apiErr.toJson).discard()
               case _ =>
                 ws.close(StatusCode.InternalServerError.code.toShort, "Internal Server Error")
                   .discard()

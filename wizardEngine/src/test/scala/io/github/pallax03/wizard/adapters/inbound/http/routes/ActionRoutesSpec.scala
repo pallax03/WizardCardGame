@@ -2,7 +2,7 @@ package io.github.pallax03.wizard.adapters.inbound.http.routes
 import scala.concurrent.Future
 
 import io.github.pallax03.wizard.*
-import io.github.pallax03.wizard.adapters.inbound.http.HttpTestDSL
+import io.github.pallax03.wizard.adapters.inbound.http.{ApiError, HttpTestDSL}
 
 import sttp.client4.Backend
 import sttp.model.StatusCode
@@ -25,7 +25,7 @@ class ActionRoutesSpec extends AsyncWordSpec with Matchers with OptionValues wit
     GameException,
     RecoveredGameException
   }
-  import application.ports.outbound.{InMemoryLobbyStatePort, StubInboundPort}
+  import application.ports.{InMemoryLobbyStatePort, StubGameEnginePort}
 
   "ActionRoutes" when:
     val p1 = PlayerId(1)
@@ -38,10 +38,10 @@ class ActionRoutesSpec extends AsyncWordSpec with Matchers with OptionValues wit
         lobby: Lobby = activeLobby,
         actionResult: Either[GameActionError, Unit] = Right(())
     )(
-        test: Backend[Future] ?=> (InMemoryLobbyStatePort, StubInboundPort) => Future[Assertion]
+        test: Backend[Future] ?=> (InMemoryLobbyStatePort, StubGameEnginePort) => Future[Assertion]
     ): Future[Assertion] =
       val lobbyPort = InMemoryLobbyStatePort(lobby)
-      val inbound = StubInboundPort(actionResult = Future.successful(actionResult))
+      val inbound = StubGameEnginePort(actionResult = Future.successful(actionResult))
       withEndpoints(ActionRoutes(lobbyPort, inbound).all)(test(lobbyPort, inbound))
 
     "handling authentication and lobby phase" should:
@@ -49,14 +49,14 @@ class ActionRoutesSpec extends AsyncWordSpec with Matchers with OptionValues wit
         withActionRoutes(): (_, inbound) =>
           postJson(s"$lobbyPath/play", Five of Blue, bearer = "bad").map: res =>
             res.code shouldBe StatusCode.Unauthorized
-            res.errorBody shouldBe errorJson(LobbyError.NotAuthenticated)
+            res.errorBody shouldBe errorJson(ApiError.Lobby(LobbyError.NotAuthenticated))
             inbound.submittedActions shouldBe empty
 
       "reject moves with GamePaused when lobby is not IN_GAME" in:
         withActionRoutes(lobby = activeLobby.copy(status = LobbyStatus.PAUSED)): (_, inbound) =>
           postJson(s"$lobbyPath/choose", Red: Card.Color, bearer = secret).map: res =>
             res.code shouldBe StatusCode.BadRequest
-            res.errorBody shouldBe errorJson(LobbyError.GamePaused)
+            res.errorBody shouldBe errorJson(ApiError.Lobby(LobbyError.GamePaused))
             inbound.submittedActions shouldBe empty
 
     "submitting valid and rejected game actions" should:
@@ -66,7 +66,7 @@ class ActionRoutesSpec extends AsyncWordSpec with Matchers with OptionValues wit
             postJson(s"$lobbyPath/place", 1, bearer = secret).map: res =>
               res.code shouldBe StatusCode.BadRequest
               res.errorBody shouldBe errorJson(
-                LobbyError.GameActionRejected(GameActionError.NotYourTurn(PlayerId(2)))
+                ApiError.ActionRejected(GameActionError.NotYourTurn(PlayerId(2)))
               )
               inbound.submittedActions shouldBe List((defaultLobbyId, GameAction.PlaceBid(p1, 1)))
               lobbyPort.currentLobby(defaultLobbyId).value.players.head.strikes shouldBe 2
@@ -101,10 +101,10 @@ class ActionRoutesSpec extends AsyncWordSpec with Matchers with OptionValues wit
         Future
           .traverse(cases) { (ex, expectedCode) =>
             val lobbyPort = InMemoryLobbyStatePort(activeLobby)
-            val inbound = StubInboundPort(actionResult = Future.failed(ex))
+            val inbound = StubGameEnginePort(actionResult = Future.failed(ex))
             withEndpoints(ActionRoutes(lobbyPort, inbound).all):
               postJson(s"$lobbyPath/play", Ten of Red, bearer = secret).map: res =>
                 res.code shouldBe StatusCode.InternalServerError
-                res.errorBody shouldBe errorJson(LobbyError.InternalServerError(expectedCode))
+                res.errorBody shouldBe errorJson(ApiError.Internal(expectedCode))
           }
           .map(_ => succeed)

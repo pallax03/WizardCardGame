@@ -1,7 +1,7 @@
 package io.github.pallax03.wizard.adapters.inbound.http.endpoints
 
-import io.github.pallax03.wizard.adapters.inbound.http.ApiSupport
-import io.github.pallax03.wizard.domain.lobby.{LobbyError, LobbyId}
+import io.github.pallax03.wizard.adapters.inbound.http.{ApiError, ApiSupport}
+import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.basic.bidding.Bid
 import io.github.pallax03.wizard.domain.model.basic.cards.Card
 import io.github.pallax03.wizard.presentation.domain.model.basic.BiddingCodecs.given
@@ -20,7 +20,7 @@ import sttp.tapir.json.circe.*
  *  - Selecting playable cards ([[bestCard]])
  *
  * All endpoints require Bearer token authentication matching an active player's secret in the lobby
- * and return typed domain representations or mapped [[LobbyError]] responses via [[ApiSupport.errorOutput]].
+ * and return typed domain representations or mapped [[ApiError]] responses via [[ApiSupport.errorOutput]].
  */
 object AIEndpoints:
 
@@ -31,7 +31,7 @@ object AIEndpoints:
       .tag("AI Hint")
 
   /** GET /{lobbyId}/hint/choose - best trump color. */
-  val bestTrump: Endpoint[String, LobbyId, LobbyError, Card.Color, Any] =
+  val bestTrump: Endpoint[String, LobbyId, ApiError, Card.Color, Any] =
     base
       .out(jsonBody[Card.Color])
       .summary("AI hint: best trump")
@@ -39,7 +39,7 @@ object AIEndpoints:
       .in("choose")
 
   /** GET /{lobbyId}/hint/bid - best bid. */
-  val bestBid: Endpoint[String, LobbyId, LobbyError, Bid, Any] =
+  val bestBid: Endpoint[String, LobbyId, ApiError, Bid, Any] =
     base
       .out(jsonBody[Bid])
       .summary("AI hint: best bid")
@@ -47,7 +47,7 @@ object AIEndpoints:
       .in("bid")
 
   /** GET /{lobbyId}/hint/card - best card. */
-  val bestCard: Endpoint[String, LobbyId, LobbyError, Card, Any] =
+  val bestCard: Endpoint[String, LobbyId, ApiError, Card, Any] =
     base
       .out(jsonBody[Card])
       .summary("AI hint: best card")

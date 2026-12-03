@@ -8,7 +8,7 @@ import io.github.pallax03.wizard.application.ports.outbound.{
   GameStateRepository,
   TurnTimerPort
 }
-import io.github.pallax03.wizard.domain.lobby.{GameConfiguration, LobbyId}
+import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.domain.model.core.*
 import io.github.pallax03.wizard.domain.model.core.state.*
@@ -44,15 +44,12 @@ class GameEngineService(
     stateRepo
       .getCheckpoint(lobbyId)
       .flatMap:
-        case Some(GameState.ChoosingTrump(core)) =>
-          recoverCheckpointWithNewRound(lobbyId, core)
-        case Some(GameState.Bidding(core, _, _)) =>
-          recoverCheckpointWithNewRound(lobbyId, core)
-        case Some(GameState.Playing(core, _, _, _, _, _)) =>
-          recoverCheckpointWithNewRound(lobbyId, core)
-        case Some(GameState.Ended(_, _)) =>
-          WizardLogger.warn("Checkpoint contains ended game. Aborting.")
-          abortGame(lobbyId, exception)
+        case Some(state) =>
+          state.coreOpt match
+            case Some(core) => recoverCheckpointWithNewRound(lobbyId, core)
+            case None =>
+              WizardLogger.warn("Checkpoint contains ended game. Aborting.")
+              abortGame(lobbyId, exception)
         case None =>
           WizardLogger.warn("Checkpoint missing. Aborting game.")
           abortGame(lobbyId, exception)
@@ -74,12 +71,15 @@ class GameEngineService(
       _ <- gameEvents.publish(lobbyId, LifecycleEvent.StateRecovered +: engine.events*)
     yield true
 
-  private def abortGame(lobbyId: LobbyId, exception: GameException): Future[Boolean] =
+  private def cancelGame(lobbyId: LobbyId, reason: Option[String]): Future[Unit] =
     for
       _ <- stateRepo.delete(lobbyId)
       _ <- stateRepo.deleteCheckpoint(lobbyId)
-      _ <- gameEvents.publish(lobbyId, LifecycleEvent.GameCancelled(Option(exception.getMessage)))
-    yield false
+      _ <- gameEvents.publish(lobbyId, LifecycleEvent.GameCancelled(reason))
+    yield ()
+
+  private def abortGame(lobbyId: LobbyId, exception: GameException): Future[Boolean] =
+    cancelGame(lobbyId, Option(exception.getMessage)).map(_ => false)
 
   private def commitSideEffects(
       lobbyId: LobbyId,
@@ -116,11 +116,7 @@ class GameEngineService(
     withRecovery(lobbyId):
       stateRepo.get(lobbyId).map(_.map(PlayerGameState.from(_, playerId)))
 
-  override def startGame(
-      lobbyId: LobbyId,
-      players: List[PlayerId],
-      config: GameConfiguration
-  ): Future[Unit] =
+  override def startGame(lobbyId: LobbyId, players: List[PlayerId]): Future[Unit] =
     val initialState = GameEngine.initializeGame(players)
     stateRepo
       .save(lobbyId, initialState.state)
@@ -142,11 +138,7 @@ class GameEngineService(
             Future.failed(GameException.CorruptedState("Game state missing on resume"))
 
   override def deleteGame(lobbyId: LobbyId): Future[Unit] =
-    for
-      _ <- stateRepo.delete(lobbyId)
-      _ <- stateRepo.deleteCheckpoint(lobbyId)
-      _ <- gameEvents.publish(lobbyId, LifecycleEvent.GameCancelled(None))
-    yield ()
+    cancelGame(lobbyId, None)
 
   override def submitAction(
       lobbyId: LobbyId,

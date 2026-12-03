@@ -19,7 +19,7 @@ lazy val integration = (project in file("integration"))
 
 lazy val benchmarks = (project in file("benchmarks"))
   .enablePlugins(QualityPlugin)
-  .dependsOn(root % "compile->compile;compile->test")
+  .dependsOn(root)
   .settings(
     name := "WizardCardGame-benchmarks",
     scalaVersion := Dependencies.scala3,

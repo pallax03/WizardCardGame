@@ -1,84 +1,172 @@
 package io.github.pallax03.wizard.adapters.outbound.prolog
 
-import io.github.pallax03.wizard.adapters.outbound.prolog.PrologEngine
 import io.github.pallax03.wizard.adapters.outbound.prolog.WizardTermMapper.*
 import io.github.pallax03.wizard.domain.lobby.BotsDifficulty
-import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.domain.model.basic.bidding.{Bid, Trick}
 import io.github.pallax03.wizard.domain.model.basic.cards.{Card, Hand}
 import io.github.pallax03.wizard.domain.model.basic.gameplay.{Table, Trump}
+import io.github.pallax03.wizard.domain.model.basic.{PlayerId, Scoreboard}
+import io.github.pallax03.wizard.domain.model.core.state.{GameState, PlayerCoreState}
+import io.github.pallax03.wizard.domain.model.rules.RoundManager.getMaxRound
 
 import alice.tuprolog.{Term, Theory}
 
-/**
- * Low-level Prolog integration engine delegating bot reasoning to the modular tuProlog knowledge base.
- *
- * Supports both a single unified [[WizardPrologEngine.defaultTheory]] (all tiers loaded together)
- * and isolated per-difficulty engines via [[WizardPrologEngine.forDifficulty]] for concurrent bot pools.
- */
+private[prolog] final case class PrologGameContext(
+    roundNumber: Int,
+    maxRounds: Int,
+    turnOrder: List[PlayerId],
+    myPid: PlayerId,
+    scores: List[(PlayerId, Int)]
+)
+
+private[prolog] object PrologGameContext:
+  def from(core: PlayerCoreState, playerId: PlayerId): PrologGameContext =
+    val players = core.playersIds
+    val scores = players.map: pid =>
+      pid -> core.scoreboard(pid).maxByOption(_._1).map(_._2._1).getOrElse(0)
+    PrologGameContext(
+      roundNumber = core.round,
+      maxRounds = getMaxRound(players.size),
+      turnOrder = players,
+      myPid = playerId,
+      scores = scores
+    )
+
+private[prolog] final case class BidQuery(
+    hand: Hand,
+    trump: Trump,
+    seatIndex: Int,
+    bidsPlaced: Int,
+    otherBidsSum: Int,
+    oppBids: List[(PlayerId, Bid)] = Nil
+)
+
+private[prolog] object BidQuery:
+  def from(state: GameState.Bidding[PlayerCoreState]): BidQuery =
+    BidQuery(
+      hand = state.core.hand,
+      trump = state.core.trump,
+      seatIndex = state.bids.size,
+      bidsPlaced = state.bids.size,
+      otherBidsSum = state.bids.total
+    )
+
+private[prolog] final case class PlayQuery(
+    hand: Hand,
+    tablePlays: List[(PlayerId, Card)],
+    trickHistory: List[Table],
+    trump: Trump,
+    myBid: Bid,
+    myTricks: Trick,
+    remainingOpps: List[PlayerId],
+    allOpps: List[OppSnapshot]
+)
+
+private[prolog] object PlayQuery:
+  def from(state: GameState.Playing[PlayerCoreState], playerId: PlayerId): PlayQuery =
+    val hand = state.core.hand
+    val players = state.core.playersIds
+    val tablePlays = state.table.playedCards.map(c => state.table.playerOf(c) -> c)
+    val alreadyPlayedIds = tablePlays.map(_._1).toSet
+    val remainingCount = (players.size - tablePlays.size - 1).max(0)
+
+    val myIdx = players.indexOf(playerId)
+    val rotated = players.drop(myIdx + 1) ++ players.take(myIdx)
+    val remainingOpps = rotated.take(remainingCount)
+    val handSize = hand.toList.size
+
+    val allOpps = rotated.map: pid =>
+      val oppBid = state.bids(pid)
+      val oppTricks = state.tricksWon(pid)
+      val cardsLeft = if alreadyPlayedIds.contains(pid) then (handSize - 1).max(0) else handSize
+      val rel = estimateReliability(state.core.scoreboard, pid, oppBid, oppTricks, cardsLeft)
+      OppSnapshot(pid, oppBid, oppTricks, cardsLeft, rel)
+
+    PlayQuery(
+      hand = hand,
+      tablePlays = tablePlays,
+      trickHistory = state.trickHistory,
+      trump = state.core.trump,
+      myBid = state.bids(playerId),
+      myTricks = state.tricksWon(playerId),
+      remainingOpps = remainingOpps,
+      allOpps = allOpps
+    )
+
+  /**
+   * Computes an opponent's reliability (25..95) directly from their historical round-by-round
+   * bid accuracy in [[Scoreboard]], smoothed with a 2-round prior and penalized if already busted.
+   */
+  private def estimateReliability(
+      scoreboard: Scoreboard,
+      pid: PlayerId,
+      currentBid: Bid,
+      currentTricks: Trick,
+      cardsLeft: Int
+  ): Int =
+    val history = scoreboard(pid).toList.sortBy(_._1)
+    val (_, sumRoundScores) = history.foldLeft((0, 0)):
+      case ((prevScore, acc), (_, (cumScore, _))) =>
+        val delta = cumScore - prevScore
+        val roundSignal =
+          if delta > 0 then 105
+          else
+            val missTricks = (-delta) / 10
+            if missTricks <= 1 then 45
+            else if missTricks == 2 then 15
+            else 0
+        (cumScore, acc + roundSignal)
+
+    val smoothed = (160 + sumRoundScores) / (2 + history.size)
+    val bustedInRound = currentTricks > currentBid || (currentBid - currentTricks) > cardsLeft
+    val adjusted = if bustedInRound then smoothed - 25 else smoothed
+    adjusted.max(25).min(95)
+
+/** Low-level Prolog integration engine delegating bot reasoning to the modular tuProlog knowledge base. */
 class WizardPrologEngine(theory: Theory = WizardPrologEngine.defaultTheory):
   private val prologEngine = PrologEngine.buildEngine(theory)
+
+  private def ctxTerm(ctx: PrologGameContext): String =
+    gameCtxTerm(ctx.roundNumber, ctx.maxRounds, ctx.turnOrder, ctx.myPid, ctx.scores)
+
+  private def bidTerm(q: BidQuery): String =
+    bidStateTerm(q.hand.toList, q.trump, q.seatIndex, q.bidsPlaced, q.otherBidsSum, q.oppBids)
 
   /** Queries `choose_trump/5` for the given difficulty tier. */
   def chooseTrumpColor(
       difficulty: BotsDifficulty,
       hand: Hand,
-      roundNumber: Int,
-      maxRounds: Int,
-      turnOrder: List[PlayerId],
-      myPid: PlayerId,
-      scores: List[(PlayerId, Int)],
+      ctx: PrologGameContext,
       seed: Int
   ): Option[Card.Color] =
     val diffT = difficultyTerm(difficulty)
     val handT = cardsTerm(hand.toList)
-    val ctxT = gameCtxTerm(roundNumber, maxRounds, turnOrder, myPid, scores)
-    query(s"choose_trump($diffT, $handT, $ctxT, $seed, TrumpColor)", "TrumpColor")
+    query(s"choose_trump($diffT, $handT, ${ctxTerm(ctx)}, $seed, TrumpColor)", "TrumpColor")
       .flatMap(term => Card.Color.values.find(colorTerm(_) == normalizeTerm(term)))
 
   /** Queries `place_bid/5` for the given difficulty tier. */
   def placeBid(
       difficulty: BotsDifficulty,
-      hand: Hand,
-      trump: Trump,
-      seatIndex: Int,
-      bidsPlaced: Int,
-      otherBidsSum: Int,
-      oppBids: List[(PlayerId, Bid)],
-      roundNumber: Int,
-      maxRounds: Int,
-      turnOrder: List[PlayerId],
-      myPid: PlayerId,
-      scores: List[(PlayerId, Int)],
+      bidQuery: BidQuery,
+      ctx: PrologGameContext,
       seed: Int
   ): Option[Bid] =
-    val diffT = difficultyTerm(difficulty)
-    val bsT = bidStateTerm(hand.toList, trump, seatIndex, bidsPlaced, otherBidsSum, oppBids)
-    val ctxT = gameCtxTerm(roundNumber, maxRounds, turnOrder, myPid, scores)
-    query(s"place_bid($diffT, $bsT, $ctxT, $seed, Bid)", "Bid")
+    query(
+      s"place_bid(${difficultyTerm(difficulty)}, ${bidTerm(bidQuery)}, ${ctxTerm(ctx)}, $seed, Bid)",
+      "Bid"
+    )
       .flatMap(term => normalizeTerm(term).toIntOption)
 
   /** Queries `adjust_bid/6` for Hook Rule recovery. */
   def adjustBid(
       difficulty: BotsDifficulty,
-      hand: Hand,
-      trump: Trump,
-      seatIndex: Int,
-      bidsPlaced: Int,
-      otherBidsSum: Int,
-      oppBids: List[(PlayerId, Bid)],
+      bidQuery: BidQuery,
+      ctx: PrologGameContext,
       rejectedBid: Bid,
-      roundNumber: Int,
-      maxRounds: Int,
-      turnOrder: List[PlayerId],
-      myPid: PlayerId,
-      scores: List[(PlayerId, Int)],
       seed: Int
   ): Option[Bid] =
-    val bsT = bidStateTerm(hand.toList, trump, seatIndex, bidsPlaced, otherBidsSum, oppBids)
-    val ctxT = gameCtxTerm(roundNumber, maxRounds, turnOrder, myPid, scores)
     query(
-      s"adjust_bid(${difficultyTerm(difficulty)}, $bsT, $ctxT, $rejectedBid, $seed, FinalBid)",
+      s"adjust_bid(${difficultyTerm(difficulty)}, ${bidTerm(bidQuery)}, ${ctxTerm(ctx)}, $rejectedBid, $seed, FinalBid)",
       "FinalBid"
     )
       .flatMap(term => normalizeTerm(term).toIntOption)
@@ -86,36 +174,27 @@ class WizardPrologEngine(theory: Theory = WizardPrologEngine.defaultTheory):
   /** Queries `play_card/5` for the given difficulty tier. */
   def bestCard(
       difficulty: BotsDifficulty,
-      hand: Hand,
-      tablePlays: List[(PlayerId, Card)],
-      trickHistory: List[Table],
-      trump: Trump,
-      myBid: Bid,
-      myTricks: Trick,
-      remainingOpps: List[PlayerId],
-      allOpps: List[OppSnapshot],
-      roundNumber: Int,
-      maxRounds: Int,
-      turnOrder: List[PlayerId],
-      myPid: PlayerId,
-      scores: List[(PlayerId, Int)],
+      playQuery: PlayQuery,
+      ctx: PrologGameContext,
       seed: Int
   ): Option[Card] =
     val psT = playStateTerm(
-      hand = hand.toList,
-      tablePlays = tablePlays,
-      trickHistory = trickHistory,
-      trump = trump,
-      myBid = myBid,
-      myTricks = myTricks,
-      remainingOpps = remainingOpps,
-      allOpps = allOpps
+      hand = playQuery.hand.toList,
+      tablePlays = playQuery.tablePlays,
+      trickHistory = playQuery.trickHistory,
+      trump = playQuery.trump,
+      myBid = playQuery.myBid,
+      myTricks = playQuery.myTricks,
+      remainingOpps = playQuery.remainingOpps,
+      allOpps = playQuery.allOpps
     )
-    val ctxT = gameCtxTerm(roundNumber, maxRounds, turnOrder, myPid, scores)
-    query(s"play_card(${difficultyTerm(difficulty)}, $psT, $ctxT, $seed, BestCard)", "BestCard")
+    query(
+      s"play_card(${difficultyTerm(difficulty)}, $psT, ${ctxTerm(ctx)}, $seed, BestCard)",
+      "BestCard"
+    )
       .flatMap: term =>
         val normalized = normalizeTerm(term)
-        hand.toList.find(cardTerm(_) == normalized)
+        playQuery.hand.toList.find(cardTerm(_) == normalized)
 
   /** Executes a synchronized Prolog query and extracts the requested variable binding. */
   private def query(goal: String, extractTerm: String): Option[Term] =

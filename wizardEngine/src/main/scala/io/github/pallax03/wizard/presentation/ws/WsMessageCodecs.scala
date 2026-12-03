@@ -19,7 +19,7 @@ object WsMessageCodecs:
 
   given Encoder[ChatMessage] = Encoder.instance: m =>
     val base = List(
-      "type" -> Json.fromString(m.`type`),
+      "type" -> Json.fromString("message"),
       "playerId" -> m.playerId.asJson,
       "text" -> Json.fromString(m.text)
     )

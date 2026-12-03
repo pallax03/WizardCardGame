@@ -1,9 +1,9 @@
 package io.github.pallax03.wizard.application.services
 
-import io.github.pallax03.wizard.application.ports.outbound.{
+import io.github.pallax03.wizard.application.ports.{
   InMemoryLobbyStatePort,
   InMemoryPubSubPort,
-  StubInboundPort
+  StubGameEnginePort
 }
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
@@ -22,7 +22,7 @@ class PlayerSessionServiceSpec extends AsyncWordSpec with Matchers with OptionVa
     def harness(lobby: Option[Lobby]) =
       val lobbyPort = lobby.fold(InMemoryLobbyStatePort())(InMemoryLobbyStatePort(_))
       val pubSub = InMemoryPubSubPort()
-      val engine = StubInboundPort()
+      val engine = StubGameEnginePort()
       val service = PlayerSessionService(lobbyPort, pubSub, engine)
       (service, lobbyPort, pubSub, engine)
 

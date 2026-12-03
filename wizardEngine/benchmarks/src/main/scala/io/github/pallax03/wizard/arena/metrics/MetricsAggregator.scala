@@ -1,6 +1,6 @@
-package io.github.pallax03.wizard.application.services.bot.strategy.arena.metrics
+package io.github.pallax03.wizard.arena.metrics
 
-import io.github.pallax03.wizard.application.services.bot.strategy.arena.metrics.MetricsModels.*
+import io.github.pallax03.wizard.arena.metrics.MetricsModels.*
 
 object MetricsAggregator:
   private def ci95(values: Seq[Double]): Double =
@@ -11,7 +11,7 @@ object MetricsAggregator:
       val variance = values.map(v => math.pow(v - mean, 2)).sum / (n - 1)
       1.96 * math.sqrt(variance / n)
 
-  def aggregate(results: Seq[SeatMatchResult]): List[BotBenchmarkStats] =
+  private def aggregate(results: Seq[SeatMatchResult]): List[BotBenchmarkStats] =
     results
       .groupBy(_.name)
       .toList

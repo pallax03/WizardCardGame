@@ -3,12 +3,11 @@ package io.github.pallax03.wizard.application.services
 import scala.collection.mutable
 import scala.concurrent.{Future, Promise}
 
-import io.github.pallax03.wizard.application.ports.outbound.{
+import io.github.pallax03.wizard.application.ports.outbound.{PubSubPort, Subscription}
+import io.github.pallax03.wizard.application.ports.{
   InMemoryBotTaskQueuePort,
   InMemoryLobbyStatePort,
-  InMemoryTurnTimerPort,
-  PubSubPort,
-  Subscription
+  InMemoryTurnTimerPort
 }
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.PlayerId

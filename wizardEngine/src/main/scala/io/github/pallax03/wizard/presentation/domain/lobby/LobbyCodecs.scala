@@ -17,7 +17,7 @@ import sttp.tapir.{Schema, SchemaType}
  * Circe codecs and Tapir schemas for the Lobby domain model.
  *
  * Provides serialization for lobby identifiers, status enums, player records, game configurations,
- * lobby snapshots, and client error responses ([[io.github.pallax03.wizard.domain.lobby.LobbyError]]).
+ * and lobby snapshots.
  */
 object LobbyCodecs:
 
@@ -92,28 +92,3 @@ object LobbyCodecs:
   given Schema[Player] = Schema.derived
   given Schema[GameConfiguration] = Schema.derived
   given Schema[Lobby] = Schema.derived
-
-  given Encoder[LobbyError] = Encoder.instance:
-    case LobbyError.GameActionRejected(err) =>
-      Json.obj("code" -> Json.fromString(err.productPrefix))
-    case LobbyError.IAHintError(code)         => Json.obj("code" -> Json.fromString(code))
-    case LobbyError.InternalServerError(code) => Json.obj("code" -> Json.fromString(code))
-    case LobbyError.ConfigurationInvalid(err) =>
-      Json.obj(
-        "code" -> Json.fromString(err.productPrefix),
-        "min" -> Json.fromInt(err.min),
-        "max" -> Json.fromInt(err.max)
-      )
-    case err => Json.obj("code" -> Json.fromString(err.productPrefix))
-  given Decoder[LobbyError] = Decoder.instance: _ =>
-    Right(null.asInstanceOf[LobbyError])
-
-  private case class ErrorResponse(code: String)
-  private case class BoundsErrorResponse(code: String, min: Int, max: Int)
-
-  given Schema[LobbyError] = Schema(
-    SchemaType.SCoproduct[LobbyError](
-      List(Schema.derived[ErrorResponse], Schema.derived[BoundsErrorResponse]),
-      None
-    )(_ => None)
-  ).name(Schema.SName("LobbyError"))

@@ -104,5 +104,5 @@ class RedisLobbyStateAdapterSpec extends AsyncWordSpec with Matchers with Either
           Right(((), lobby.copy(status = LobbyStatus.PAUSED), None))
         )
         .map: result =>
-          result shouldBe Left(LobbyError.InternalServerError("CAS_CONFLICT"))
+          result shouldBe Left(LobbyError.ConcurrentModification)
           redis.commands.count(_._1 == Command.EVAL) shouldBe RedisSupport.MaxRetries

@@ -10,14 +10,18 @@ import org.scalatest.wordspec.AnyWordSpec
 class HttpCodecsSpec extends AnyWordSpec with Matchers:
 
   import HttpCodecs.given
+  import io.github.pallax03.wizard.application.services.AIError
   import io.github.pallax03.wizard.domain.lobby.{
     BotTone,
     BotsDifficulty,
+    ConfigurationErrors,
     GameConfiguration,
+    LobbyError,
     LobbyId,
     LobbyStatus
   }
   import io.github.pallax03.wizard.domain.model.basic.PlayerId
+  import io.github.pallax03.wizard.domain.model.core.GameActionError
 
   "HttpCodecs" should:
     "encode and decode AuthLobbyPlayer correctly" in:
@@ -81,3 +85,17 @@ class HttpCodecsSpec extends AnyWordSpec with Matchers:
       val jsonString = state.toJson
       jsonString shouldBe """{"lobbyId":"uuid-1234","status":"WAITING","players":[{"id":1,"name":"Alice","difficulty":null,"isOnline":true,"strikes":0,"isAfkReplacement":false}],"configuration":{"timer":30,"maxStrikes":2},"createdAt":123456789}"""
       jsonString.decodeAs[LobbyStateResponse].value shouldBe state
+
+    "encode ApiError variants with identical wire JSON" in:
+      val p1 = PlayerId(1)
+      (ApiError.Lobby(LobbyError.Full): ApiError).toJson shouldBe """{"code":"Full"}"""
+      (ApiError.Lobby(LobbyError.ConcurrentModification): ApiError).toJson shouldBe
+        """{"code":"CAS_CONFLICT"}"""
+      (ApiError.Lobby(
+        LobbyError.ConfigurationInvalid(ConfigurationErrors.TimerNotValid)
+      ): ApiError).toJson shouldBe
+        """{"code":"TimerNotValid","min":15,"max":90}"""
+      (ApiError.ActionRejected(GameActionError.NotYourTurn(p1)): ApiError).toJson shouldBe
+        """{"code":"NotYourTurn"}"""
+      (ApiError.AIHint(AIError.NoHintFound): ApiError).toJson shouldBe """{"code":"NoHintFound"}"""
+      (ApiError.Internal("REDIS_DOWN"): ApiError).toJson shouldBe """{"code":"REDIS_DOWN"}"""

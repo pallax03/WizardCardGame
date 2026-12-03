@@ -5,9 +5,8 @@ import scala.concurrent.Future
 
 import io.circe.{Decoder, Encoder}
 
-import io.github.pallax03.wizard.adapters.inbound.http.ApiSupport
-import io.github.pallax03.wizard.domain.lobby.LobbyError
-import io.github.pallax03.wizard.presentation.domain.lobby.LobbyCodecs.given
+import io.github.pallax03.wizard.adapters.inbound.http.{ApiError, ApiSupport}
+import io.github.pallax03.wizard.presentation.http.HttpCodecs.given
 import io.github.pallax03.wizard.presentation.syntax.CodecSyntax.*
 
 import sttp.client4.*
@@ -28,7 +27,7 @@ trait HttpTestDSL extends EitherValues:
 
   private def uri(path: String): Uri = Uri.unsafeParse(s"http://test$path")
 
-  def errorJson(error: LobbyError): String = error.toJson
+  def errorJson(error: ApiError): String = error.toJson
 
   extension (res: HttpResponse)
     def bodyAs[A: Decoder]: A = res.body.value.decodeAs[A].value
