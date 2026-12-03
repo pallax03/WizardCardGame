@@ -1,6 +1,7 @@
 package io.github.pallax03.wizard.adapters.outbound.prolog
 
 import io.github.pallax03.wizard.application.ports.outbound.StubInboundPort
+import io.github.pallax03.wizard.application.services.ai.AIService
 import io.github.pallax03.wizard.domain.lobby.defaultLobbyId
 import io.github.pallax03.wizard.domain.model.basic.*
 import io.github.pallax03.wizard.domain.model.basic.bidding.{Bids, Tricks}
@@ -37,8 +38,8 @@ class WizardPrologAdapterIntegrationSpec extends AsyncWordSpec with Matchers wit
 
     def adapterFor(
         state: io.github.pallax03.wizard.domain.model.core.state.PlayerGameState
-    ): WizardPrologAdapter =
-      WizardPrologAdapter(StubInboundPort.returning(state), sharedEngine, () => 42)
+    ): AIService =
+      AIService(WizardPrologAdapter(sharedEngine, () => 42), StubInboundPort.returning(state))
 
     "in ChoosingTrump phase" should:
       "suggest a valid trump color" in:

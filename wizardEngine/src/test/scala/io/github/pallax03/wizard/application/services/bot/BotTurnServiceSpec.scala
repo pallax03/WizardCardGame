@@ -3,6 +3,7 @@ import scala.collection.mutable
 import scala.concurrent.Future
 
 import io.github.pallax03.wizard.application.ports.outbound.*
+import io.github.pallax03.wizard.application.services.ai.AIService
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.*
 import io.github.pallax03.wizard.domain.model.basic.bidding.Bids
@@ -28,7 +29,7 @@ class BotTurnServiceSpec extends AsyncWordSpec with Matchers:
   ): BotTurnService =
     val lobbyPort = lobby.fold(InMemoryLobbyStatePort())(InMemoryLobbyStatePort(_))
     BotTurnService(
-      StubAIPort(inbound, bid = Some(1)),
+      AIService(StubAIPort(bid = Some(1)), inbound),
       lobbyPort,
       inbound,
       taskQueue,

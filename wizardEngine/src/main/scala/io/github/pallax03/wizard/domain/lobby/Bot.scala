@@ -3,7 +3,6 @@ package io.github.pallax03.wizard.domain.lobby
 import io.github.pallax03.wizard.domain.model.events.WizardEvent
 
 /** Defines the AI reasoning strategy assigned to automated bot players. */
-/** Based on [[io.github.pallax03.wizard.application.services.bot.strategy.PrologBotStrategy]]. */
 enum BotsDifficulty:
   case Dumb, Hard, Impossible
 

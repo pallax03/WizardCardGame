@@ -141,27 +141,34 @@ class InMemoryInboundPort extends GameEnginePort:
 
 /** In-memory [[AIPort]] test double returning fixed hints for each matching game phase. */
 class StubAIPort(
-    inbound: GameEnginePort,
     trump: Option[Card.Color] = None,
     bid: Option[Bid] = None,
+    adjustedBid: Option[Bid] = None,
     card: Option[Card] = None
-) extends AIPort(inbound):
-  override protected def chooseTrump(
+) extends AIPort:
+  override def chooseTrump(
       state: GameState.ChoosingTrump[PlayerCoreState],
       playerId: PlayerId,
-      difficulty: io.github.pallax03.wizard.domain.lobby.BotsDifficulty
+      difficulty: BotsDifficulty
   ): Option[Card.Color] = trump
 
-  override protected def computeBid(
+  override def computeBid(
       state: GameState.Bidding[PlayerCoreState],
       playerId: PlayerId,
-      difficulty: io.github.pallax03.wizard.domain.lobby.BotsDifficulty
+      difficulty: BotsDifficulty
   ): Option[Bid] = bid
 
-  override protected def computeCard(
+  override def adjustBid(
+      state: GameState.Bidding[PlayerCoreState],
+      playerId: PlayerId,
+      difficulty: BotsDifficulty,
+      rejectedBid: Bid
+  ): Option[Bid] = adjustedBid
+
+  override def computeCard(
       state: GameState.Playing[PlayerCoreState],
       playerId: PlayerId,
-      difficulty: io.github.pallax03.wizard.domain.lobby.BotsDifficulty
+      difficulty: BotsDifficulty
   ): Option[Card] = card
 
 /** In-memory [[PubSubPort]] test double recording published messages and supporting local subscriptions. */

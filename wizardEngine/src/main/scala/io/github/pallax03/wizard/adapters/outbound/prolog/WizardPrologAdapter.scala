@@ -3,7 +3,6 @@ package io.github.pallax03.wizard.adapters.outbound.prolog
 import scala.util.Random
 
 import io.github.pallax03.wizard.adapters.outbound.prolog.WizardTermMapper.OppSnapshot
-import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
 import io.github.pallax03.wizard.application.ports.outbound.AIPort
 import io.github.pallax03.wizard.domain.lobby.BotsDifficulty
 import io.github.pallax03.wizard.domain.model.basic.bidding.{Bid, Trick}
@@ -22,13 +21,12 @@ import io.github.pallax03.wizard.domain.model.rules.RoundManager.getMaxRound
  * @param seedSupplier Deterministic or random seed generator for controlled stochasticity.
  */
 class WizardPrologAdapter(
-    inboundPort: GameEnginePort,
     engine: WizardPrologEngine = WizardPrologEngine(),
     seedSupplier: () => Int = () => Random.nextInt()
-) extends AIPort(inboundPort):
+) extends AIPort:
 
   /** @inheritdoc */
-  override protected def chooseTrump(
+  override def chooseTrump(
       state: GameState.ChoosingTrump[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty
@@ -46,7 +44,7 @@ class WizardPrologAdapter(
     )
 
   /** @inheritdoc */
-  override protected def computeBid(
+  override def computeBid(
       state: GameState.Bidding[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty
@@ -69,7 +67,7 @@ class WizardPrologAdapter(
     )
 
   /** @inheritdoc */
-  override protected def adjustBid(
+  override def adjustBid(
       state: GameState.Bidding[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty,
@@ -94,7 +92,7 @@ class WizardPrologAdapter(
     )
 
   /** @inheritdoc */
-  override protected def computeCard(
+  override def computeCard(
       state: GameState.Playing[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty

@@ -1,20 +1,24 @@
 package io.github.pallax03.wizard.application.services.bot.strategy.arena.runner
 
+import scala.concurrent.{ExecutionContext, Future}
+
 import io.github.pallax03.wizard.adapters.outbound.prolog.{
   TrackingPrologAdapter,
   WizardPrologEngine
 }
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
-import io.github.pallax03.wizard.application.services.bot.strategy.{BotStrategy, PrologBotStrategy}
-import io.github.pallax03.wizard.domain.lobby.BotsDifficulty
+import io.github.pallax03.wizard.application.services.ai.AIService
+import io.github.pallax03.wizard.domain.lobby.{BotsDifficulty, LobbyId}
+import io.github.pallax03.wizard.domain.model.core.GameAction
+import io.github.pallax03.wizard.domain.model.events.InvitationEvent
 
 final case class SeatInstance(
-    strategy: BotStrategy,
+    resolveInvitation: (LobbyId, InvitationEvent) => Future[GameAction],
     decisions: () => Int = () => 0,
     fallbacks: () => Int = () => 0
 )
 
-final case class ArenaSeat(name: String, instantiate: GameEnginePort => SeatInstance)
+final case class ArenaSeat(name: String, instantiate: (GameEnginePort, ExecutionContext) => SeatInstance)
 
 object ArenaSeat:
   def dumb: ArenaSeat = createBot(BotsDifficulty.Dumb)
@@ -27,10 +31,12 @@ object ArenaSeat:
     val localEngine = ThreadLocal.withInitial(() => WizardPrologEngine())
     ArenaSeat(
       difficulty.toString.toLowerCase,
-      inbound =>
-        val adapter = new TrackingPrologAdapter(inbound, localEngine.get())
+      (inbound, ec) =>
+        given ExecutionContext = ec
+        val adapter = new TrackingPrologAdapter(localEngine.get())
+        val aiService = AIService(adapter, inbound)
         SeatInstance(
-          new PrologBotStrategy(adapter, difficulty),
+          (lobbyId, inv) => aiService.resolveBotInvitation(lobbyId, inv, difficulty),
           () => adapter.decisions,
           () => adapter.fallbacks
         )

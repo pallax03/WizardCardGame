@@ -15,6 +15,7 @@ import io.github.pallax03.wizard.adapters.outbound.prolog.WizardPrologAdapter
 import io.github.pallax03.wizard.adapters.outbound.redis.*
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
 import io.github.pallax03.wizard.application.ports.outbound.*
+import io.github.pallax03.wizard.application.services.ai.AIService
 import io.github.pallax03.wizard.application.services.bot.BotTurnService
 import io.github.pallax03.wizard.application.services.timer.TurnTimerService
 import io.github.pallax03.wizard.util.FutureSyntax.*
@@ -68,7 +69,8 @@ object Main:
     val gameEvents: GameEventPort = RedisOutboundAdapter(pubSubPort, redisClient, lobbyStatePort)
     val recoveryPort: GameRecoveryPort = RedisGameRecoveryAdapter(redisClient, gameEvents)
     val gameEngine: GameEnginePort = RedisInboundAdapter(redisClient, gameEvents, recoveryPort)
-    val aiPort: AIPort = WizardPrologAdapter(gameEngine)
+    val aiPort: AIPort = WizardPrologAdapter()
+    val aiService = AIService(aiPort, gameEngine)
 
     role match
       case "bot_worker" =>
@@ -79,7 +81,7 @@ object Main:
           vertx.setTimer(delayMs.toLong, _ => p.success(()))
           p.future
         val botTurnService =
-          BotTurnService(aiPort, lobbyStatePort, gameEngine, botTaskQueuePort, scheduleDelay)
+          BotTurnService(aiService, lobbyStatePort, gameEngine, botTaskQueuePort, scheduleDelay)
         deploy(vertx, BotManagerVerticle(botTurnService), "bot worker", 0)
 
       case _ =>
@@ -94,7 +96,7 @@ object Main:
           "turn timer",
           0
         )
-        runHTTPServer(vertx, gameEngine, lobbyStatePort, aiPort)
+        runHTTPServer(vertx, gameEngine, lobbyStatePort, aiService)
         runWSServer(vertx, gameEngine, lobbyStatePort, pubSubPort)
 
   private def isProduction: Boolean =
@@ -104,11 +106,11 @@ object Main:
       vertx: Vertx,
       gameEngine: GameEnginePort,
       lobbyStatePort: LobbyStatePort,
-      aiPort: AIPort
+      aiService: AIService
   )(using ec: ExecutionContext): Unit =
     val lobbyRoutes = LobbyRoutes(lobbyStatePort, gameEngine)
     val actionRoutes = ActionRoutes(lobbyStatePort, gameEngine)
-    val aiRoutes = AIRoutes(lobbyStatePort, aiPort)
+    val aiRoutes = AIRoutes(lobbyStatePort, aiService)
     val domainEndpoints = lobbyRoutes.all ++ actionRoutes.all ++ aiRoutes.all
 
     val docsEndpoints =

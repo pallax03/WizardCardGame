@@ -1,118 +1,37 @@
 package io.github.pallax03.wizard.application.ports.outbound
 
-import scala.concurrent.ExecutionContext.Implicits.global
-import scala.concurrent.Future
-
-import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
-import io.github.pallax03.wizard.domain.lobby.{AIError, BotsDifficulty, LobbyId}
+import io.github.pallax03.wizard.domain.lobby.BotsDifficulty
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.domain.model.basic.bidding.Bid
 import io.github.pallax03.wizard.domain.model.basic.cards.Card
-import io.github.pallax03.wizard.domain.model.core.state.{
-  GameState,
-  PlayerCoreState,
-  PlayerGameState
-}
-import io.github.pallax03.wizard.domain.model.core.{
-  AbortedGameException,
-  GameException,
-  RecoveredGameException
-}
-import io.github.pallax03.wizard.domain.model.rules.BiddingRules.*
-import io.github.pallax03.wizard.domain.model.rules.TableRules.legalCards
+import io.github.pallax03.wizard.domain.model.core.state.{GameState, PlayerCoreState}
 
 /**
- * Service port for AI decision-making and bot strategy evaluation.
- *
- * Employs a template pattern: queries [[PlayerGameState]] through [[GameEnginePort]], verifies
- * that the game is in the appropriate phase, enforces domain safety invariants (Hook Rule
- * compliance via `adjustBid`, single-legal-card short-circuit, and move legality filtering),
- * and delegates strategic inference to concrete engine implementations.
+ * Pure synchronous outbound port for AI decision-making on an already-loaded [[GameState]].
  */
-trait AIPort(val inboundPort: GameEnginePort):
+trait AIPort:
 
-  private def onRunningPhase[T](lobbyId: LobbyId)(playerId: PlayerId)(
-      phaseLogic: PartialFunction[PlayerGameState, T]
-  ): Future[Either[AIError, T]] =
-    inboundPort
-      .getState(lobbyId, playerId)
-      .map:
-        case Some(state) =>
-          phaseLogic
-            .andThen(Right(_))
-            .applyOrElse(
-              state,
-              _ => Left(AIError.InvalidPhase(state))
-            )
-        case None => Left(AIError.GameNotFound)
-      .recover:
-        case _: GameException | _: AbortedGameException | _: RecoveredGameException =>
-          Left(AIError.NoHintFound)
-
-  protected def chooseTrump(
+  def chooseTrump(
       state: GameState.ChoosingTrump[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty
   ): Option[Card.Color]
 
-  protected def computeBid(
+  def computeBid(
       state: GameState.Bidding[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty
   ): Option[Bid]
 
-  protected def adjustBid(
+  def adjustBid(
       state: GameState.Bidding[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty,
       rejectedBid: Bid
   ): Option[Bid] = None
 
-  protected def computeCard(
+  def computeCard(
       state: GameState.Playing[PlayerCoreState],
       playerId: PlayerId,
       difficulty: BotsDifficulty
   ): Option[Card]
-
-  /**
-   * Evaluates the optimal trump color when a Wizard card is revealed as the trump at round start.
-   *
-   * @param playerId dealer responsible for selecting the trump color.
-   */
-  final def resolvedTrumpColor(
-      lobbyId: LobbyId,
-      playerId: PlayerId,
-      difficulty: BotsDifficulty = BotsDifficulty.Impossible
-  ): Future[Either[AIError, Option[Card.Color]]] =
-    onRunningPhase(lobbyId)(playerId):
-      case state: GameState.ChoosingTrump[PlayerCoreState] =>
-        chooseTrump(state, playerId, difficulty)
-
-  /** Evaluates the optimal rule-compliant bid for the current round. */
-  final def placeBid(
-      lobbyId: LobbyId,
-      playerId: PlayerId,
-      difficulty: BotsDifficulty = BotsDifficulty.Impossible
-  ): Future[Either[AIError, Option[Bid]]] =
-    onRunningPhase(lobbyId)(playerId):
-      case state: GameState.Bidding[PlayerCoreState] =>
-        val round = state.core.round
-        val playersCount = state.core.playersIds.size
-        computeBid(state, playerId, difficulty).flatMap: bid =>
-          bid.validateBid(round, state.bids, playersCount) match
-            case Right(_) => Some(bid)
-            case Left(_) =>
-              adjustBid(state, playerId, difficulty, bid)
-                .filter(_.validateBid(round, state.bids, playersCount).isRight)
-
-  /** Selects the optimal legal card to play given current table plays, trick history, and trump suit. */
-  final def bestCard(
-      lobbyId: LobbyId,
-      playerId: PlayerId,
-      difficulty: BotsDifficulty = BotsDifficulty.Impossible
-  ): Future[Either[AIError, Option[Card]]] =
-    onRunningPhase(lobbyId)(playerId):
-      case state: GameState.Playing[PlayerCoreState] =>
-        val legal = state.core.hand.legalCards(state.table)
-        if legal.size == 1 then legal.headOption
-        else computeCard(state, playerId, difficulty).filter(legal.contains)

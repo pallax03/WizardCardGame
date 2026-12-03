@@ -5,6 +5,7 @@ import scala.concurrent.Future
 import io.github.pallax03.wizard.*
 import io.github.pallax03.wizard.adapters.inbound.http.HttpTestDSL
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.services.ai.AIService
 
 import sttp.client4.Backend
 import sttp.model.StatusCode
@@ -50,7 +51,7 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
         bid: Option[Bid] = Some(1),
         card: Option[Card] = Some(Five of Blue)
     )(test: Backend[Future] ?=> Future[Assertion]): Future[Assertion] =
-      withEndpoints(AIRoutes(lobbyPort, StubAIPort(inbound, trump, bid, card)).all)(test)
+      withEndpoints(AIRoutes(lobbyPort, AIService(StubAIPort(trump, bid, card = card), inbound)).all)(test)
 
     "serving authenticated hint queries" should:
       "return 200 with AI suggestions for each matching phase" in:

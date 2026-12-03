@@ -8,7 +8,7 @@ import cats.syntax.all.*
 
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
 import io.github.pallax03.wizard.application.ports.outbound.*
-import io.github.pallax03.wizard.application.services.bot.strategy.BotStrategy
+import io.github.pallax03.wizard.application.services.ai.AIService
 import io.github.pallax03.wizard.domain.lobby.{BotTask, LobbyId}
 import io.github.pallax03.wizard.domain.model.core.GameAction
 import io.github.pallax03.wizard.domain.model.events.InvitationEvent
@@ -19,7 +19,7 @@ import io.github.pallax03.wizard.util.WizardLogger
  * dependencies.
  */
 class BotTurnService(
-    aiPort: AIPort,
+    aiService: AIService,
     lobbyStatePort: LobbyStatePort,
     gameEngine: GameEnginePort,
     taskQueuePort: BotTaskQueuePort,
@@ -66,7 +66,7 @@ class BotTurnService(
         lobby <- OptionT(lobbyStatePort.getLobby(lobbyId).map(_.toOption))
         player <- OptionT.fromOption[Future](lobby.players.find(_.id == inv.destinationId))
         diff <- OptionT.fromOption[Future](player.bot.map(_.difficulty))
-        action <- OptionT.liftF(BotStrategy(diff, aiPort).resolveInvitation(lobbyId, inv))
+        action <- OptionT.liftF(aiService.resolveBotInvitation(lobbyId, inv, diff))
       yield action).value
 
     actionOptF
