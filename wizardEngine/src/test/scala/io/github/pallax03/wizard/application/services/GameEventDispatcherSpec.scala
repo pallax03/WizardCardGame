@@ -26,6 +26,8 @@ class GameEventDispatcherSpec extends AsyncWordSpec with Matchers:
     private val waiters = mutable.Queue.empty[Promise[(LobbyId, WizardEvent, Promise[Unit])]]
 
     override def publish(channel: String, jsonMessage: String): Future[Unit] = Future.unit
+    override def publishPresence(lobbyId: LobbyId): Future[Unit] = Future.unit
+    override def publishChat(lobbyId: LobbyId, msg: ChatMessage): Future[Unit] = Future.unit
 
     override def publishGameEvent(lobbyId: LobbyId, event: WizardEvent): Future[Unit] =
       val promise = Promise[Unit]()

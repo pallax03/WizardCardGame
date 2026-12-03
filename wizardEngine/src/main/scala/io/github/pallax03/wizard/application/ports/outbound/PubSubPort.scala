@@ -2,7 +2,7 @@ package io.github.pallax03.wizard.application.ports.outbound
 
 import scala.concurrent.{ExecutionContext, Future}
 
-import io.github.pallax03.wizard.domain.lobby.LobbyId
+import io.github.pallax03.wizard.domain.lobby.{ChatMessage, LobbyId}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.domain.model.events.WizardEvent
 
@@ -23,6 +23,12 @@ trait PubSubPort:
 
   /** Publishes a domain [[WizardEvent]] to the lobby broadcast or player-scoped unicast channel. */
   def publishGameEvent(lobbyId: LobbyId, event: WizardEvent): Future[Unit]
+
+  /** Notifies timer/presence listeners that a player's online status changed in the lobby. */
+  def publishPresence(lobbyId: LobbyId): Future[Unit]
+
+  /** Publishes a [[ChatMessage]] to the lobby broadcast or player-scoped unicast channel. */
+  def publishChat(lobbyId: LobbyId, msg: ChatMessage): Future[Unit]
 
   /** Subscribes an event callback to a broker channel, returning a cancellable [[Subscription]]. */
   def subscribe(channel: String, onMessage: String => Unit): Future[Subscription]

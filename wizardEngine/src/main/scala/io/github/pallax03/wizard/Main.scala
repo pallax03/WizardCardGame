@@ -20,6 +20,7 @@ import io.github.pallax03.wizard.application.services.{
   BotTurnService,
   GameEngineService,
   GameEventDispatcher,
+  PlayerSessionService,
   TurnTimerService
 }
 import io.github.pallax03.wizard.util.FutureSyntax.*
@@ -131,7 +132,8 @@ object Main:
       lobbyStatePort: LobbyStatePort,
       pubSubPort: PubSubPort
   ): Unit =
-    val wsAdapter = VertxWebSocketsAdapter(vertx, pubSubPort, lobbyStatePort, gameEngine)
+    val sessionService = PlayerSessionService(lobbyStatePort, pubSubPort, gameEngine)
+    val wsAdapter = VertxWebSocketsAdapter(vertx, pubSubPort, sessionService)
     deploy(vertx, WebSocketsVerticle(wsAdapter, lobbyStatePort, wsPort), "WebSocket", wsPort)
 
   private def deploy(vertx: Vertx, verticle: AbstractVerticle, name: String, port: Int): Unit =

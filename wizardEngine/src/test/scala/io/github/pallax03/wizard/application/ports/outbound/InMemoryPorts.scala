@@ -177,10 +177,14 @@ class StubAIPort(
 class InMemoryPubSubPort extends PubSubPort:
   private val _published = mutable.ListBuffer.empty[(String, String)]
   private val _publishedGameEvents = mutable.ListBuffer.empty[(LobbyId, WizardEvent)]
+  private val _publishedPresences = mutable.ListBuffer.empty[LobbyId]
+  private val _publishedChats = mutable.ListBuffer.empty[(LobbyId, ChatMessage)]
   private val subscribers = mutable.Map.empty[String, mutable.ListBuffer[String => Unit]]
 
   def published: List[(String, String)] = _published.toList
   def publishedGameEvents: List[(LobbyId, WizardEvent)] = _publishedGameEvents.toList
+  def publishedPresences: List[LobbyId] = _publishedPresences.toList
+  def publishedChats: List[(LobbyId, ChatMessage)] = _publishedChats.toList
 
   override def publish(channel: String, jsonMessage: String): Future[Unit] =
     _published.addOne((channel, jsonMessage))
@@ -189,6 +193,14 @@ class InMemoryPubSubPort extends PubSubPort:
 
   override def publishGameEvent(lobbyId: LobbyId, event: WizardEvent): Future[Unit] =
     _publishedGameEvents.addOne((lobbyId, event))
+    Future.unit
+
+  override def publishPresence(lobbyId: LobbyId): Future[Unit] =
+    _publishedPresences.addOne(lobbyId)
+    Future.unit
+
+  override def publishChat(lobbyId: LobbyId, msg: ChatMessage): Future[Unit] =
+    _publishedChats.addOne((lobbyId, msg))
     Future.unit
 
   override def subscribe(channel: String, onMessage: String => Unit): Future[Subscription] =
