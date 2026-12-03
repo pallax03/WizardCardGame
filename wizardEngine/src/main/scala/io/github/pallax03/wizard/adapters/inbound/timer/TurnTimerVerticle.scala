@@ -17,7 +17,8 @@ class TurnTimerVerticle(
 
     turnTimerPort
       .subscribeExpirations(
-        (lobbyId, playerId) => service.handleTurnTimeout(lobbyId, playerId).fireAndForget("turn timeout"),
+        (lobbyId, playerId) =>
+          service.handleTurnTimeout(lobbyId, playerId).fireAndForget("turn timeout"),
         lobbyId => service.handleDisconnectTimeout(lobbyId).fireAndForget("disconnect timeout")
       )
       .fireAndForget("timer keyspace subscribe")

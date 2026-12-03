@@ -3,13 +3,18 @@ package io.github.pallax03.wizard.adapters.outbound.redis
 import scala.concurrent.{ExecutionContext, Future}
 
 import cats.syntax.all.*
+
 import io.circe.Codec
 import io.circe.generic.semiauto.deriveCodec
 
 import io.vertx.redis.client.{Command, Redis, Request}
 
 import io.github.pallax03.wizard.adapters.ChannelsKeys
-import io.github.pallax03.wizard.application.ports.outbound.{PubSubPort, Subscription, TurnTimerPort}
+import io.github.pallax03.wizard.application.ports.outbound.{
+  PubSubPort,
+  Subscription,
+  TurnTimerPort
+}
 import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.presentation.domain.lobby.LobbyCodecs.given
