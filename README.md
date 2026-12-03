@@ -9,7 +9,7 @@ This project implements a multiplayer version of the **Wizard** card game. It fe
   - **tuProlog (2p-core)**: Logic programming engine used to implement and evaluate the game's core rules.
   - **Tapir**: Defines HTTP endpoints and auto-generates the Swagger documentation.
   - **Roles**: Can be instantiated as the main `engine` (handling WS/HTTP) or as a `bot_worker` (handling AI logic autonomously).
-- Frontend (`./application`): Client-side web application built with **Next.js**
+- Frontend (`./app`): Client-side web application built with **Next.js**
 - Infrastructure
   - **Redis**: Used as an in-memory datastore and Pub/Sub message broker to sync state between the Engine and the Bot Workers.
   - **Caddy**: Lightweight reverse proxy to efficiently route traffic to the Frontend, API, and WebSockets.
@@ -55,7 +55,7 @@ Navigate to the `wizardEngine` directory and use `sbt`:
   ```
 
 **3. Frontend (Next.js)**
-Navigate to the `application` directory and use `npm`:
+Navigate to the `app` directory and use `npm`:
 ```bash
 npm install
 npm run dev

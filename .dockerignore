@@ -5,9 +5,9 @@
 node_modules
 **/node_modules
 wizardEngine
-application/.next
-application/out
-application/tsconfig.tsbuildinfo
+app/.next
+app/out
+app/tsconfig.tsbuildinfo
 *.md
 .env
 .env.*
