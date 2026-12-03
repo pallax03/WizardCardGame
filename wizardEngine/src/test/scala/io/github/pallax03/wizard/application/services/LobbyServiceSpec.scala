@@ -99,3 +99,38 @@ class LobbyServiceSpec extends AsyncWordSpec with Matchers with EitherValues wit
           r2 shouldBe Right(())
           inbound.deletedGames shouldBe List(defaultLobbyId)
           waitingPort.currentLobby(defaultLobbyId) shouldBe None
+
+    "managing players, lobby info, pause, configuration, and bot tone" should:
+      "assign a secret to humans and keep bot secret empty on addPlayer" in:
+        val lobbyPort = InMemoryLobbyStatePort()
+        val service = LobbyService(lobbyPort, StubInboundPort())
+
+        for
+          h <- service.addPlayer(defaultLobbyId, "Alice", None, None)
+          b <- service.addPlayer(defaultLobbyId, "Bot", Some(BotsDifficulty.Hard), Some("ignored"))
+          fetched <- service.getLobby(defaultLobbyId)
+        yield
+          h.value.secret shouldBe defined
+          b.value.secret shouldBe None
+          fetched.value.players should have size 2
+
+      "pause game, update configuration, and update bot tone with idempotent event emission" in:
+        val lobby = (human(p1, secret) - bot(p2) - bot(p3)).asLobby(LobbyStatus.IN_GAME)
+        val waiting = lobby.copy(status = LobbyStatus.WAITING)
+        val inGamePort = InMemoryLobbyStatePort(lobby)
+        val waitingPort = InMemoryLobbyStatePort(waiting)
+
+        for
+          paused <- LobbyService(inGamePort, StubInboundPort()).pauseGame(defaultLobbyId, secret)
+          cfg <- LobbyService(waitingPort, StubInboundPort())
+            .updateConfiguration(defaultLobbyId, secret, GameConfiguration(timer = 45))
+          t1 <- LobbyService(inGamePort, StubInboundPort())
+            .updateBotTone(defaultLobbyId, secret, p2, BotTone.Silent)
+          t2 <- LobbyService(inGamePort, StubInboundPort())
+            .updateBotTone(defaultLobbyId, secret, p2, BotTone.Silent)
+        yield
+          paused shouldBe Right(())
+          cfg shouldBe Right(GameConfiguration(timer = 45))
+          t1.value.bot.value.tone shouldBe BotTone.Silent
+          t2.value.bot.value.tone shouldBe BotTone.Silent
+          inGamePort.emittedEvents.count(_.isInstanceOf[SystemEvent]) shouldBe 2

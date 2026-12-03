@@ -13,13 +13,32 @@ import io.github.pallax03.wizard.domain.model.core.AbortedGameException
 import io.github.pallax03.wizard.domain.model.core.state.PlayerGameState
 
 /**
- * Application service orchestrating multi-port lobby flows (game reconciliation,
- * start/resume, return-to-lobby, and empty-lobby cleanup).
+ * Application service orchestrating lobby lifecycle, membership, configuration,
+ * and multi-port game session coordination.
  */
 class LobbyService(
     lobbyStatePort: LobbyStatePort,
     gameEngine: GameQueryPort & GameLifecyclePort
 )(using ExecutionContext):
+
+  def addPlayer(
+      lobbyId: LobbyId,
+      name: String,
+      difficulty: Option[BotsDifficulty],
+      secret: Option[String]
+  ): Future[Either[LobbyError, Player]] =
+    val actualSecret = difficulty match
+      case Some(_) => None
+      case None    => Some(secret.getOrElse(java.util.UUID.randomUUID().toString))
+
+    lobbyStatePort.upsertLobby[Player](lobbyId): optLobby =>
+      optLobby
+        .getOrElse(Lobby.empty(lobbyId))
+        .addPlayer(name, difficulty, actualSecret)
+        .map((p, l) => (p, l, Some(SystemEvent.joined(p.id))))
+
+  def getLobby(lobbyId: LobbyId): Future[Either[LobbyError, Lobby]] =
+    lobbyStatePort.getLobby(lobbyId)
 
   def getPlayerGame(lobbyId: LobbyId, secret: String): Future[Either[LobbyError, PlayerGameState]] =
     (for
@@ -54,6 +73,35 @@ class LobbyService(
         else gameEngine.resumeGame(lobbyId)
       )
     }.value
+
+  def pauseGame(lobbyId: LobbyId, secret: String): Future[Either[LobbyError, Unit]] =
+    lobbyStatePort.updateAuthLobby[Unit](lobbyId, secret): (player, lobby) =>
+      lobby.pause.map(newLobby => ((), newLobby, Some(SystemEvent.paused(player.id))))
+
+  def updateConfiguration(
+      lobbyId: LobbyId,
+      secret: String,
+      config: GameConfiguration
+  ): Future[Either[LobbyError, GameConfiguration]] =
+    lobbyStatePort.updateAuthLobby[GameConfiguration](lobbyId, secret): (player, lobby) =>
+      lobby
+        .updateConfiguration(config)
+        .map(newLobby => (config, newLobby, Some(SystemEvent.configUpdated(player.id))))
+
+  def updateBotTone(
+      lobbyId: LobbyId,
+      secret: String,
+      botId: PlayerId,
+      tone: BotTone
+  ): Future[Either[LobbyError, Player]] =
+    lobbyStatePort.updateAuthLobby[Player](lobbyId, secret): (caller, lobby) =>
+      lobby.updateBotTone(botId, tone).map { (oldTone, updatedBot, updatedLobby) =>
+        val event =
+          if oldTone != tone then
+            Some(SystemEvent.botToneChanged(botId, oldTone, tone, caller.id))
+          else None
+        (updatedBot, updatedLobby, event)
+      }
 
   def returnToLobby(lobbyId: LobbyId, secret: String): Future[Either[LobbyError, Unit]] =
     EitherT(lobbyStatePort.updateAuthLobby[Unit](lobbyId, secret) { (_, lobby) =>

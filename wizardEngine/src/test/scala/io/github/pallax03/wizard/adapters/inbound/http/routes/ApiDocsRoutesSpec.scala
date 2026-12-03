@@ -29,7 +29,7 @@ class ApiDocsRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
   private val aiService = AIService(StubAIPort(), inboundPort)
 
   private val domainEndpoints =
-    LobbyRoutes(lobbyPort, LobbyService(lobbyPort, inboundPort)).all ++
+    LobbyRoutes(LobbyService(lobbyPort, inboundPort)).all ++
       ActionRoutes(lobbyPort, inboundPort).all ++
       AIRoutes(lobbyPort, aiService).all
 

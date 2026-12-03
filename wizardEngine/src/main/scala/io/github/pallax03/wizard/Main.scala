@@ -116,7 +116,7 @@ object Main:
       aiService: AIService
   )(using ec: ExecutionContext): Unit =
     val lobbyService = LobbyService(lobbyStatePort, gameEngine)
-    val lobbyRoutes = LobbyRoutes(lobbyStatePort, lobbyService)
+    val lobbyRoutes = LobbyRoutes(lobbyService)
     val actionRoutes = ActionRoutes(lobbyStatePort, gameEngine)
     val aiRoutes = AIRoutes(lobbyStatePort, aiService)
     val domainEndpoints = lobbyRoutes.all ++ actionRoutes.all ++ aiRoutes.all

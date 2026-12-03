@@ -49,7 +49,7 @@ class LobbyRoutesSpec extends AsyncWordSpec with Matchers with OptionValues with
         test: Backend[Future] ?=> (InMemoryLobbyStatePort, StubInboundPort) => Future[Assertion]
     ): Future[Assertion] =
       val port = InMemoryLobbyStatePort(lobbies*)
-      withEndpoints(LobbyRoutes(port, LobbyService(port, inbound)).all)(test(port, inbound))
+      withEndpoints(LobbyRoutes(LobbyService(port, inbound)).all)(test(port, inbound))
 
     "creating and joining a lobby" should:
       "assign a secret to humans and keep bot secret empty" in:
