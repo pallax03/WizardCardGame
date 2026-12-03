@@ -2,24 +2,19 @@ package io.github.pallax03.wizard.application.bot
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
-import scala.jdk.CollectionConverters.*
 import scala.util.{Failure, Random, Success}
 
 import cats.data.OptionT
-import cats.syntax.all.*
 
 import io.vertx.core.AbstractVerticle
-import io.vertx.redis.client.{Command, Redis, Request, Response}
 
 import io.github.pallax03.wizard.application.bot.strategy.BotStrategy
-import io.github.pallax03.wizard.codecs.engine.lobby.BotTaskCodecs.given
-import io.github.pallax03.wizard.codecs.syntax.CodecSyntax.*
 import io.github.pallax03.wizard.engine.lobby.{BotTask, LobbyId}
 import io.github.pallax03.wizard.engine.model.core.GameAction
 import io.github.pallax03.wizard.engine.model.events.InvitationEvent
 import io.github.pallax03.wizard.engine.ports.*
 import io.github.pallax03.wizard.util.FutureSyntax.*
-import io.github.pallax03.wizard.util.{ChannelsKeys, WizardLogger}
+import io.github.pallax03.wizard.util.WizardLogger
 
 /**
  * Vert.x worker verticle executing automated AI bot turns.
@@ -38,98 +33,25 @@ class BotManagerVerticle(
     prologPort: AIPort,
     lobbyStatePort: LobbyStatePort,
     gameInboundPort: InboundPort,
-    redisClient: Redis
+    taskQueuePort: BotTaskQueuePort
 ) extends AbstractVerticle:
 
   import BotManagerVerticle.*
-  private val consumerId = s"bot-${java.util.UUID.randomUUID()}"
 
   override def start(): Unit =
-    ensureConsumerGroup("$")
+    taskQueuePort
+      .init()
       .recover: e =>
         logError(s"Group init failed: ${e.getMessage}")
       .onComplete: _ =>
         vertx.schedulePeriodic(POLL_INTERVAL_MS)(poll().fireAndForget("bot poll"))
         vertx.schedulePeriodic(CLAIM_CHECK_INTERVAL_MS)(reclaim().fireAndForget("bot reclaim"))
 
-  private[bot] def ensureConsumerGroup(startId: String): Future[Unit] =
-    redisClient
-      .send(
-        Request
-          .cmd(Command.XGROUP)
-          .arg("CREATE")
-          .arg(ChannelsKeys.BOT_TASKS_STREAM)
-          .arg(ChannelsKeys.BOT_CONSUMER_GROUP)
-          .arg(startId)
-          .arg("MKSTREAM")
-      )
-      .asScala
-      .void
-      .recoverWith:
-        case err if isBusyGroupError(err) => Future.unit
-
-  private def recoverMissingGroup(op: String): PartialFunction[Throwable, Future[Unit]] =
-    case err if isNoGroupError(err) =>
-      logWarn(s"Consumer group missing during $op, recreating stream group from 0")
-      ensureConsumerGroup("0").recover: e =>
-        logError(s"Consumer group recreation failed during $op: ${e.getMessage}")
-    case err =>
-      logError(s"Redis $op failed: ${err.getMessage}")
-      Future.unit
-
   private[bot] def poll(): Future[Unit] =
-    redisClient
-      .send(
-        Request
-          .cmd(Command.XREADGROUP)
-          .arg("GROUP")
-          .arg(ChannelsKeys.BOT_CONSUMER_GROUP)
-          .arg(consumerId)
-          .arg("COUNT")
-          .arg(BATCH_SIZE.toString)
-          .arg("STREAMS")
-          .arg(ChannelsKeys.BOT_TASKS_STREAM)
-          .arg(">")
-      )
-      .asScala
-      .map(resp => if resp != null then dispatch(resp))
-      .recoverWith(recoverMissingGroup("poll"))
+    taskQueuePort.poll(BATCH_SIZE).map(_.foreach(e => processTask(e.id, e.task)))
 
   private[bot] def reclaim(): Future[Unit] =
-    redisClient
-      .send(
-        Request
-          .cmd(Command.XAUTOCLAIM)
-          .arg(ChannelsKeys.BOT_TASKS_STREAM)
-          .arg(ChannelsKeys.BOT_CONSUMER_GROUP)
-          .arg(consumerId)
-          .arg(CLAIM_IDLE_MS.toString)
-          .arg("0-0")
-          .arg("COUNT")
-          .arg(BATCH_SIZE.toString)
-      )
-      .asScala
-      .map: resp =>
-        if resp != null && resp.get(1) != null then resp.get(1).asScala.foreach(processEntry)
-      .recoverWith(recoverMissingGroup("reclaim"))
-
-  private def dispatch(resp: Response): Unit =
-    val entries =
-      try resp.get(ChannelsKeys.BOT_TASKS_STREAM)
-      catch case _: Exception => Option(resp.get(0)).map(_.get(1)).orNull
-    if entries != null then entries.asScala.foreach(processEntry)
-
-  private def processEntry(entry: Response): Unit =
-    try
-      val entryId = entry.get(0).toString
-      val fields = entry.get(1)
-      val dataJson =
-        try fields.get(1).toString
-        catch case _: Exception => fields.get("data").toString
-      dataJson.decodeAs[BotTask] match
-        case Right(task) => processTask(entryId, task)
-        case Left(_)     => ackEntry(entryId)
-    catch case e: Exception => logError(s"Entry parse failed: ${e.getMessage}")
+    taskQueuePort.reclaim(CLAIM_IDLE_MS, BATCH_SIZE).map(_.foreach(e => processTask(e.id, e.task)))
 
   private[bot] def computeDelay(inv: InvitationEvent): Int = inv match
     case c: InvitationEvent.WaitingForCard if c.isTableEmpty =>
@@ -192,7 +114,7 @@ class BotManagerVerticle(
 
     submissionFut.onComplete(_ => ackEntry(entryId))
 
-  private def submitWithFallback(
+  private[bot] def submitWithFallback(
       lobbyId: LobbyId,
       inv: InvitationEvent,
       action: GameAction
@@ -206,15 +128,7 @@ class BotManagerVerticle(
           gameInboundPort.forceFallbackAction(lobbyId, inv.destinationId)
 
   private def ackEntry(entryId: String): Unit =
-    redisClient
-      .send(
-        Request
-          .cmd(Command.XACK)
-          .arg(ChannelsKeys.BOT_TASKS_STREAM)
-          .arg(ChannelsKeys.BOT_CONSUMER_GROUP)
-          .arg(entryId)
-      )
-      .discard()
+    taskQueuePort.ack(entryId).fireAndForget("bot task ack")
 
   private def logError(msg: String): Unit =
     WizardLogger.error(msg)
@@ -229,9 +143,3 @@ object BotManagerVerticle:
   private val CLAIM_CHECK_INTERVAL_MS: Long = 10_000L
   private val CLAIM_IDLE_MS: Long = 15_000L
   private val BATCH_SIZE: Int = 10
-
-  private[bot] def isNoGroupError(err: Throwable): Boolean =
-    Option(err.getMessage).exists(_.contains("NOGROUP"))
-
-  private[bot] def isBusyGroupError(err: Throwable): Boolean =
-    Option(err.getMessage).exists(_.contains("BUSYGROUP"))

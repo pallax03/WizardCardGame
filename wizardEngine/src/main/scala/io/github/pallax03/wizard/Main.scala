@@ -71,13 +71,14 @@ object Main:
     role match
       case "bot_worker" =>
         WizardLogger.info(s"Starting as BOT WORKER (redis=$redisHost:$redisPort)")
+        val botTaskQueuePort: BotTaskQueuePort = RedisBotTaskQueueAdapter(redisClient)
         deploy(
           vertx,
           BotManagerVerticle(
             prologPort,
             lobbyStatePort,
             inPort,
-            redisClient
+            botTaskQueuePort
           ),
           "bot worker",
           0

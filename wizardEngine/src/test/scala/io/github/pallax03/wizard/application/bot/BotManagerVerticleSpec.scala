@@ -1,12 +1,12 @@
 package io.github.pallax03.wizard.application.bot
-import io.vertx.core.Future as VertxFuture
-import io.vertx.redis.client.{Command, Response}
 
-import io.github.pallax03.wizard.engine.adapters.redis.StubRedis
+import scala.concurrent.Future
+
+import io.github.pallax03.wizard.engine.lobby.{BotTask, defaultLobbyId}
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
-import io.github.pallax03.wizard.engine.model.events.InvitationEvent
+import io.github.pallax03.wizard.engine.model.core.{GameAction, GameActionError}
+import io.github.pallax03.wizard.engine.model.events.{ActionEvent, InvitationEvent}
 import io.github.pallax03.wizard.engine.ports.*
-import io.github.pallax03.wizard.util.ChannelsKeys
 
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AsyncWordSpec
@@ -14,143 +14,66 @@ import org.scalatest.wordspec.AsyncWordSpec
 class BotManagerVerticleSpec extends AsyncWordSpec with Matchers:
 
   private def newVerticle(
-      handler: (Command, List[String]) => VertxFuture[Response] = (_, _) =>
-        VertxFuture.succeededFuture(null)
-  ): (BotManagerVerticle, StubRedis) =
-    val redis = StubRedis(handler)
-    val inbound = StubInboundPort()
+      taskQueue: BotTaskQueuePort = InMemoryBotTaskQueuePort(),
+      actionResult: Future[Either[GameActionError, Unit]] = Future.successful(Right(()))
+  ): (BotManagerVerticle, StubInboundPort) =
+    val inbound = StubInboundPort(actionResult = actionResult)
     val verticle = BotManagerVerticle(
       StubAIPort(inbound),
       InMemoryLobbyStatePort(),
       inbound,
-      redis
+      taskQueue
     )
-    (verticle, redis)
+    (verticle, inbound)
 
   "BotManagerVerticle" when:
-    "ensuring consumer group" should:
-      "issue XGROUP CREATE with MKSTREAM and the requested start ID" in:
-        val (verticle, redis) = newVerticle()
-        verticle
-          .ensureConsumerGroup("$")
-          .map: _ =>
-            redis.commands shouldBe List(
-              (
-                Command.XGROUP,
-                List(
-                  "CREATE",
-                  ChannelsKeys.BOT_TASKS_STREAM,
-                  ChannelsKeys.BOT_CONSUMER_GROUP,
-                  "$",
-                  "MKSTREAM"
-                )
-              )
-            )
-
-      "treat BUSYGROUP errors as idempotent success" in:
-        val (verticle, _) = newVerticle: (cmd, _) =>
-          if cmd == Command.XGROUP then
-            VertxFuture.failedFuture(
-              new RuntimeException("BUSYGROUP Consumer Group name already exists")
-            )
-          else VertxFuture.succeededFuture(null)
-
-        verticle.ensureConsumerGroup("$").map(_ shouldBe ())
-
-      "propagate non-BUSYGROUP Redis failures" in:
-        val (verticle, _) = newVerticle: (cmd, _) =>
-          if cmd == Command.XGROUP then
-            VertxFuture.failedFuture(new RuntimeException("ERR connection refused"))
-          else VertxFuture.succeededFuture(null)
-
-        recoverToExceptionIf[RuntimeException](verticle.ensureConsumerGroup("$")).map: err =>
-          err.getMessage should include("connection refused")
-
-    "polling and reclaiming stream tasks" should:
-      "recreate the missing consumer group from ID 0 when poll receives NOGROUP" in:
-        val (verticle, redis) = newVerticle: (cmd, _) =>
-          if cmd == Command.XREADGROUP then
-            VertxFuture.failedFuture(
-              new RuntimeException(
-                "NOGROUP No such key 'bot:tasks' or consumer group 'bot_workers' in XREADGROUP with GROUP option"
-              )
-            )
-          else VertxFuture.succeededFuture(null)
-
-        verticle
-          .poll()
-          .map: _ =>
-            redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XGROUP)
-            redis.commands.last._2 shouldBe List(
-              "CREATE",
-              ChannelsKeys.BOT_TASKS_STREAM,
-              ChannelsKeys.BOT_CONSUMER_GROUP,
-              "0",
-              "MKSTREAM"
-            )
-
-      "recreate the missing consumer group from ID 0 when reclaim receives NOGROUP" in:
-        val (verticle, redis) = newVerticle: (cmd, _) =>
-          if cmd == Command.XAUTOCLAIM then
-            VertxFuture.failedFuture(new RuntimeException("NOGROUP No such consumer group"))
-          else VertxFuture.succeededFuture(null)
-
-        verticle
-          .reclaim()
-          .map: _ =>
-            redis.commands.map(_._1) shouldBe List(Command.XAUTOCLAIM, Command.XGROUP)
-            redis.commands.last._2 shouldBe List(
-              "CREATE",
-              ChannelsKeys.BOT_TASKS_STREAM,
-              ChannelsKeys.BOT_CONSUMER_GROUP,
-              "0",
-              "MKSTREAM"
-            )
-
-      "succeed cleanly when concurrent replica already recreated the group (BUSYGROUP)" in:
-        val (verticle, redis) = newVerticle: (cmd, _) =>
-          cmd match
-            case Command.XREADGROUP =>
-              VertxFuture.failedFuture(new RuntimeException("NOGROUP stream missing"))
-            case Command.XGROUP =>
-              VertxFuture.failedFuture(
-                new RuntimeException("BUSYGROUP Consumer Group name already exists")
-              )
-            case _ => VertxFuture.succeededFuture(null)
-
-        verticle
-          .poll()
-          .map: _ =>
-            redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XGROUP)
-
-      "not attempt group recreation on non-NOGROUP Redis errors" in:
-        val (verticle, redis) = newVerticle: (_, _) =>
-          VertxFuture.failedFuture(new RuntimeException("ERR timeout"))
+    "polling and reclaiming tasks" should:
+      "ack non-invitation tasks immediately without invoking InboundPort" in:
+        val p1 = PlayerId(1)
+        val nonInvitation = BotTaskEntry(
+          "1-0",
+          BotTask(defaultLobbyId, ActionEvent.BidPlaced(p1, 1))
+        )
+        val queue =
+          InMemoryBotTaskQueuePort(polled = List(nonInvitation), reclaimed = List(nonInvitation))
+        val (verticle, inbound) = newVerticle(queue)
 
         for
           _ <- verticle.poll()
           _ <- verticle.reclaim()
-        yield redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XAUTOCLAIM)
+        yield
+          queue.pollCalls should have size 1
+          queue.reclaimCalls should have size 1
+          queue.ackedIds shouldBe List("1-0", "1-0")
+          inbound.submittedActions shouldBe empty
 
-      "swallow non-BUSYGROUP recreation errors cleanly without retrying in a tight loop" in:
-        val (verticle, redis) = newVerticle: (cmd, _) =>
-          cmd match
-            case Command.XREADGROUP =>
-              VertxFuture.failedFuture(new RuntimeException("NOGROUP missing"))
-            case Command.XGROUP =>
-              VertxFuture.failedFuture(new RuntimeException("ERR Redis unavailable"))
-            case _ => VertxFuture.succeededFuture(null)
+    "submitting bot actions with fallback" should:
+      "submit the chosen action cleanly when accepted" in:
+        val p1 = PlayerId(1)
+        val (verticle, inbound) = newVerticle()
+        val inv = InvitationEvent.WaitingForBid(p1, 1, isFirstBid = true)
+        val action = GameAction.PlaceBid(p1, 1)
 
         verticle
-          .poll()
+          .submitWithFallback(defaultLobbyId, inv, action)
           .map: _ =>
-            redis.commands.map(_._1) shouldBe List(Command.XREADGROUP, Command.XGROUP)
+            inbound.submittedActions shouldBe List((defaultLobbyId, action))
+            inbound.forcedFallbacks shouldBe empty
 
-    "matching Redis group error messages" should:
-      "handle null exception messages safely" in:
-        val noMessage = new RuntimeException()
-        BotManagerVerticle.isNoGroupError(noMessage) shouldBe false
-        BotManagerVerticle.isBusyGroupError(noMessage) shouldBe false
+      "force fallback when InboundPort rejects the submitted action" in:
+        val p1 = PlayerId(1)
+        val (verticle, inbound) =
+          newVerticle(actionResult =
+            Future.successful(Left(GameActionError.NotYourTurn(PlayerId(2))))
+          )
+        val inv = InvitationEvent.WaitingForBid(p1, 1, isFirstBid = true)
+        val action = GameAction.PlaceBid(p1, 1)
+
+        verticle
+          .submitWithFallback(defaultLobbyId, inv, action)
+          .map: _ =>
+            inbound.submittedActions shouldBe List((defaultLobbyId, action))
+            inbound.forcedFallbacks shouldBe List((defaultLobbyId, p1))
 
     "computing bot turn delays" should:
       "include the recap delay for lead cards, opening bids after round 1, and trump choice" in:
