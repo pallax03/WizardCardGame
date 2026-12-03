@@ -87,9 +87,10 @@ object Main:
         WizardLogger.info(
           s"Starting as ENGINE (http=$httpPort, ws=$wsPort, redis=$redisHost:$redisPort)"
         )
+        val turnTimerPort: TurnTimerPort = RedisTurnTimerAdapter(redisClient)
         deploy(
           vertx,
-          TurnTimerVerticle(pubSubPort, redisClient, inPort, lobbyStatePort),
+          TurnTimerVerticle(pubSubPort, turnTimerPort, inPort, lobbyStatePort),
           "turn timer",
           0
         )

@@ -6,7 +6,6 @@ import scala.concurrent.Future
 import cats.syntax.all.*
 
 import io.vertx.core.AbstractVerticle
-import io.vertx.redis.client.{Command, Redis, Request}
 
 import io.github.pallax03.wizard.codecs.engine.lobby.LobbyPlayerCodecs.given
 import io.github.pallax03.wizard.codecs.engine.lobby.SystemEventCodecs.given
@@ -19,9 +18,14 @@ import io.github.pallax03.wizard.engine.lobby.{
   SystemEvent
 }
 import io.github.pallax03.wizard.engine.model.basic.PlayerId
-import io.github.pallax03.wizard.engine.ports.{InboundPort, LobbyStatePort, PubSubPort}
+import io.github.pallax03.wizard.engine.ports.{
+  InboundPort,
+  LobbyStatePort,
+  PubSubPort,
+  TurnTimerPort
+}
 import io.github.pallax03.wizard.util.FutureSyntax.*
-import io.github.pallax03.wizard.util.{ChannelsKeys, LogContext, RedisUtil, WizardLogger}
+import io.github.pallax03.wizard.util.{ChannelsKeys, LogContext, WizardLogger}
 
 /**
  * Vert.x worker verticle managing player turn deadlines and AFK disconnections.
@@ -41,17 +45,13 @@ import io.github.pallax03.wizard.util.{ChannelsKeys, LogContext, RedisUtil, Wiza
  */
 class TurnTimerVerticle(
     pubSubPort: PubSubPort,
-    redisClient: Redis,
+    turnTimerPort: TurnTimerPort,
     inboundPort: InboundPort,
     lobbyStatePort: LobbyStatePort
 ) extends AbstractVerticle:
 
   override def start(): Unit =
-    redisClient
-      .send(
-        Request.cmd(Command.create("CONFIG")).arg("SET").arg("notify-keyspace-events").arg("Ex")
-      )
-      .onComplete(_ => ())
+    turnTimerPort.enableExpirationEvents().fireAndForget("timer keyspace config")
 
     pubSubPort
       .subscribe(ChannelsKeys.TURN_TIMER_KEYSPACE, handleExpiredKey)
@@ -77,16 +77,11 @@ class TurnTimerVerticle(
         case Right(lobby) if lobby.status == LobbyStatus.IN_GAME =>
           lobby.players.find(_.id == payload.playerId) match
             case Some(player) =>
-              redisClient
-                .send(
-                  RedisUtil.setWithDefaultTTL(
-                    ChannelsKeys.turnTimer(payload.lobbyId, payload.playerId),
-                    "1",
-                    lobby.configuration.calculateTTL(player).toString
-                  )
-                )
-                .asScala
-                .void
+              turnTimerPort.armTurnTimer(
+                payload.lobbyId,
+                payload.playerId,
+                lobby.configuration.calculateTTL(player)
+              )
             case None => Future.unit
         case _ => Future.unit
     yield ()).recover(_ => ())
@@ -114,21 +109,8 @@ class TurnTimerVerticle(
   ): Future[Unit] =
     if !lobby.status.existGame then Future.unit
     else if lobby.status == LobbyStatus.DISCONNECTING then
-      redisClient
-        .send(
-          RedisUtil.setWithDefaultTTL(
-            ChannelsKeys.disconnectTimer(lobbyId),
-            "1",
-            lobby.configuration.timer.toString
-          )
-        )
-        .asScala
-        .void
-    else
-      redisClient
-        .send(Request.cmd(Command.DEL).arg(ChannelsKeys.disconnectTimer(lobbyId)))
-        .asScala
-        .void
+      turnTimerPort.armDisconnectTimer(lobbyId, lobby.configuration.timer)
+    else turnTimerPort.clearDisconnectTimer(lobbyId)
 
   private def handleHumanStrike(
       lobbyId: LobbyId,

@@ -177,3 +177,30 @@ class InMemoryPubSubPort extends PubSubPort:
     Future.successful: () =>
       list -= onMessage
       Future.unit
+
+/** In-memory [[TurnTimerPort]] test double recording armed and cleared timers. */
+class InMemoryTurnTimerPort extends TurnTimerPort:
+  var expirationEventsEnabled: Boolean = false
+  private val _armedTurnTimers = mutable.ListBuffer.empty[(LobbyId, PlayerId, Int)]
+  private val _armedDisconnectTimers = mutable.ListBuffer.empty[(LobbyId, Int)]
+  private val _clearedDisconnectTimers = mutable.ListBuffer.empty[LobbyId]
+
+  def armedTurnTimers: List[(LobbyId, PlayerId, Int)] = _armedTurnTimers.toList
+  def armedDisconnectTimers: List[(LobbyId, Int)] = _armedDisconnectTimers.toList
+  def clearedDisconnectTimers: List[LobbyId] = _clearedDisconnectTimers.toList
+
+  override def enableExpirationEvents(): Future[Unit] =
+    expirationEventsEnabled = true
+    Future.unit
+
+  override def armTurnTimer(lobbyId: LobbyId, playerId: PlayerId, ttlSeconds: Int): Future[Unit] =
+    _armedTurnTimers.addOne((lobbyId, playerId, ttlSeconds))
+    Future.unit
+
+  override def armDisconnectTimer(lobbyId: LobbyId, ttlSeconds: Int): Future[Unit] =
+    _armedDisconnectTimers.addOne((lobbyId, ttlSeconds))
+    Future.unit
+
+  override def clearDisconnectTimer(lobbyId: LobbyId): Future[Unit] =
+    _clearedDisconnectTimers.addOne(lobbyId)
+    Future.unit
