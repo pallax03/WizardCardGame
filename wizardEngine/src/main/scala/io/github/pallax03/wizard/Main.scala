@@ -1,20 +1,20 @@
 package io.github.pallax03.wizard
 
-import scala.concurrent.ExecutionContext
 import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.{ExecutionContext, Future, Promise}
 
 import io.vertx.core.{AbstractVerticle, Vertx}
 import io.vertx.redis.client.{ProtocolVersion, Redis, RedisOptions}
 
-import io.github.pallax03.wizard.application.bot.BotManagerVerticle
-import io.github.pallax03.wizard.application.timer.TurnTimerVerticle
-import io.github.pallax03.wizard.application.web.http.HttpServerVerticle
-import io.github.pallax03.wizard.application.web.http.routes.*
-import io.github.pallax03.wizard.application.web.ws.WebSocketsVerticle
-import io.github.pallax03.wizard.engine.adapters.VertxWebSocketsAdapter
-import io.github.pallax03.wizard.engine.adapters.prolog.WizardPrologAdapter
-import io.github.pallax03.wizard.engine.adapters.redis.*
-import io.github.pallax03.wizard.engine.ports.*
+import io.github.pallax03.wizard.adapters.inbound.bot.{BotManagerVerticle, BotTurnService}
+import io.github.pallax03.wizard.adapters.inbound.http.HttpServerVerticle
+import io.github.pallax03.wizard.adapters.inbound.http.routes.*
+import io.github.pallax03.wizard.adapters.inbound.timer.{TurnTimerService, TurnTimerVerticle}
+import io.github.pallax03.wizard.adapters.inbound.ws.{VertxWebSocketsAdapter, WebSocketsVerticle}
+import io.github.pallax03.wizard.adapters.outbound.prolog.WizardPrologAdapter
+import io.github.pallax03.wizard.adapters.outbound.redis.*
+import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
+import io.github.pallax03.wizard.application.ports.outbound.*
 import io.github.pallax03.wizard.util.FutureSyntax.*
 import io.github.pallax03.wizard.util.WizardLogger
 
@@ -63,33 +63,32 @@ object Main:
 
     val pubSubPort: PubSubPort = RedisPubSubAdapter(redisClient)
     val lobbyStatePort: LobbyStatePort = RedisLobbyStateAdapter(redisClient)
-    val outPort: OutboundPort = RedisOutboundAdapter(pubSubPort, redisClient, lobbyStatePort)
+    val outPort: GameEventPort = RedisOutboundAdapter(pubSubPort, redisClient, lobbyStatePort)
     val recoveryPort: GameRecoveryPort = RedisGameRecoveryAdapter(redisClient, outPort)
-    val inPort: InboundPort = RedisInboundAdapter(redisClient, outPort, recoveryPort)
+    val inPort: GameEnginePort = RedisInboundAdapter(redisClient, outPort, recoveryPort)
     val prologPort = WizardPrologAdapter(inPort)
 
     role match
       case "bot_worker" =>
         WizardLogger.info(s"Starting as BOT WORKER (redis=$redisHost:$redisPort)")
-        deploy(
-          vertx,
-          BotManagerVerticle(
-            prologPort,
-            lobbyStatePort,
-            inPort,
-            redisClient
-          ),
-          "bot worker",
-          0
-        )
+        val botTaskQueuePort: BotTaskQueuePort = RedisBotTaskQueueAdapter(redisClient)
+        val scheduleDelay: Int => Future[Unit] = delayMs =>
+          val p = Promise[Unit]()
+          vertx.setTimer(delayMs.toLong, _ => p.success(()))
+          p.future
+        val botTurnService =
+          BotTurnService(prologPort, lobbyStatePort, inPort, botTaskQueuePort, scheduleDelay)
+        deploy(vertx, BotManagerVerticle(botTurnService), "bot worker", 0)
 
       case _ =>
         WizardLogger.info(
           s"Starting as ENGINE (http=$httpPort, ws=$wsPort, redis=$redisHost:$redisPort)"
         )
+        val turnTimerPort: TurnTimerPort = RedisTurnTimerAdapter(redisClient)
+        val turnTimerService = TurnTimerService(turnTimerPort, inPort, lobbyStatePort)
         deploy(
           vertx,
-          TurnTimerVerticle(pubSubPort, redisClient, inPort, lobbyStatePort),
+          TurnTimerVerticle(pubSubPort, turnTimerPort, turnTimerService),
           "turn timer",
           0
         )
@@ -101,7 +100,7 @@ object Main:
 
   private def runHTTPServer(
       vertx: Vertx,
-      gameEngineInPort: InboundPort,
+      gameEngineInPort: GameEnginePort,
       lobbyStatePort: LobbyStatePort,
       prologPort: AIPort
   )(using ec: ExecutionContext): Unit =
@@ -119,7 +118,7 @@ object Main:
 
   private def runWSServer(
       vertx: Vertx,
-      inPort: InboundPort,
+      inPort: GameEnginePort,
       lobbyStatePort: LobbyStatePort,
       pubSubPort: PubSubPort
   ): Unit =
