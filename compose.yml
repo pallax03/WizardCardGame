@@ -48,11 +48,11 @@ services:
     deploy:
       replicas: 1
 
-  application:
+  app:
     build:
       context: .
-      dockerfile: application/Dockerfile
-    container_name: wizard-card-game-application
+      dockerfile: app/Dockerfile
+    container_name: wizard-card-game-app
     profiles: ["frontend"]
     ports:
       - "${APPLICATION_PORT:-3000}:${APPLICATION_PORT:-3000}"

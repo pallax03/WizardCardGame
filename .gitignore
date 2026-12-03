@@ -35,5 +35,5 @@ out/
 ### Environment Secrets ###
 .env*
 !.env.example
-!application/.env.example
+!app/.env.example
 wizardEngine/logs
