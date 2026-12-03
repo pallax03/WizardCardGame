@@ -29,6 +29,6 @@
   - Unit + integration tests: `cd wizardEngine && sbt testAll` (or `sbt "integration / test"`)
   - Auto-format & autofix: `cd wizardEngine && sbt format`
   - Stage runtime binary & dependencies: `cd wizardEngine && sbt stage`
-- **Web Client (`application/`)**:
-  - Lint & typecheck: `cd application && npm run check`
-  - Production build: `cd application && npm run build`
+- **Web Client (`app/`)**:
+  - Lint & typecheck: `cd app && npm run check`
+  - Production build: `cd app && npm run build`
