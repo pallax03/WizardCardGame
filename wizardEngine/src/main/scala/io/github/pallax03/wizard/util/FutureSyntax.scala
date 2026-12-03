@@ -3,7 +3,7 @@ package io.github.pallax03.wizard.util
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.{Future, Promise}
 
-import io.vertx.core.{AsyncResult, Promise as VertxPromise, Vertx}
+import io.vertx.core.{AbstractVerticle, AsyncResult, Promise as VertxPromise, Vertx}
 import io.vertx.ext.web.RoutingContext
 
 /** Extension methods for interoperability between Vert.x async futures and Scala concurrency. */
@@ -45,3 +45,22 @@ object FutureSyntax:
     /** Cancels a Vert.x timer without returning the boolean status. */
     def stopTimer(timerId: Long): Unit =
       val _ = vertx.cancelTimer(timerId)
+
+    /** Returns a [[scala.concurrent.Future]] that completes after the specified delay in milliseconds. */
+    def delay(delayMs: Int): Future[Unit] =
+      val p = Promise[Unit]()
+      val _ = vertx.setTimer(delayMs.toLong, _ => p.success(()))
+      p.future
+
+    /** Deploys a verticle, logging success or terminating the JVM on failure (fail-fast). */
+    def deployOrFail(verticle: AbstractVerticle, name: String, port: Option[Int] = None): Unit =
+      vertx
+        .deployVerticle(verticle)
+        .onDone: ar =>
+          if ar.succeeded() then
+            val portInfo = port.fold("")(p => s" (port=$p)")
+            WizardLogger.info(s"[$name] deployed$portInfo")
+          else
+            WizardLogger.error(s"[$name] Deploy FAILED: ${ar.cause().getMessage}", ar.cause())
+            val _ = vertx.close()
+            sys.exit(1)

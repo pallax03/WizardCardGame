@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.benchmarks.arena.runner
+package io.github.pallax03.wizard.arena.runner
 
 import java.util.concurrent.Executors
 
@@ -8,11 +8,8 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.util.Random
 
 import io.github.pallax03.wizard.application.ports.inbound.GameQueryPort
-import io.github.pallax03.wizard.benchmarks.arena.metrics.*
-import io.github.pallax03.wizard.benchmarks.arena.metrics.MetricsModels.{
-  SeatMatchResult,
-  TournamentReport
-}
+import io.github.pallax03.wizard.arena.metrics.MetricsAggregator
+import io.github.pallax03.wizard.arena.metrics.MetricsModels.{SeatMatchResult, TournamentReport}
 import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.basic.bidding.Bid
 import io.github.pallax03.wizard.domain.model.basic.cards.Deck

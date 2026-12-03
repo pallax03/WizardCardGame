@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.benchmarks.arena.runner
+package io.github.pallax03.wizard.arena.runner
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -28,9 +28,7 @@ object ArenaSeat:
   def hard: ArenaSeat = createBot(BotsDifficulty.Hard)
   def impossible: ArenaSeat = createBot(BotsDifficulty.Impossible)
 
-  def createBot(
-      difficulty: BotsDifficulty = BotsDifficulty.Hard
-  ): ArenaSeat =
+  private def createBot(difficulty: BotsDifficulty): ArenaSeat =
     val localEngine = ThreadLocal.withInitial(() => WizardPrologEngine())
     ArenaSeat(
       difficulty.toString.toLowerCase,

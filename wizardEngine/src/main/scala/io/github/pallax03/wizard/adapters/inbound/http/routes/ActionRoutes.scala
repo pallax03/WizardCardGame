@@ -17,14 +17,14 @@ import io.github.pallax03.wizard.domain.model.core.GameAction.PlayCard
 import sttp.tapir.server.ServerEndpoint
 
 /**
- * Tapir HTTP server routes connecting game action endpoints ([[ActionEndpoints]]) to the core engine ([[GameEnginePort]]).
+ * Tapir HTTP server routes connecting game action endpoints ([[ActionEndpoints]]) to [[GameCommandPort]].
  *
  * Implements the action submission pipeline for interactive moves (trump resolution, bidding, card play):
  *  1. Authenticates the player's secret token and verifies membership in the specified lobby.
  *  2. Enforces active game state invariants: rejects moves when the lobby is not in [[LobbyStatus.IN_GAME]]
- *     (returning [[LobbyError.GamePaused]]).
- *  3. Submits the action to [[GameEnginePort.submitAction]], mapping engine rule violations to
- *     [[LobbyError.GameActionRejected]].
+ *     (returning [[ApiError.Lobby]] wrapping [[LobbyError.GamePaused]]).
+ *  3. Submits the action to [[GameCommandPort.submitAction]], mapping engine rule violations to
+ *     [[ApiError.ActionRejected]].
  *  4. Resets AFK strikes: upon a successful move, clears any accumulated inactivity strikes via
  *     [[Lobby.resetStrikes]] via [[LobbyStatePort.updateLobby]].
  *

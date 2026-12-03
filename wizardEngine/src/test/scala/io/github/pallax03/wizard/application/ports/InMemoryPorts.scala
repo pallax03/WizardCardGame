@@ -246,7 +246,7 @@ class InMemoryTurnTimerPort extends TurnTimerPort:
   ): Future[Subscription] =
     Future.successful(() => Future.unit)
 
-/** In-memory [[BotTaskQueuePort]] test double for [[BotManagerVerticleSpec]]. */
+/** In-memory [[BotTaskQueuePort]] test double recording enqueued tasks and pending claims. */
 class InMemoryBotTaskQueuePort(
     polled: List[BotTaskEntry] = Nil,
     reclaimed: List[BotTaskEntry] = Nil

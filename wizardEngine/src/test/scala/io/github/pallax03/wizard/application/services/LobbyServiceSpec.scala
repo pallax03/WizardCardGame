@@ -2,10 +2,7 @@ package io.github.pallax03.wizard.application.services
 
 import scala.concurrent.Future
 
-import io.github.pallax03.wizard.application.ports.{
-  InMemoryLobbyStatePort,
-  StubGameEnginePort
-}
+import io.github.pallax03.wizard.application.ports.{InMemoryLobbyStatePort, StubGameEnginePort}
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.*
 import io.github.pallax03.wizard.domain.model.basic.gameplay.Round
@@ -38,7 +35,8 @@ class LobbyServiceSpec extends AsyncWordSpec with Matchers with EitherValues wit
     "getting player game state" should:
       "return PlayerGameState when game exists" in:
         val lobby = (human(p1, secret) - bot(p2) - bot(p3)).asLobby(LobbyStatus.IN_GAME)
-        val service = LobbyService(InMemoryLobbyStatePort(lobby), StubGameEnginePort.returning(state))
+        val service =
+          LobbyService(InMemoryLobbyStatePort(lobby), StubGameEnginePort.returning(state))
         service.getPlayerGame(defaultLobbyId, secret).map(_.value shouldBe state)
 
       "reconcile missing engine state back to WAITING and return GameNotFound" in:

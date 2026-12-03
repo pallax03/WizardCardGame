@@ -1,6 +1,6 @@
-package io.github.pallax03.wizard.benchmarks.arena.metrics
+package io.github.pallax03.wizard.arena.metrics
 
-import io.github.pallax03.wizard.benchmarks.arena.metrics.MetricsFormatter.*
+import io.github.pallax03.wizard.arena.metrics.MetricsFormatter.*
 
 object MetricsModels:
   final case class SeatMatchResult(

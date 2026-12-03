@@ -2,7 +2,8 @@ package io.github.pallax03.wizard.application.services
 
 import scala.concurrent.Future
 
-import io.github.pallax03.wizard.application.ports.{AIPort, StubAIPort, StubGameEnginePort}
+import io.github.pallax03.wizard.application.ports.outbound.AIPort
+import io.github.pallax03.wizard.application.ports.{StubAIPort, StubGameEnginePort}
 import io.github.pallax03.wizard.application.services.{AIError, AIService}
 import io.github.pallax03.wizard.domain.lobby.{BotsDifficulty, defaultLobbyId}
 import io.github.pallax03.wizard.domain.model.basic.*

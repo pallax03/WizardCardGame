@@ -30,7 +30,7 @@ object QualityPlugin extends AutoPlugin {
       addCommandAlias("testAll", "root / test; integration / test") ++
       addCommandAlias(
         "benchmark",
-        "benchmarks / runMain io.github.pallax03.wizard.benchmarks.arena.BotBenchmarkApp"
+        "benchmarks / runMain io.github.pallax03.wizard.arena.BotBenchmarkApp"
       ) ++
       Seq(
         scalacOptions := Seq(

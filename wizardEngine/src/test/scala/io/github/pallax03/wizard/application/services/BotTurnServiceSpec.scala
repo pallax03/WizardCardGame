@@ -3,6 +3,7 @@ import scala.collection.mutable
 import scala.concurrent.Future
 
 import io.github.pallax03.wizard.application.ports.*
+import io.github.pallax03.wizard.application.ports.outbound.*
 import io.github.pallax03.wizard.application.services.{AIService, BotTurnService}
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.*

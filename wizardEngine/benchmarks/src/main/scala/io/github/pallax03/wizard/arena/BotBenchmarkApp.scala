@@ -1,8 +1,8 @@
-package io.github.pallax03.wizard.benchmarks.arena
+package io.github.pallax03.wizard.arena
 
 import scala.concurrent.ExecutionContext.Implicits.global
 
-import io.github.pallax03.wizard.benchmarks.arena.runner.BotSelfPlayArena.*
+import io.github.pallax03.wizard.arena.runner.BotSelfPlayArena.*
 import io.github.pallax03.wizard.domain.model.rules.RoundManager.getMaxRound
 
 /** CLI entry point for on-demand duplicate-deal bot benchmarks (`sbt benchmark`). */

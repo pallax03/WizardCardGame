@@ -20,7 +20,7 @@ import io.github.pallax03.wizard.presentation.domain.model.basic.PlayerIdCodecs.
 import sttp.tapir.generic.auto.*
 import sttp.tapir.{Schema, SchemaType}
 
-/** Circe codecs and Tapir schemas for HTTP request and response DTOs. */
+/** Circe codecs and Tapir schemas for HTTP request/response DTOs and [[ApiError]]. */
 object HttpCodecs:
 
   given Encoder[AuthLobbyPlayer] = deriveEncoder

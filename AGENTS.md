@@ -4,13 +4,13 @@
 > **BIBLE**: Refer to the [SPE Technical Report](https://pallax03.github.io/WizardCardGame/04-process-dvcs/#43-conventional-commits--scope-taxonomy) for Bounded Contexts, Hexagonal boundaries, and Conventional Commits scopes.
 
 ## 1. Repository Structure
-- `wizardEngine/`: Scala 3 Hexagonal core engine (`engine/model/`, `engine/ports/`, `engine/adapters/`), `tuProlog` AI (`src/main/resources/prolog/`), Redis adapters, and Vert.x HTTP/WebSocket verticles.
+- `wizardEngine/`: Scala 3 Hexagonal core engine (`domain/`, `application/`, `presentation/`, `adapters/`), `tuProlog` AI (`src/main/resources/prolog/`), Redis adapters, and Vert.x HTTP/WebSocket verticles.
   Managed via `sbt`.
-- `application/`: TypeScript/React web client, managed via `npm`.
+- `app/`: TypeScript/React web app, managed via `npm`.
 - `.github/`: GitHub Actions CI/CD workflows, composite actions, and structured Issue/PR templates.
 
 ## 2. Architecture & DDD Rules
-- **Domain Isolation**: `engine/model/` must contain only pure domain logic (Entities, Value Objects, Aggregates, Domain Events). No I/O, HTTP, or DB libraries allowed.
+- **Domain Isolation**: `domain/model/` and `domain/lobby/` must contain only pure domain logic (Entities, Value Objects, Aggregates, Domain Events). No I/O, HTTP, or DB libraries allowed.
 - **Minimalism (YAGNI)**: Do not add unrequested dependencies, abstractions, or boilerplate.
 
 ## 3. Git & PR Workflow

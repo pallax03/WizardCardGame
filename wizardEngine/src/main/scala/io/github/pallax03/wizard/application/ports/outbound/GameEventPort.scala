@@ -9,7 +9,8 @@ import io.github.pallax03.wizard.domain.model.events.WizardEvent
  * Secondary driven port in the hexagonal architecture for external event dissemination.
  *
  * Dispatches domain [[WizardEvent]] sequences emitted by the game engine during state
- * transitions to external infrastructure adapters (Redis Pub/Sub, WebSocket broadcasters).
+ * transitions to downstream consumers (client Pub/Sub streaming, bot task scheduling,
+ * turn timers, and lobby lifecycle sync).
  */
 trait GameEventPort:
 

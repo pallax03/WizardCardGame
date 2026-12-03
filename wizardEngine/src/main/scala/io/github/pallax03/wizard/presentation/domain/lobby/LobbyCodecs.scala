@@ -17,7 +17,7 @@ import sttp.tapir.{Schema, SchemaType}
  * Circe codecs and Tapir schemas for the Lobby domain model.
  *
  * Provides serialization for lobby identifiers, status enums, player records, game configurations,
- * lobby snapshots, and client error responses ([[io.github.pallax03.wizard.domain.lobby.LobbyError]]).
+ * and lobby snapshots.
  */
 object LobbyCodecs:
 
