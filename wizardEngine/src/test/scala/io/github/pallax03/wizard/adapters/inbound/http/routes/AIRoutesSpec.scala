@@ -5,7 +5,7 @@ import scala.concurrent.Future
 import io.github.pallax03.wizard.*
 import io.github.pallax03.wizard.adapters.inbound.http.HttpTestDSL
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
-import io.github.pallax03.wizard.application.services.ai.AIService
+import io.github.pallax03.wizard.application.services.{AIError, AIService}
 
 import sttp.client4.Backend
 import sttp.model.StatusCode
@@ -51,7 +51,9 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
         bid: Option[Bid] = Some(1),
         card: Option[Card] = Some(Five of Blue)
     )(test: Backend[Future] ?=> Future[Assertion]): Future[Assertion] =
-      withEndpoints(AIRoutes(lobbyPort, AIService(StubAIPort(trump, bid, card = card), inbound)).all)(test)
+      withEndpoints(
+        AIRoutes(lobbyPort, AIService(StubAIPort(trump, bid, card = card), inbound)).all
+      )(test)
 
     "serving authenticated hint queries" should:
       "return 200 with AI suggestions for each matching phase" in:
@@ -90,7 +92,7 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
             get(s"$hintPath/bid", bearer = secret).map: wrongPhase =>
               wrongPhase.code shouldBe StatusCode.BadRequest
               wrongPhase.errorBody shouldBe
-                errorJson(LobbyError.IAHintError(AIError.InvalidPhase(choosingTrump)))
+                errorJson(LobbyError.IAHintError(AIError.InvalidPhase(choosingTrump).productPrefix))
           res <- withAIRoutes(
             StubInboundPort.returning(
               GameState.Playing(core, Bids.empty, Table.empty, p1, Tricks.empty)
@@ -99,5 +101,7 @@ class AIRoutesSpec extends AsyncWordSpec with Matchers with HttpTestDSL:
           ):
             get(s"$hintPath/card", bearer = secret).map: noHint =>
               noHint.code shouldBe StatusCode.BadRequest
-              noHint.errorBody shouldBe errorJson(LobbyError.IAHintError(AIError.NoHintFound))
+              noHint.errorBody shouldBe errorJson(
+                LobbyError.IAHintError(AIError.NoHintFound.productPrefix)
+              )
         yield res

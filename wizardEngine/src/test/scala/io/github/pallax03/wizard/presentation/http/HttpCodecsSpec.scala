@@ -10,7 +10,6 @@ import org.scalatest.wordspec.AnyWordSpec
 class HttpCodecsSpec extends AnyWordSpec with Matchers:
 
   import HttpCodecs.given
-  import LobbyRequestCodecs.given
   import io.github.pallax03.wizard.domain.lobby.{
     BotTone,
     BotsDifficulty,
@@ -27,7 +26,6 @@ class HttpCodecsSpec extends AnyWordSpec with Matchers:
       jsonString shouldBe """{"lobbyId":"uuid-1234","playerId":1,"secret":"secret-xyz"}"""
       jsonString.decodeAs[AuthLobbyPlayer].value shouldBe auth
 
-  "LobbyRequestCodecs" should:
     "encode and decode JoinLobbyRequest correctly" in:
       val req = JoinLobbyRequest("Alice", None, Some("secret-xyz"))
       val jsonString = req.toJson

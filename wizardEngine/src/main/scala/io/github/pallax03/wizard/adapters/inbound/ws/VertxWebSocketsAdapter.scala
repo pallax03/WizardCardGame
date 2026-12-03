@@ -37,7 +37,7 @@ object VertxWebSocketsAdapter:
   private val PONG_TIMEOUT_MS: Long = 60000
 
 /**
- * Vert.x WebSocket adapter implementing [[WebSocketsPort]].
+ * Vert.x WebSocket adapter bridging client [[ServerWebSocket]] sessions with distributed Redis Pub/Sub channels:
  *
  * Bridges client [[ServerWebSocket]] sessions with distributed Redis Pub/Sub channels:
  *  - Event Streaming: Subscribes clients to both broadcast and unicast game events via [[PubSubPort]].
@@ -51,12 +51,11 @@ class VertxWebSocketsAdapter(
     val pubSubPort: PubSubPort,
     val lobbyStatePort: LobbyStatePort,
     val gameEngine: GameLifecyclePort
-) extends WebSocketsPort:
+):
 
   private val sessions: TrieMap[(LobbyId, PlayerId), ClientSession] = TrieMap.empty
 
-  /** @inheritdoc */
-  override def subscribeToLobbyEvents(
+  def subscribeToLobbyEvents(
       lobbyId: LobbyId,
       playerId: PlayerId,
       ws: ServerWebSocket
@@ -110,8 +109,7 @@ class VertxWebSocketsAdapter(
         else if !ws.isClosed then ws.writePing(Buffer.buffer("ping")).discard()
     )
 
-  /** @inheritdoc */
-  override def close(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
+  def close(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
     sessions.remove((lobbyId, playerId)) match
       case Some(session) =>
         if !session.ws.isClosed then session.ws.close().discard()

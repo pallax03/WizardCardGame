@@ -7,7 +7,7 @@ import io.github.pallax03.wizard.adapters.outbound.prolog.{
   WizardPrologEngine
 }
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
-import io.github.pallax03.wizard.application.services.ai.AIService
+import io.github.pallax03.wizard.application.services.AIService
 import io.github.pallax03.wizard.domain.lobby.{BotsDifficulty, LobbyId}
 import io.github.pallax03.wizard.domain.model.core.GameAction
 import io.github.pallax03.wizard.domain.model.events.InvitationEvent
@@ -18,7 +18,10 @@ final case class SeatInstance(
     fallbacks: () => Int = () => 0
 )
 
-final case class ArenaSeat(name: String, instantiate: (GameEnginePort, ExecutionContext) => SeatInstance)
+final case class ArenaSeat(
+    name: String,
+    instantiate: (GameEnginePort, ExecutionContext) => SeatInstance
+)
 
 object ArenaSeat:
   def dumb: ArenaSeat = createBot(BotsDifficulty.Dumb)

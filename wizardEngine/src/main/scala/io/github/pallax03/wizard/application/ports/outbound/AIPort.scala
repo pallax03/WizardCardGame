@@ -6,9 +6,7 @@ import io.github.pallax03.wizard.domain.model.basic.bidding.Bid
 import io.github.pallax03.wizard.domain.model.basic.cards.Card
 import io.github.pallax03.wizard.domain.model.core.state.{GameState, PlayerCoreState}
 
-/**
- * Pure synchronous outbound port for AI decision-making on an already-loaded [[GameState]].
- */
+/** Pure synchronous outbound port for AI decision-making on an already-loaded [[GameState]]. */
 trait AIPort:
 
   def chooseTrump(

@@ -10,7 +10,7 @@ import io.github.pallax03.wizard.application.ports.outbound.{
   StubAIPort,
   StubInboundPort
 }
-import io.github.pallax03.wizard.application.services.ai.AIService
+import io.github.pallax03.wizard.application.services.AIService
 
 import org.xml.sax.InputSource
 import sttp.apispec.asyncapi.circe.yaml.*

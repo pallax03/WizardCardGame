@@ -8,7 +8,6 @@ import io.github.pallax03.wizard.presentation.domain.lobby.LobbyCodecs.given
 import io.github.pallax03.wizard.presentation.domain.model.basic.PlayerIdCodecs.given
 import io.github.pallax03.wizard.presentation.domain.model.core.state.GameStateCodecs.given
 import io.github.pallax03.wizard.presentation.http.HttpCodecs.given
-import io.github.pallax03.wizard.presentation.http.LobbyRequestCodecs.given
 
 import sttp.model.StatusCode
 import sttp.tapir.*

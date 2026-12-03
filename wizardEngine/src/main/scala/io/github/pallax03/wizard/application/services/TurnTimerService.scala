@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.application.services.timer
+package io.github.pallax03.wizard.application.services
 
 import scala.concurrent.{ExecutionContext, Future}
 

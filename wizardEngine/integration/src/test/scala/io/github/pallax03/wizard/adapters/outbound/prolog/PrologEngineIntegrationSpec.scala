@@ -1,8 +1,10 @@
 package io.github.pallax03.wizard.adapters.outbound.prolog
 
-import alice.tuprolog.Prolog
 import io.github.pallax03.wizard.adapters.outbound.prolog.PrologEngine
 import io.github.pallax03.wizard.domain.model.basic.cards.Card.Color
+
+import alice.tuprolog.Prolog
+
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 

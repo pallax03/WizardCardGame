@@ -15,10 +15,13 @@ import io.github.pallax03.wizard.adapters.outbound.prolog.WizardPrologAdapter
 import io.github.pallax03.wizard.adapters.outbound.redis.*
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
 import io.github.pallax03.wizard.application.ports.outbound.*
-import io.github.pallax03.wizard.application.services.{GameEngineService, GameEventDispatcher}
-import io.github.pallax03.wizard.application.services.ai.AIService
-import io.github.pallax03.wizard.application.services.bot.BotTurnService
-import io.github.pallax03.wizard.application.services.timer.TurnTimerService
+import io.github.pallax03.wizard.application.services.{
+  AIService,
+  BotTurnService,
+  GameEngineService,
+  GameEventDispatcher,
+  TurnTimerService
+}
 import io.github.pallax03.wizard.util.FutureSyntax.*
 import io.github.pallax03.wizard.util.WizardLogger
 

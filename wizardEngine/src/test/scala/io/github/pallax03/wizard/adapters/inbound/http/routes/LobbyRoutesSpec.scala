@@ -20,7 +20,6 @@ class LobbyRoutesSpec extends AsyncWordSpec with Matchers with OptionValues with
   import presentation.domain.model.basic.PlayerIdCodecs.given
   import presentation.domain.model.core.state.GameStateCodecs.given
   import presentation.http.HttpCodecs.given
-  import presentation.http.LobbyRequestCodecs.given
   import domain.lobby.*
   import domain.model.basic.*
   import domain.model.basic.bidding.Bids

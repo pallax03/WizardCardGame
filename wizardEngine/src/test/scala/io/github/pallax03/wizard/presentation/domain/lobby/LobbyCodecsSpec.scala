@@ -12,7 +12,6 @@ class LobbyCodecsSpec extends AnyWordSpec with Matchers:
   import io.github.pallax03.wizard.domain.lobby.*
   import io.github.pallax03.wizard.domain.model.basic.PlayerId
   import io.github.pallax03.wizard.domain.model.core.GameActionError
-  import io.github.pallax03.wizard.domain.lobby.AIError
 
   "LobbyCodecs" should:
     val players = List(
@@ -49,7 +48,7 @@ class LobbyCodecsSpec extends AnyWordSpec with Matchers:
     "encode wrapped LobbyError variants correctly" in:
       val p1 = PlayerId(1)
       val actionErr: LobbyError = LobbyError.GameActionRejected(GameActionError.NotYourTurn(p1))
-      val aiErr: LobbyError = LobbyError.IAHintError(AIError.NoHintFound)
+      val aiErr: LobbyError = LobbyError.IAHintError("NoHintFound")
       val notFoundErr: LobbyError = LobbyError.PlayerNotFound(p1)
       val notABotErr: LobbyError = LobbyError.NotABot(p1)
       val internalErr: LobbyError = LobbyError.InternalServerError("REDIS_DOWN")

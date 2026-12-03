@@ -7,8 +7,8 @@ import cats.implicits.*
 
 import io.github.pallax03.wizard.adapters.inbound.http.endpoints.AIEndpoints
 import io.github.pallax03.wizard.application.ports.outbound.LobbyStatePort
-import io.github.pallax03.wizard.application.services.ai.AIService
-import io.github.pallax03.wizard.domain.lobby.{AIError, LobbyError, LobbyId}
+import io.github.pallax03.wizard.application.services.{AIError, AIService}
+import io.github.pallax03.wizard.domain.lobby.{LobbyError, LobbyId}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 
 import sttp.tapir.server.ServerEndpoint
@@ -36,11 +36,11 @@ class AIRoutes(lobbyStatePort: LobbyStatePort, aiService: AIService)(using ec: E
       player = playerPair._1
       aiResultOpt <- EitherT(action(player.id)).leftMap {
         case AIError.GameNotFound => LobbyError.GameNotFound
-        case err                  => LobbyError.IAHintError(err)
+        case err                  => LobbyError.IAHintError(err.productPrefix)
       }
       aiResult <- EitherT.fromOption[Future](
         aiResultOpt,
-        LobbyError.IAHintError(AIError.NoHintFound)
+        LobbyError.IAHintError(AIError.NoHintFound.productPrefix)
       )
     yield aiResult).value
 

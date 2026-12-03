@@ -1,27 +1,30 @@
 package io.github.pallax03.wizard.adapters.inbound.ws
 
 import scala.util.Success
+
 import io.vertx.core.http.HttpServerOptions
 import io.vertx.core.{AbstractVerticle, Promise as VertxPromise}
 import io.vertx.ext.web.{Router, RoutingContext}
+
 import io.github.pallax03.wizard.adapters.inbound.http.ApiSupport
 import io.github.pallax03.wizard.application.ports.outbound.LobbyStatePort
 import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.presentation.domain.lobby.LobbyCodecs.given
 import io.github.pallax03.wizard.presentation.syntax.CodecSyntax.toJson
 import io.github.pallax03.wizard.util.FutureSyntax.*
+
 import sttp.model.StatusCode
 
 /**
  * Vert.x HTTP server verticle hosting the real-time WebSocket gateway.
  *
  *  - Authenticates the player against [[LobbyStatePort.getAuthLobby]].
- *  - On success: Upgrades connection to WebSocket and invokes [[WebSocketsPort.subscribeToLobbyEvents]].
+ *  - On success: Upgrades connection to WebSocket and invokes [[VertxWebSocketsAdapter.subscribeToLobbyEvents]].
  *  - On failure: Closes socket with the status code mapped via [[ApiSupport.statusCodeFor]].
  *  - Enforces a 60-second idle timeout.
  */
 class WebSocketsVerticle(
-    wsPortAdapter: WebSocketsPort,
+    wsPortAdapter: VertxWebSocketsAdapter,
     lobbyStatePort: LobbyStatePort,
     port: Int
 ) extends AbstractVerticle:

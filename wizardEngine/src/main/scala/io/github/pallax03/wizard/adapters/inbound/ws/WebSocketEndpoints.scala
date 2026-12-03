@@ -1,13 +1,20 @@
 package io.github.pallax03.wizard.adapters.inbound.ws
 
 import io.github.pallax03.wizard.adapters.inbound.http.ApiSupport
-import io.github.pallax03.wizard.domain.lobby.{ChatMessage, LobbyError, LobbyId}
+import io.github.pallax03.wizard.domain.lobby.{ChatMessage, LobbyError, LobbyId, SystemEvent}
+import io.github.pallax03.wizard.domain.model.events.WizardEvent
 import io.github.pallax03.wizard.presentation.ws.WsMessageCodecs.given
 
 import sttp.capabilities.WebSockets
 import sttp.tapir.*
 import sttp.tapir.json.circe.*
 import sttp.tapir.server.vertx.streams.VertxStreams
+
+/** Union of all server-to-client messages streamed on the lobby WebSocket channel. */
+enum WsServerMessage:
+  case Domain(event: WizardEvent)
+  case System(system: SystemEvent)
+  case Chat(chat: ChatMessage)
 
 /**
  * Declarative Tapir WebSocket endpoint contract for real-time lobby event streaming.

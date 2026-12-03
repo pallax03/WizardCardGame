@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.application.services.ai
+package io.github.pallax03.wizard.application.services
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -6,7 +6,7 @@ import cats.data.OptionT
 
 import io.github.pallax03.wizard.application.ports.inbound.GameQueryPort
 import io.github.pallax03.wizard.application.ports.outbound.AIPort
-import io.github.pallax03.wizard.domain.lobby.{AIError, BotsDifficulty, LobbyId}
+import io.github.pallax03.wizard.domain.lobby.{BotsDifficulty, LobbyId}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.domain.model.basic.bidding.Bid
 import io.github.pallax03.wizard.domain.model.basic.cards.Card
@@ -25,6 +25,12 @@ import io.github.pallax03.wizard.domain.model.events.InvitationEvent
 import io.github.pallax03.wizard.domain.model.rules.BiddingRules.*
 import io.github.pallax03.wizard.domain.model.rules.FallbackStrategy
 import io.github.pallax03.wizard.domain.model.rules.TableRules.legalCards
+
+/** Failure modes encountered during AI decision inference. */
+enum AIError:
+  case InvalidPhase(actualGameState: PlayerGameState)
+  case GameNotFound
+  case NoHintFound
 
 /**
  * Pure application service orchestrating AI hint queries and bot move resolution.

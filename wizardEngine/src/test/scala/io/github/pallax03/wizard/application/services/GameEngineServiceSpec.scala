@@ -117,7 +117,9 @@ class GameEngineServiceSpec extends AsyncWordSpec with Matchers:
         recoverToSucceededIf[AbortedGameException](
           service.forceFallbackAction(defaultLobbyId, p1)
         ).map: _ =>
-          events.allEvents shouldBe List(LifecycleEvent.GameCancelled(Some("Corrupted state: bad json")))
+          events.allEvents shouldBe List(
+            LifecycleEvent.GameCancelled(Some("Corrupted state: bad json"))
+          )
 
       "ignore benign NotYourTurn and InvalidAction races without triggering recovery" in:
         val (s1, _, e1, _) = newHarness(

@@ -1,4 +1,4 @@
-package io.github.pallax03.wizard.application.services.bot
+package io.github.pallax03.wizard.application.services
 
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Random
@@ -8,7 +8,6 @@ import cats.syntax.all.*
 
 import io.github.pallax03.wizard.application.ports.inbound.GameCommandPort
 import io.github.pallax03.wizard.application.ports.outbound.*
-import io.github.pallax03.wizard.application.services.ai.AIService
 import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.core.GameAction
 import io.github.pallax03.wizard.domain.model.events.InvitationEvent
@@ -51,7 +50,7 @@ class BotTurnService(
       DEFAULT_BOT_DELAY_MS + TRICK_RECAP_DELAY_MS
     case _ => DEFAULT_BOT_DELAY_MS
 
-  def processTask(entryId: String, task: BotTask): Future[Unit] =
+  private def processTask(entryId: String, task: BotTask): Future[Unit] =
     dispatchBotInvitation(entryId, task.lobbyId, task.invitation)
 
   private def dispatchBotInvitation(

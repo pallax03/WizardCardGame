@@ -8,7 +8,11 @@ import cats.syntax.all.*
 import io.vertx.redis.client.{Command, Redis, Request, Response}
 
 import io.github.pallax03.wizard.adapters.ChannelsKeys
-import io.github.pallax03.wizard.application.ports.outbound.{BotTask, BotTaskEntry, BotTaskQueuePort}
+import io.github.pallax03.wizard.application.ports.outbound.{
+  BotTask,
+  BotTaskEntry,
+  BotTaskQueuePort
+}
 import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.events.InvitationEvent
 import io.github.pallax03.wizard.presentation.internal.BotTaskCodecs.given

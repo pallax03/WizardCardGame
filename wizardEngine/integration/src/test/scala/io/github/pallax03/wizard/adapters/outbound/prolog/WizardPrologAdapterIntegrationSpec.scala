@@ -1,7 +1,7 @@
 package io.github.pallax03.wizard.adapters.outbound.prolog
 
 import io.github.pallax03.wizard.application.ports.outbound.StubInboundPort
-import io.github.pallax03.wizard.application.services.ai.AIService
+import io.github.pallax03.wizard.application.services.AIService
 import io.github.pallax03.wizard.domain.lobby.defaultLobbyId
 import io.github.pallax03.wizard.domain.model.basic.*
 import io.github.pallax03.wizard.domain.model.basic.bidding.{Bids, Tricks}

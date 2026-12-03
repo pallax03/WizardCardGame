@@ -1,27 +1,28 @@
-package io.github.pallax03.wizard.application.services.ai
+package io.github.pallax03.wizard.application.services
 
 import scala.concurrent.Future
 
 import io.github.pallax03.wizard.application.ports.outbound.{AIPort, StubAIPort, StubInboundPort}
-import io.github.pallax03.wizard.domain.lobby.{AIError, BotsDifficulty, defaultLobbyId}
+import io.github.pallax03.wizard.application.services.{AIError, AIService}
+import io.github.pallax03.wizard.domain.lobby.{BotsDifficulty, defaultLobbyId}
 import io.github.pallax03.wizard.domain.model.basic.*
 import io.github.pallax03.wizard.domain.model.basic.bidding.{Bid, Bids, Tricks}
 import io.github.pallax03.wizard.domain.model.basic.cards.Card
 import io.github.pallax03.wizard.domain.model.basic.gameplay.{Round, Table}
-import io.github.pallax03.wizard.domain.model.core.{
-  AbortedGameException,
-  GameAction,
-  GameException,
-  RecoveredGameException
-}
 import io.github.pallax03.wizard.domain.model.core.state.{
   GameState,
   PlayerCoreState,
   PlayerGameState,
   ServerCoreState
 }
+import io.github.pallax03.wizard.domain.model.core.{
+  AbortedGameException,
+  GameAction,
+  GameException,
+  RecoveredGameException
+}
 import io.github.pallax03.wizard.domain.model.events.InvitationEvent.*
-import io.github.pallax03.wizard.domain.model.rules.validateBid
+import io.github.pallax03.wizard.domain.model.rules.BiddingRules.*
 
 import org.scalatest.EitherValues
 import org.scalatest.matchers.should.Matchers

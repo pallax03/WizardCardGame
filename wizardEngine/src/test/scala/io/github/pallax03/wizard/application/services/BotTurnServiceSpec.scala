@@ -1,9 +1,9 @@
-package io.github.pallax03.wizard.application.services.bot
+package io.github.pallax03.wizard.application.services
 import scala.collection.mutable
 import scala.concurrent.Future
 
 import io.github.pallax03.wizard.application.ports.outbound.*
-import io.github.pallax03.wizard.application.services.ai.AIService
+import io.github.pallax03.wizard.application.services.{AIService, BotTurnService}
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.*
 import io.github.pallax03.wizard.domain.model.basic.bidding.Bids

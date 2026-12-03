@@ -11,12 +11,8 @@ import io.github.pallax03.wizard.application.ports.outbound.{
   PubSubPort,
   TurnTimerPort
 }
-import io.github.pallax03.wizard.domain.lobby.LobbyId
-import io.github.pallax03.wizard.domain.model.events.{
-  InvitationEvent,
-  LifecycleEvent,
-  WizardEvent
-}
+import io.github.pallax03.wizard.domain.lobby.*
+import io.github.pallax03.wizard.domain.model.events.{InvitationEvent, LifecycleEvent, WizardEvent}
 
 /**
  * Pure application service implementing [[GameEventPort]] without Redis or serialization details.

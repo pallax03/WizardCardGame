@@ -1,10 +1,11 @@
-package io.github.pallax03.wizard.application.services.timer
+package io.github.pallax03.wizard.application.services
 
 import io.github.pallax03.wizard.application.ports.outbound.{
   InMemoryLobbyStatePort,
   InMemoryTurnTimerPort,
   StubInboundPort
 }
+import io.github.pallax03.wizard.application.services.TurnTimerService
 import io.github.pallax03.wizard.domain.lobby.*
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 
