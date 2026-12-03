@@ -8,7 +8,6 @@ import cats.syntax.all.*
 import io.vertx.redis.client.{Command, Redis, Request}
 
 import io.github.pallax03.wizard.adapters.ChannelsKeys
-import io.github.pallax03.wizard.adapters.outbound.redis.RedisUtil
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
 import io.github.pallax03.wizard.application.ports.outbound.{GameEventPort, GameRecoveryPort}
 import io.github.pallax03.wizard.domain.lobby.*
@@ -68,7 +67,14 @@ class RedisInboundAdapter(
     val checkpointOp = newState.state match
       case _: GameState.Ended => List(Request.cmd(Command.DEL).arg(checkpointKey))
       case _ if newState.hasEvent[ProgressEvent.RoundScored] =>
-        List(RedisUtil.setWithDefaultTTL(checkpointKey, newState.state.toJson))
+        List(
+          Request
+            .cmd(Command.SET)
+            .arg(checkpointKey)
+            .arg(newState.state.toJson)
+            .arg("EX")
+            .arg(RedisSupport.DefaultTTL)
+        )
       case _ => List.empty
     val clearTimer = Request.cmd(Command.DEL).arg(ChannelsKeys.turnTimer(lobbyId, playerId))
     (clearTimer +: checkpointOp)
@@ -82,7 +88,7 @@ class RedisInboundAdapter(
   )(
       compute: ServerGameState => Future[Either[A, (GameEngine, PlayerId, A)]]
   ): Future[A] =
-    RedisCasScripts.casLoop(redisClient, ChannelsKeys.game(lobbyId), onExhausted):
+    RedisSupport.casLoop(redisClient, ChannelsKeys.game(lobbyId), onExhausted):
       case None => onMissing.map(Left(_))
       case Some(raw) =>
         compute(decodeGameState(raw)).map(
@@ -103,11 +109,8 @@ class RedisInboundAdapter(
       config: GameConfiguration
   ): Future[Unit] =
     val initialState = GameEngine.initializeGame(players)
-    redisClient
-      .send(
-        RedisUtil.setWithDefaultTTL(ChannelsKeys.game(lobbyId), initialState.state.toJson)
-      )
-      .asScala
+    RedisSupport
+      .setWithTTL(redisClient, ChannelsKeys.game(lobbyId), initialState.state.toJson)
       .flatMap(_ => outboundPort.publish(lobbyId, initialState.events*))
 
   /** @inheritdoc */

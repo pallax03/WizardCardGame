@@ -15,6 +15,7 @@ import io.github.pallax03.wizard.domain.model.core.state.{
   ServerGameState
 }
 import io.github.pallax03.wizard.domain.model.core.{GameAction, GameActionError}
+import io.github.pallax03.wizard.domain.model.events.{InvitationEvent, WizardEvent}
 
 /** In-memory [[LobbyStatePort]] test double backed by real [[Lobby]] domain transitions. */
 class InMemoryLobbyStatePort(initial: Lobby*) extends LobbyStatePort:
@@ -174,13 +175,19 @@ class StubAIPort(
 /** In-memory [[PubSubPort]] test double recording published messages and supporting local subscriptions. */
 class InMemoryPubSubPort extends PubSubPort:
   private val _published = mutable.ListBuffer.empty[(String, String)]
+  private val _publishedGameEvents = mutable.ListBuffer.empty[(LobbyId, WizardEvent)]
   private val subscribers = mutable.Map.empty[String, mutable.ListBuffer[String => Unit]]
 
   def published: List[(String, String)] = _published.toList
+  def publishedGameEvents: List[(LobbyId, WizardEvent)] = _publishedGameEvents.toList
 
   override def publish(channel: String, jsonMessage: String): Future[Unit] =
     _published.addOne((channel, jsonMessage))
     subscribers.get(channel).foreach(_.foreach(_(jsonMessage)))
+    Future.unit
+
+  override def publishGameEvent(lobbyId: LobbyId, event: WizardEvent): Future[Unit] =
+    _publishedGameEvents.addOne((lobbyId, event))
     Future.unit
 
   override def subscribe(channel: String, onMessage: String => Unit): Future[Subscription] =
@@ -210,10 +217,12 @@ class InMemoryTurnTimerPort extends TurnTimerPort:
   private val _armedTurnTimers = mutable.ListBuffer.empty[(LobbyId, PlayerId, Int)]
   private val _armedDisconnectTimers = mutable.ListBuffer.empty[(LobbyId, Int)]
   private val _clearedDisconnectTimers = mutable.ListBuffer.empty[LobbyId]
+  private val _notifiedTurns = mutable.ListBuffer.empty[(LobbyId, PlayerId)]
 
   def armedTurnTimers: List[(LobbyId, PlayerId, Int)] = _armedTurnTimers.toList
   def armedDisconnectTimers: List[(LobbyId, Int)] = _armedDisconnectTimers.toList
   def clearedDisconnectTimers: List[LobbyId] = _clearedDisconnectTimers.toList
+  def notifiedTurns: List[(LobbyId, PlayerId)] = _notifiedTurns.toList
 
   override def enableExpirationEvents(): Future[Unit] =
     expirationEventsEnabled = true
@@ -231,22 +240,32 @@ class InMemoryTurnTimerPort extends TurnTimerPort:
     _clearedDisconnectTimers.addOne(lobbyId)
     Future.unit
 
+  override def notifyTurn(lobbyId: LobbyId, playerId: PlayerId): Future[Unit] =
+    _notifiedTurns.addOne((lobbyId, playerId))
+    Future.unit
+
 /** In-memory [[BotTaskQueuePort]] test double for [[BotManagerVerticleSpec]]. */
 class InMemoryBotTaskQueuePort(
     polled: List[BotTaskEntry] = Nil,
     reclaimed: List[BotTaskEntry] = Nil
 ) extends BotTaskQueuePort:
   var initialized: Boolean = false
+  private val _enqueuedTasks = mutable.ListBuffer.empty[(LobbyId, InvitationEvent)]
   private val _ackedIds = mutable.ListBuffer.empty[String]
   private val _pollCalls = mutable.ListBuffer.empty[Int]
   private val _reclaimCalls = mutable.ListBuffer.empty[(Long, Int)]
 
+  def enqueuedTasks: List[(LobbyId, InvitationEvent)] = _enqueuedTasks.toList
   def ackedIds: List[String] = _ackedIds.toList
   def pollCalls: List[Int] = _pollCalls.toList
   def reclaimCalls: List[(Long, Int)] = _reclaimCalls.toList
 
   override def init(): Future[Unit] =
     initialized = true
+    Future.unit
+
+  override def enqueue(lobbyId: LobbyId, invitation: InvitationEvent): Future[Unit] =
+    _enqueuedTasks.addOne((lobbyId, invitation))
     Future.unit
 
   override def poll(batchSize: Int): Future[List[BotTaskEntry]] =

@@ -1,5 +1,8 @@
-package io.github.pallax03.wizard.presentation.domain.lobby
+package io.github.pallax03.wizard.presentation.internal
 
+import io.github.pallax03.wizard.adapters.LobbyPlayer
+import io.github.pallax03.wizard.domain.lobby.LobbyId
+import io.github.pallax03.wizard.domain.model.basic.PlayerId
 import io.github.pallax03.wizard.presentation.syntax.CodecSyntax.*
 
 import org.scalatest.EitherValues.*
@@ -9,8 +12,6 @@ import org.scalatest.wordspec.AnyWordSpec
 class LobbyPlayerCodecsSpec extends AnyWordSpec with Matchers:
 
   import LobbyPlayerCodecs.given
-  import io.github.pallax03.wizard.domain.lobby.{LobbyId, LobbyPlayer}
-  import io.github.pallax03.wizard.domain.model.basic.PlayerId
 
   "LobbyPlayerCodecs" should:
     "encode and decode LobbyPlayer correctly" in:

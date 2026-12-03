@@ -1,12 +1,12 @@
 package io.github.pallax03.wizard.adapters.inbound.timer
 import io.vertx.core.AbstractVerticle
 
-import io.github.pallax03.wizard.adapters.ChannelsKeys
+import io.github.pallax03.wizard.adapters.{ChannelsKeys, LobbyPlayer}
 import io.github.pallax03.wizard.application.ports.outbound.{PubSubPort, TurnTimerPort}
 import io.github.pallax03.wizard.application.services.timer.TurnTimerService
-import io.github.pallax03.wizard.domain.lobby.{LobbyId, LobbyPlayer}
+import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
-import io.github.pallax03.wizard.presentation.domain.lobby.LobbyPlayerCodecs.given
+import io.github.pallax03.wizard.presentation.internal.LobbyPlayerCodecs.given
 import io.github.pallax03.wizard.presentation.syntax.CodecSyntax.*
 import io.github.pallax03.wizard.util.FutureSyntax.*
 

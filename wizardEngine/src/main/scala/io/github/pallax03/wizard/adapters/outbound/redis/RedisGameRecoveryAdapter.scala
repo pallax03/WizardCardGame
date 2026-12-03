@@ -6,7 +6,6 @@ import scala.concurrent.Future
 import io.vertx.redis.client.{Command, Redis, Request}
 
 import io.github.pallax03.wizard.adapters.ChannelsKeys
-import io.github.pallax03.wizard.adapters.outbound.redis.RedisUtil
 import io.github.pallax03.wizard.application.ports.outbound.{GameEventPort, GameRecoveryPort}
 import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.core.state.{
@@ -77,13 +76,11 @@ class RedisGameRecoveryAdapter(
   ): Future[Boolean] =
     given LogContext = LogContext(lobbyId)
     WizardLogger.info("Restoring checkpoint")
-    val deleteCheckpoint = Request.cmd(Command.DEL).arg(ChannelsKeys.gameCheckpoint(lobbyId))
     val engine = GameEngine.recoverRound(core)
-    val saveRecovered = RedisUtil.setWithDefaultTTL(ChannelsKeys.game(lobbyId), engine.state.toJson)
     for
-      _ <- redisClient.send(deleteCheckpoint).asScala
+      _ <- RedisSupport.del(redisClient, ChannelsKeys.gameCheckpoint(lobbyId))
       _ = WizardLogger.info("Removing checkpoint")
-      _ <- redisClient.send(saveRecovered).asScala
+      _ <- RedisSupport.setWithTTL(redisClient, ChannelsKeys.game(lobbyId), engine.state.toJson)
       _ <- outboundPort.publish(lobbyId, LifecycleEvent.StateRecovered +: engine.events*)
     yield true
 

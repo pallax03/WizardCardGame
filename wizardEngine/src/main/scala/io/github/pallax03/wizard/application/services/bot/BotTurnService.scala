@@ -9,7 +9,7 @@ import cats.syntax.all.*
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
 import io.github.pallax03.wizard.application.ports.outbound.*
 import io.github.pallax03.wizard.application.services.ai.AIService
-import io.github.pallax03.wizard.domain.lobby.{BotTask, LobbyId}
+import io.github.pallax03.wizard.domain.lobby.LobbyId
 import io.github.pallax03.wizard.domain.model.core.GameAction
 import io.github.pallax03.wizard.domain.model.events.InvitationEvent
 import io.github.pallax03.wizard.util.WizardLogger
@@ -52,9 +52,7 @@ class BotTurnService(
     case _ => DEFAULT_BOT_DELAY_MS
 
   def processTask(entryId: String, task: BotTask): Future[Unit] =
-    task.invitation match
-      case inv: InvitationEvent => dispatchBotInvitation(entryId, task.lobbyId, inv)
-      case _                    => taskQueuePort.ack(entryId)
+    dispatchBotInvitation(entryId, task.lobbyId, task.invitation)
 
   private def dispatchBotInvitation(
       entryId: String,

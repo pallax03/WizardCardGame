@@ -3,8 +3,6 @@ package io.github.pallax03.wizard.domain.lobby
 import io.github.pallax03.wizard.domain.lobby.BotsDifficulty.Hard
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
 
-case class LobbyPlayer(lobbyId: LobbyId, playerId: PlayerId)
-
 /**
  * Participant in a game lobby, modeling human vs bot identity and failover states.
  *

@@ -14,7 +14,7 @@ import io.github.pallax03.wizard.domain.model.core.state.{
   ServerCoreState
 }
 import io.github.pallax03.wizard.domain.model.core.{GameAction, GameActionError}
-import io.github.pallax03.wizard.domain.model.events.{ActionEvent, InvitationEvent}
+import io.github.pallax03.wizard.domain.model.events.InvitationEvent
 
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AsyncWordSpec
@@ -40,14 +40,17 @@ class BotTurnServiceSpec extends AsyncWordSpec with Matchers:
 
   "BotTurnService" when:
     "polling and reclaiming tasks" should:
-      "ack non-invitation tasks immediately without invoking GameEnginePort" in:
+      "ack tasks for missing lobbies immediately without invoking GameEnginePort" in:
         val p1 = PlayerId(1)
-        val nonInvitation = BotTaskEntry(
+        val missingLobbyTask = BotTaskEntry(
           "1-0",
-          BotTask(defaultLobbyId, ActionEvent.BidPlaced(p1, 1))
+          BotTask(defaultLobbyId, InvitationEvent.WaitingForBid(p1, 1))
         )
         val queue =
-          InMemoryBotTaskQueuePort(polled = List(nonInvitation), reclaimed = List(nonInvitation))
+          InMemoryBotTaskQueuePort(
+            polled = List(missingLobbyTask),
+            reclaimed = List(missingLobbyTask)
+          )
         val inbound = StubInboundPort()
         val service = newService(queue, inbound = inbound)
 

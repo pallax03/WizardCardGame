@@ -8,9 +8,10 @@ import cats.syntax.all.*
 import io.vertx.redis.client.{Command, Redis, Request, Response}
 
 import io.github.pallax03.wizard.adapters.ChannelsKeys
-import io.github.pallax03.wizard.application.ports.outbound.{BotTaskEntry, BotTaskQueuePort}
-import io.github.pallax03.wizard.domain.lobby.BotTask
-import io.github.pallax03.wizard.presentation.domain.lobby.BotTaskCodecs.given
+import io.github.pallax03.wizard.application.ports.outbound.{BotTask, BotTaskEntry, BotTaskQueuePort}
+import io.github.pallax03.wizard.domain.lobby.LobbyId
+import io.github.pallax03.wizard.domain.model.events.InvitationEvent
+import io.github.pallax03.wizard.presentation.internal.BotTaskCodecs.given
 import io.github.pallax03.wizard.presentation.syntax.CodecSyntax.*
 import io.github.pallax03.wizard.util.FutureSyntax.*
 import io.github.pallax03.wizard.util.WizardLogger
@@ -25,6 +26,15 @@ class RedisBotTaskQueueAdapter(
   import RedisBotTaskQueueAdapter.*
 
   override def init(): Future[Unit] = ensureConsumerGroup("$")
+
+  override def enqueue(lobbyId: LobbyId, invitation: InvitationEvent): Future[Unit] =
+    val req = Request
+      .cmd(Command.XADD)
+      .arg(ChannelsKeys.BOT_TASKS_STREAM)
+      .arg("*")
+      .arg("data")
+      .arg(BotTask(lobbyId, invitation).toJson)
+    redisClient.send(req).asScala.void
 
   private[redis] def ensureConsumerGroup(startId: String): Future[Unit] =
     redisClient

@@ -67,7 +67,7 @@ class RedisLobbyStateAdapter(redisClient: Redis) extends LobbyStatePort:
   override def upsertLobby[A](lobbyId: LobbyId)(
       f: Option[Lobby] => Either[LobbyError, (A, Lobby, Option[SystemEvent])]
   ): Future[Either[LobbyError, A]] =
-    RedisCasScripts.casLoop[Either[LobbyError, A]](
+    RedisSupport.casLoop[Either[LobbyError, A]](
       redisClient,
       ChannelsKeys.lobby(lobbyId),
       Future.successful(Left(LobbyError.InternalServerError("CAS_CONFLICT")))

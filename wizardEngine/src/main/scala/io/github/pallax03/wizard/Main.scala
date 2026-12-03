@@ -15,6 +15,7 @@ import io.github.pallax03.wizard.adapters.outbound.prolog.WizardPrologAdapter
 import io.github.pallax03.wizard.adapters.outbound.redis.*
 import io.github.pallax03.wizard.application.ports.inbound.GameEnginePort
 import io.github.pallax03.wizard.application.ports.outbound.*
+import io.github.pallax03.wizard.application.services.GameEventDispatcher
 import io.github.pallax03.wizard.application.services.ai.AIService
 import io.github.pallax03.wizard.application.services.bot.BotTurnService
 import io.github.pallax03.wizard.application.services.timer.TurnTimerService
@@ -66,7 +67,10 @@ object Main:
 
     val pubSubPort: PubSubPort = RedisPubSubAdapter(redisClient)
     val lobbyStatePort: LobbyStatePort = RedisLobbyStateAdapter(redisClient)
-    val gameEvents: GameEventPort = RedisOutboundAdapter(pubSubPort, redisClient, lobbyStatePort)
+    val botTaskQueuePort: BotTaskQueuePort = RedisBotTaskQueueAdapter(redisClient)
+    val turnTimerPort: TurnTimerPort = RedisTurnTimerAdapter(redisClient)
+    val gameEvents: GameEventPort =
+      GameEventDispatcher(pubSubPort, lobbyStatePort, botTaskQueuePort, turnTimerPort)
     val recoveryPort: GameRecoveryPort = RedisGameRecoveryAdapter(redisClient, gameEvents)
     val gameEngine: GameEnginePort = RedisInboundAdapter(redisClient, gameEvents, recoveryPort)
     val aiPort: AIPort = WizardPrologAdapter()
@@ -75,7 +79,6 @@ object Main:
     role match
       case "bot_worker" =>
         WizardLogger.info(s"Starting as BOT WORKER (redis=$redisHost:$redisPort)")
-        val botTaskQueuePort: BotTaskQueuePort = RedisBotTaskQueueAdapter(redisClient)
         val scheduleDelay: Int => Future[Unit] = delayMs =>
           val p = Promise[Unit]()
           vertx.setTimer(delayMs.toLong, _ => p.success(()))
@@ -88,7 +91,6 @@ object Main:
         WizardLogger.info(
           s"Starting as ENGINE (http=$httpPort, ws=$wsPort, redis=$redisHost:$redisPort)"
         )
-        val turnTimerPort: TurnTimerPort = RedisTurnTimerAdapter(redisClient)
         val turnTimerService = TurnTimerService(turnTimerPort, gameEngine, lobbyStatePort)
         deploy(
           vertx,

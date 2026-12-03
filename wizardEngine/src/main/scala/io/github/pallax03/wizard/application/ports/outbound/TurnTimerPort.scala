@@ -11,3 +11,4 @@ trait TurnTimerPort:
   def armTurnTimer(lobbyId: LobbyId, playerId: PlayerId, ttlSeconds: Int): Future[Unit]
   def armDisconnectTimer(lobbyId: LobbyId, ttlSeconds: Int): Future[Unit]
   def clearDisconnectTimer(lobbyId: LobbyId): Future[Unit]
+  def notifyTurn(lobbyId: LobbyId, playerId: PlayerId): Future[Unit]
