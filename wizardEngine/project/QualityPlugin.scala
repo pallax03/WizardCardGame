@@ -56,7 +56,7 @@ object QualityPlugin extends AutoPlugin {
       s"$BasePkg.Main",
       s"$BasePkg.application.web.ws.*",
       s"$BasePkg.application.web.http.(HttpServerVerticle|JoinLobbyRequest|PublicPlayerInfo|LobbyStateResponse|AuthLobbyPlayer).*",
-      s"$BasePkg.engine.adapters.redis.(RedisCasScripts|RedisGameRecoveryAdapter|RedisPubSubAdapter).*",
+      s"$BasePkg.engine.adapters.redis.(RedisCasScripts|RedisGameRecoveryAdapter|RedisPubSubAdapter|RedisTurnTimerAdapter).*",
       s"$BasePkg.engine.adapters.VertxWebSocketsAdapter.*",
       s"$BasePkg.engine.ports.PubSubPort.*",
       s"$BasePkg.util.(PrologEngine|RedisUtils).*"

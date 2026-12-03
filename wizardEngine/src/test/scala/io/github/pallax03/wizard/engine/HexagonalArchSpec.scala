@@ -71,10 +71,10 @@ class HexagonalArchSpec extends AnyWordSpec with Matchers:
           "alice.tuprolog.."
         )
 
-    "checking application.web.http.routes" should:
-      "not depend on adapters or Redis clients" in:
+    "checking application" should:
+      "not depend on adapters or Vert.x Redis clients" in:
         assertNoDependenciesOn(
-          s"$basePkg.application.web.http.routes..",
+          s"$basePkg.application..",
           s"$basePkg.engine.adapters..",
           "io.vertx.redis.."
         )
