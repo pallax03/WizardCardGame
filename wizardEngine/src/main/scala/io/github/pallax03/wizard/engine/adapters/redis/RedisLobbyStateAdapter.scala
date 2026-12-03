@@ -84,3 +84,7 @@ class RedisLobbyStateAdapter(redisClient: Redis) extends LobbyStatePort:
       .send(Request.cmd(Command.DEL).arg(ChannelsKeys.lobby(lobbyId)))
       .asScala
       .map(_ => Right(()))
+
+  /** @inheritdoc */
+  override def publishSystemEvent(lobbyId: LobbyId, event: SystemEvent): Future[Unit] =
+    publishEventIfPresent(lobbyId, Some(event))

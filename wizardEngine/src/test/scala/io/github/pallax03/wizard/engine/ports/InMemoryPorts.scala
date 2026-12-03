@@ -53,6 +53,10 @@ class InMemoryLobbyStatePort(initial: Lobby*) extends LobbyStatePort:
       lobbies.remove(lobbyId)
       Right(())
 
+  override def publishSystemEvent(lobbyId: LobbyId, event: SystemEvent): Future[Unit] =
+    _emittedEvents.addOne(event)
+    Future.unit
+
 /** In-memory [[InboundPort]] test double recording invocations and returning configured responses. */
 class StubInboundPort(
     stateHandler: (LobbyId, PlayerId) => Future[Option[PlayerGameState]] = (_, _) =>

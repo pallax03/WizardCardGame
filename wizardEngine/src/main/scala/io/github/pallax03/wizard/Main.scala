@@ -1,13 +1,13 @@
 package io.github.pallax03.wizard
 
-import scala.concurrent.ExecutionContext
 import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.{ExecutionContext, Future, Promise}
 
 import io.vertx.core.{AbstractVerticle, Vertx}
 import io.vertx.redis.client.{ProtocolVersion, Redis, RedisOptions}
 
-import io.github.pallax03.wizard.application.bot.BotManagerVerticle
-import io.github.pallax03.wizard.application.timer.TurnTimerVerticle
+import io.github.pallax03.wizard.application.bot.{BotManagerVerticle, BotTurnService}
+import io.github.pallax03.wizard.application.timer.{TurnTimerService, TurnTimerVerticle}
 import io.github.pallax03.wizard.application.web.http.HttpServerVerticle
 import io.github.pallax03.wizard.application.web.http.routes.*
 import io.github.pallax03.wizard.application.web.ws.WebSocketsVerticle
@@ -72,26 +72,23 @@ object Main:
       case "bot_worker" =>
         WizardLogger.info(s"Starting as BOT WORKER (redis=$redisHost:$redisPort)")
         val botTaskQueuePort: BotTaskQueuePort = RedisBotTaskQueueAdapter(redisClient)
-        deploy(
-          vertx,
-          BotManagerVerticle(
-            prologPort,
-            lobbyStatePort,
-            inPort,
-            botTaskQueuePort
-          ),
-          "bot worker",
-          0
-        )
+        val scheduleDelay: Int => Future[Unit] = delayMs =>
+          val p = Promise[Unit]()
+          vertx.setTimer(delayMs.toLong, _ => p.success(()))
+          p.future
+        val botTurnService =
+          BotTurnService(prologPort, lobbyStatePort, inPort, botTaskQueuePort, scheduleDelay)
+        deploy(vertx, BotManagerVerticle(botTurnService), "bot worker", 0)
 
       case _ =>
         WizardLogger.info(
           s"Starting as ENGINE (http=$httpPort, ws=$wsPort, redis=$redisHost:$redisPort)"
         )
         val turnTimerPort: TurnTimerPort = RedisTurnTimerAdapter(redisClient)
+        val turnTimerService = TurnTimerService(turnTimerPort, inPort, lobbyStatePort)
         deploy(
           vertx,
-          TurnTimerVerticle(pubSubPort, turnTimerPort, inPort, lobbyStatePort),
+          TurnTimerVerticle(pubSubPort, turnTimerPort, turnTimerService),
           "turn timer",
           0
         )

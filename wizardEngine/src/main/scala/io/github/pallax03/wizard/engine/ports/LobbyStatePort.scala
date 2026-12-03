@@ -50,3 +50,6 @@ trait LobbyStatePort:
 
   /** Evicts the specified lobby room from the distributed store. */
   def deleteLobby(lobbyId: LobbyId): Future[Either[LobbyError, Unit]]
+
+  /** Publishes a [[SystemEvent]] to all subscribers of the specified lobby. */
+  def publishSystemEvent(lobbyId: LobbyId, event: SystemEvent): Future[Unit]
