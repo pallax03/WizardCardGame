@@ -59,7 +59,7 @@ object QualityPlugin extends AutoPlugin {
       s"$BasePkg.adapters.inbound.timer.TurnTimerVerticle.*",
       s"$BasePkg.adapters.inbound.ws.*",
       s"$BasePkg.adapters.inbound.http.(HttpServerVerticle|JoinLobbyRequest|PublicPlayerInfo|LobbyStateResponse|AuthLobbyPlayer).*",
-      s"$BasePkg.adapters.outbound.redis.(RedisCasScripts|RedisGameRecoveryAdapter|RedisPubSubAdapter|RedisTurnTimerAdapter|RedisUtil).*",
+      s"$BasePkg.adapters.outbound.redis.(RedisGameStateAdapter|RedisPubSubAdapter|RedisSupport|RedisTurnTimerAdapter).*",
       s"$BasePkg.adapters.outbound.prolog.PrologEngine.*",
       s"$BasePkg.application.ports.outbound.PubSubPort.*"
     ).mkString(";")
