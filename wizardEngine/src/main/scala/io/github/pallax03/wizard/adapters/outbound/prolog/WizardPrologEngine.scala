@@ -151,7 +151,10 @@ class WizardPrologEngine(theory: Theory = WizardPrologEngine.defaultTheory):
       ctx: PrologGameContext,
       seed: Int
   ): Option[Bid] =
-    query(s"place_bid(${difficultyTerm(difficulty)}, ${bidTerm(bidQuery)}, ${ctxTerm(ctx)}, $seed, Bid)", "Bid")
+    query(
+      s"place_bid(${difficultyTerm(difficulty)}, ${bidTerm(bidQuery)}, ${ctxTerm(ctx)}, $seed, Bid)",
+      "Bid"
+    )
       .flatMap(term => normalizeTerm(term).toIntOption)
 
   /** Queries `adjust_bid/6` for Hook Rule recovery. */
@@ -185,7 +188,10 @@ class WizardPrologEngine(theory: Theory = WizardPrologEngine.defaultTheory):
       remainingOpps = playQuery.remainingOpps,
       allOpps = playQuery.allOpps
     )
-    query(s"play_card(${difficultyTerm(difficulty)}, $psT, ${ctxTerm(ctx)}, $seed, BestCard)", "BestCard")
+    query(
+      s"play_card(${difficultyTerm(difficulty)}, $psT, ${ctxTerm(ctx)}, $seed, BestCard)",
+      "BestCard"
+    )
       .flatMap: term =>
         val normalized = normalizeTerm(term)
         playQuery.hand.toList.find(cardTerm(_) == normalized)

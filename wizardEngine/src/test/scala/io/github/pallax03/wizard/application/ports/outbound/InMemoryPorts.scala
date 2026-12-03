@@ -66,13 +66,13 @@ class StubInboundPort(
       Future.successful(None),
     actionResult: Future[Either[GameActionError, Unit]] = Future.successful(Right(()))
 ) extends GameEnginePort:
-  private val _startedGames = mutable.ListBuffer.empty[(LobbyId, List[PlayerId], GameConfiguration)]
+  private val _startedGames = mutable.ListBuffer.empty[(LobbyId, List[PlayerId])]
   private val _resumedGames = mutable.ListBuffer.empty[LobbyId]
   private val _deletedGames = mutable.ListBuffer.empty[LobbyId]
   private val _submittedActions = mutable.ListBuffer.empty[(LobbyId, GameAction)]
   private val _forcedFallbacks = mutable.ListBuffer.empty[(LobbyId, PlayerId)]
 
-  def startedGames: List[(LobbyId, List[PlayerId], GameConfiguration)] = _startedGames.toList
+  def startedGames: List[(LobbyId, List[PlayerId])] = _startedGames.toList
   def resumedGames: List[LobbyId] = _resumedGames.toList
   def deletedGames: List[LobbyId] = _deletedGames.toList
   def submittedActions: List[(LobbyId, GameAction)] = _submittedActions.toList
@@ -81,12 +81,8 @@ class StubInboundPort(
   override def getState(lobbyId: LobbyId, playerId: PlayerId): Future[Option[PlayerGameState]] =
     stateHandler(lobbyId, playerId)
 
-  override def startGame(
-      lobbyId: LobbyId,
-      players: List[PlayerId],
-      config: GameConfiguration
-  ): Future[Unit] =
-    _startedGames.addOne((lobbyId, players, config))
+  override def startGame(lobbyId: LobbyId, players: List[PlayerId]): Future[Unit] =
+    _startedGames.addOne((lobbyId, players))
     Future.unit
 
   override def resumeGame(lobbyId: LobbyId): Future[Unit] =
@@ -124,11 +120,7 @@ class InMemoryInboundPort extends GameEnginePort:
   override def getState(lobbyId: LobbyId, playerId: PlayerId): Future[Option[PlayerGameState]] =
     Future.successful(currentState.map(PlayerGameState.from(_, playerId)))
 
-  override def startGame(
-      lobbyId: LobbyId,
-      players: List[PlayerId],
-      config: GameConfiguration
-  ): Future[Unit] = Future.unit
+  override def startGame(lobbyId: LobbyId, players: List[PlayerId]): Future[Unit] = Future.unit
 
   override def resumeGame(lobbyId: LobbyId): Future[Unit] = Future.unit
   override def deleteGame(lobbyId: LobbyId): Future[Unit] = Future.unit

@@ -116,8 +116,7 @@ class PrologTheoryIntegrationSpec extends AnyWordSpec with Matchers:
             OppSnapshot(pid, 1, 0, cardsLeft, 75)
 
           BotsDifficulty.values.foreach: tier =>
-            val chosen = engine.bestCard(
-              difficulty = tier,
+            val playQuery = PlayQuery(
               hand = hand,
               tablePlays = tablePlays,
               trickHistory = Nil,
@@ -125,31 +124,10 @@ class PrologTheoryIntegrationSpec extends AnyWordSpec with Matchers:
               myBid = myBid,
               myTricks = 0,
               remainingOpps = remainingOpps,
-              allOpps = allOpps,
-              roundNumber = handSize,
-              maxRounds = 15,
-              turnOrder = turnOrder,
-              myPid = p1,
-              scores = baseScores,
-              seed = 99
+              allOpps = allOpps
             )
-            val chosen2 = engine.bestCard(
-              difficulty = tier,
-              hand = hand,
-              tablePlays = tablePlays,
-              trickHistory = Nil,
-              trump = trump,
-              myBid = myBid,
-              myTricks = 0,
-              remainingOpps = remainingOpps,
-              allOpps = allOpps,
-              roundNumber = handSize,
-              maxRounds = 15,
-              turnOrder = turnOrder,
-              myPid = p1,
-              scores = baseScores,
-              seed = 99
-            )
+            val chosen = engine.bestCard(tier, playQuery, ctx(handSize), 99)
+            val chosen2 = engine.bestCard(tier, playQuery, ctx(handSize), 99)
             withClue(
               s"tier=$tier hand=$hand table=$tablePlays trump=$trump remaining=$remainingOpps allOpps=$allOpps -> "
             ):

@@ -117,7 +117,7 @@ class LobbyRoutes(
           .flatMap { oldLobby =>
             EitherT.right[ApiError](
               if oldLobby.status == LobbyStatus.WAITING then
-                gameEngine.startGame(lobbyId, oldLobby.players.map(_.id), oldLobby.configuration)
+                gameEngine.startGame(lobbyId, oldLobby.players.map(_.id))
               else gameEngine.resumeGame(lobbyId)
             )
           }

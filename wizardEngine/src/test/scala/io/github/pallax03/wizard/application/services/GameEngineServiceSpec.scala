@@ -7,7 +7,7 @@ import io.github.pallax03.wizard.application.ports.outbound.{
   InMemoryGameStateRepository,
   InMemoryTurnTimerPort
 }
-import io.github.pallax03.wizard.domain.lobby.{GameConfiguration, defaultLobbyId}
+import io.github.pallax03.wizard.domain.lobby.defaultLobbyId
 import io.github.pallax03.wizard.domain.model.basic.*
 import io.github.pallax03.wizard.domain.model.basic.bidding.Bids
 import io.github.pallax03.wizard.domain.model.basic.cards.Card
@@ -58,7 +58,7 @@ class GameEngineServiceSpec extends AsyncWordSpec with Matchers:
       "startGame, save initial state, and publish initial events" in:
         val (service, repo, events, _) = newHarness()
         service
-          .startGame(defaultLobbyId, players, GameConfiguration())
+          .startGame(defaultLobbyId, players)
           .map: _ =>
             repo.currentState(defaultLobbyId) shouldBe defined
             events.allEvents.headOption shouldBe Some(LifecycleEvent.GameStarted(players))
