@@ -3,7 +3,6 @@
 import { ArrowLeft, LockKeyhole, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { t } from "@/ui/i18n/core";
-const chatI18n = t("chat");
 import { Badge } from "@/ui/components/badge";
 import { Button } from "@/ui/components/button";
 import {
@@ -13,14 +12,16 @@ import {
   SheetTitle,
 } from "@/ui/components/sheet";
 
+const chatI18n = t("chat");
+
 interface ChatHeaderProps {
   activePrivateId: number | null;
   privateName: string | null;
   connectionState: string;
-  connectedPlayerIds: number[];
-  privatePeers: number[];
+  connectedPlayerIds: readonly number[];
+  privatePeers: readonly number[];
   playersMap: Record<number, string>;
-  privateUnread: (peerId: number) => number;
+  unreadPrivate: Readonly<Record<number, number>>;
   onClosePrivate: () => void;
   onOpenPrivate: (peerId: number) => void;
 }
@@ -32,7 +33,7 @@ export function ChatHeader({
   connectedPlayerIds,
   privatePeers,
   playersMap,
-  privateUnread,
+  unreadPrivate,
   onClosePrivate,
   onOpenPrivate,
 }: ChatHeaderProps) {
@@ -106,7 +107,7 @@ export function ChatHeader({
           {privatePeers.map((peerId) => {
             const name =
               playersMap[peerId] ?? `${chatI18n.fallbackPlayer} ${peerId}`;
-            const unread = privateUnread(peerId);
+            const unread = unreadPrivate[peerId] ?? 0;
             return (
               <Button
                 key={peerId}

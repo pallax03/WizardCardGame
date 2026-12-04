@@ -13,6 +13,7 @@ import {
 } from "@/ui/components/popover";
 import { Button } from "@/ui/components/button";
 import { t } from "@/ui/i18n/core";
+import { chatStore } from "@/features/chat/store";
 const chatI18n = t("chat");
 
 export interface PlayerAvatarProps {
@@ -37,9 +38,7 @@ export function PlayerAvatar({
   const fallbackText = `P${playerId}`;
 
   const openPrivateChat = () => {
-    window.dispatchEvent(
-      new CustomEvent("open-private-chat", { detail: { playerId } }),
-    );
+    chatStore.getState().openPrivateChat(playerId);
   };
 
   const avatar = (

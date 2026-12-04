@@ -17,6 +17,8 @@ import { DisconnectingBanner } from "@/features/lobby/components/DisconnectingBa
 import { useLobbyGameSnapshot } from "../hooks/useLobbyGameSnapshot";
 import { LobbyViewProps } from "../types";
 import { getErrorMessage } from "@/ui/i18n/errors";
+import { chatStore, useChatStore } from "@/features/chat/store";
+import { selectTotalUnread } from "@/features/chat/model/selectors";
 
 export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
   const [scrolled, setScrolled] = useState(false);
@@ -29,7 +31,7 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
   }, []);
 
   const openChat = () => {
-    window.dispatchEvent(new CustomEvent("open-chat-global"));
+    chatStore.getState().openLobbyChat();
   };
   const router = useRouter();
   const {
@@ -60,16 +62,7 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
     handleRemoveBot,
   } = useLobby();
 
-  const [unreadChatCount, setUnreadChatCount] = useState(0);
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const customEvent = e as CustomEvent<{ unreadTotal: number }>;
-      setUnreadChatCount(customEvent.detail.unreadTotal);
-    };
-    window.addEventListener("chat-unread-change", handler);
-    return () => window.removeEventListener("chat-unread-change", handler);
-  }, []);
+  const unreadChatCount = useChatStore(selectTotalUnread);
 
   useEffect(() => {
     if (sessionError) removeSavedLobby(lobbyId);
