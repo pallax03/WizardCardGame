@@ -5,7 +5,7 @@ This orphan branch (`docs`) hosts the **Software Process Engineering (SPE) Techn
 
 ## 1. Branch Scope & Isolation
 - This branch (`docs`) contains **only** the project technical report and static site configuration (GitHub Pages).
-- Never add application source code (`wizardEngine/`, `application/`) to this branch. 
+- Never add application source code (`wizardEngine/`, `app/`) to this branch. 
   Load assets from the `master` branch, such as `wizard_logo.svg` and `icon.svg` directly from raw GitHub URLs on `master`.
 
 ## 2. Writing Style & Anti-Fluff Rules (MANDATORY)

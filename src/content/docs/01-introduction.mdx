@@ -7,7 +7,7 @@ import { Badge, Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/
 
 ## 1.1 The Domain: The *Wizard* Card Game
 
-**Wizard** is an exact-prediction trick-taking card game for 3 to 6 players played with a 60-card deck. The core domain is implemented in Scala 3 inside [`engine/model/`](https://github.com/pallax03/WizardCardGame/tree/master/wizardEngine/src/main/scala/io/github/pallax03/wizard/engine/model) and tested using our domain DSL ([`BasicTestDSL.scala`](https://github.com/pallax03/WizardCardGame/blob/master/wizardEngine/src/test/scala/io/github/pallax03/wizard/engine/model/basic/BasicTestDSL.scala)).
+**Wizard** is an exact-prediction trick-taking card game for 3 to 6 players played with a 60-card deck. The core domain is implemented in Scala 3 inside [`domain/model/`](https://github.com/pallax03/WizardCardGame/tree/master/wizardEngine/src/main/scala/io/github/pallax03/wizard/domain/model) and tested using our domain DSL ([`BasicTestDSL.scala`](https://github.com/pallax03/WizardCardGame/blob/master/wizardEngine/src/test/scala/io/github/pallax03/wizard/domain/model/basic/BasicTestDSL.scala)).
 
 <Tabs>
   <TabItem label="Cards & Deck">
@@ -24,8 +24,13 @@ import { Badge, Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/
     <summary>Cards DSL</summary>
     ```scala title="BasicTestDSL.scala"
     // Card creation and hand composition
-    val myCards = (Five of Red) - (Ten of Green) - wizard - jester
-    val hand = myCards.asHand
+    val myCards: List[Card] = (Five of Red) - (Ten of Green) - wizard - jester
+    val hand: Hand = myCards.asHand
+    // Deck Creation and hands distribution
+    val deck: Deck = Deck.create(new Random(seed)) // seed: Long = 42L
+    // round extension method is in: .../rules/RoundManager.scala
+    val (remaining, (hands, trump)): State[Deck, (Hands, Trump)] =
+      round.deal(players).run(deck).value
     ```
     </details>
   </TabItem>
@@ -47,6 +52,15 @@ import { Badge, Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/
         In the final round, all cards are dealt and none remain in the deck. Played strictly **without trump**.
       </Card>
     </CardGrid>
+    <details>
+    <summary>Trump DSL</summary>
+    ```scala
+    val trump: Trump = Trump(wizard) // or Option(wizard).asTrump
+    val card: Option[Card] = trump.card // wizard
+    val color: Option[Card.Color] = trump.effectiveColor // None
+    val trump: Either[GameActionError, Trump] = (trump resolveWizard Blue)
+    ```
+    </details>
   </TabItem>
 
   <TabItem label="Table Rules">
@@ -54,6 +68,21 @@ import { Badge, Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/
     2. Highest `Card.Standard` of active `Trump.effectiveColor`.
     3. Highest `Card.Standard` of `Table.followingColor`.
     4. First `jester` played (only if all played cards are Jesters).
+    <details>
+    <summary>Table DSL</summary>
+    ```scala
+    val p1 = PlayerId(1), ...
+    // Table creation receiving plays
+    val table = Table.empty + (p1 plays (wizard)) + (p2 plays (Five of Blue))
+    // Card Validation in Table Rules
+    val legalCards: List[Card] = hand.legalCards(table)
+    val result: Either[GameActionError, Unit] = 
+      (Ten of Red).validateAgainst(table, (Five of Blue).asHand)
+    // Winner in a trick
+    val winner: (PlayerId, Card) = 
+      table.evaluateTrick(Trump.Absent).map(c => (table.playerOf(c), c))
+    ```
+    </details>
   </TabItem>
 
   <TabItem label="Bidding & Scoring">
@@ -74,6 +103,21 @@ import { Badge, Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/
 
     > **Last-Bidder Rule**: The last player to bid cannot choose a bid such that the sum of all bids equals the current round number (`totalBids != round`). This guarantees that at least one player fails their prediction!
 
+    <details>
+    <summary>Scoring DSL</summary>
+    ```scala
+    // Scoreboard Creation
+    val emptyScoreboard: Scoreboard = Scoreboard.empty
+    // Bids & Tricks
+    val bids1: Bids = Bids.empty + (p0 place 0) + (p1 place 1) + (p2 place 2)
+    val tricks1: Tricks  = // add 1 trick to a player
+      Tricks.empty.addTrickTo(p1).addTrickTo(p2).addTrickTo(p2) 
+    // Compute score of a round
+    val round1: Round = 1
+    val scoreboardAfterR1: Scoreboard = 
+      compute(List(p0, p1, p2), bids1, tricks1, round1, emptyScoreboard)
+    ```
+    </details>
   </TabItem>
 </Tabs>
 
@@ -85,24 +129,26 @@ import { Badge, Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/
 
 <div class="active-step-3">
 <Steps>
-  1. **Act I: Programming and Development Paradigms - PPS (Genesis & Core Domain)**
+  1. **Act I: Programming and Development Paradigms**
      - Pure functional game engine (FSM) in Scala 3 (`wizardEngine`).
      - Symbolic AI bot solvers using **tuProlog** theories.
-     - Strict Hexagonal Architecture (`engine/model`, `engine/ports`, `engine/adapters`).
+     - Strict Hexagonal Architecture
 
-  2. **Act II: Distributed Systems - DS (Distribution, Redis & Web Scaffolding)**
+  2. **Act II: Distributed Systems**
      - Distributed **Redis adapters** (CAS Lua scripts, Pub/Sub, crash recovery).
      - Vert.x REST endpoints (`HttpServerVerticle`, OpenAPI) and WebSockets (`WebSocketsVerticle`).
-     - Prototypal Next.js client (`application/`) for browser multiplayer sessions.
+     - Prototypal Next.js app (`app/`) for browser multiplayer sessions.
 
-  3. **Act III: Software Process Engineering - SPE**
+  3. **Act III: Software Process Engineering**
      - Restructured 496 historical commits into 8 bisectable commits sealed with tag `v1.0.0`.
      - Trunk-Based Development with GitHub Rulesets and Bot App automation.
      - Multi-platform CI/CD (DRY Composite Actions, Ubuntu/macOS/Windows matrices).
      - **`bot-dialogue`** Bounded Context in TypeScript on Supabase (PostgreSQL).
 
   4. **Act IV: Web Technologies**
-     - Complete rewrite of `application/` client with persistent authentication and match history.
+     - [Issue #127](https://github.com/pallax03/WizardCardGame/issues/127): frontend refactoring (splitting 4 monolithic files into Feature-Sliced modules with TDD).
+     - `app/` should implement user authentication with match history and some QoL.  
+       - (requirements to be defined soon)
      - *Database per Bounded Context*: Schema isolation on Supabase (`bot_dialogue` vs. `public`/`auth`).
 </Steps>
 </div>
@@ -122,4 +168,5 @@ During the first two courses, Git was used primarily as a backup mechanism:
 GitHub Actions workflows suffered from maintenance and portability shortcomings:
 - **Violation of DRY**: Copy-pasted setup steps across multiple workflows instead of Composite Actions.
 - **Single-Runner Fragility**: Pipelines ran exclusively on `ubuntu-latest`, missing macOS and Windows validation.
+- **Missing Path Filters**: Every CI run rebuilt both JVM and Node stacks even when only one workspace changed.
 - **Missing QA Metrics**: No automated test coverage reports or explicit API versioning (`/api/v1/...`).

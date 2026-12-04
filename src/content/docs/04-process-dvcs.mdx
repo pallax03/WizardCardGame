@@ -11,19 +11,23 @@ An audit of the `WizardCardGame` repository after *Act II (Distributed Systems)*
 
 <CardGrid>
   <Card title="Development Commits" icon="pencil">
-    <Badge text="338 Commits (68.1%)" variant="danger" />
-    Non-atomic commits mixing domain model, UI adjustments, and workflow configs (`wip`, `fix tests`).
+    <Badge text="338 Commits (68.1%)" variant="caution" />
+    ---
+    Non-atomic commits mixing domain model, UI adjustments, and workflow configs.
   </Card>
   <Card title="Merge Commits" icon="random">
-    <Badge text="127 Commits (25.6%)" variant="caution" />
+    <Badge text="127 Commits (25.6%)" variant="tip" />
+    ---
     Caused by back-and-forth merges between `origin/master` and long-lived `develop` branches.
   </Card>
   <Card title="Dependency Commits" icon="puzzle">
-    <Badge text="23 Commits (4.6%)" variant="note" />
+    <Badge text="23 Commits (4.6%)" variant="success" />
+    ---
     Ungrouped individual Dependabot commits cluttering the commit timeline.
   </Card>
   <Card title="Premature Releases" icon="rocket">
-    <Badge text="8 Commits (1.6%)" variant="tip" />
+    <Badge text="8 Commits (1.6%)" variant="danger" />
+    ---
     Intermediate semantic-release tags (`v0.1.0`-`v0.3.0`) issued before architectural stabilization.
   </Card>
 </CardGrid>
@@ -45,32 +49,77 @@ To ensure tools like **`git bisect run`** can locate regressions automatically, 
   8. `build(docker)`: Containerization, Caddy reverse proxy, and baseline CI workflows.
 </Steps>
 
-> We sealed this baseline with an **Annotated Tag** (`git tag -a`).
+<details>
+  <summary>We sealed this baseline with an **Annotated Tag** (`git tag -a`).</summary>
 
-Annotated tags record author, timestamp, and message, ensuring compatibility with `git describe` and automated release tools.
+  Annotated tags record author, timestamp, and message, ensuring compatibility with `git describe` and automated release tools.
+
+</details>
 
 ---
 
 ## 4.2 Branching Strategy & Ruleset Governance
 
-### Trunk-Based Development with Short-Lived Branches
-GitFlow (`master`, `develop`, `releases/*`) proved excessive for a 1-2 person team and directly caused the 127 merge commits in Act II. From `v1.0.0` onward, we use **Trunk-Based Development**:
-- `master` is the single permanent trunk, kept continuously releasable.
-- Work happens on short-lived branches: `<type>/<issue-id>-<description>` (e.g. `chore/153-repo-governance`, `ci/154-dry-matrix-pipelines`).
+**GitFlow** (`master`, `develop`, `releases/*`) was overkill for 1-2 devs and caused **127 merge commits** in Act II.
+> From `v1.0.0` onward, the repo runs on **two disconnected flows**.
 
-### Security & Least Privilege: GitHub Rulesets and Dedicated Bot App
-To prevent human error, access to `master` is locked down using **GitHub Rulesets**:
-1. **Direct Pushes Blocked**: Even repository administrators cannot push directly to `master`.
-2. **Mandatory Pull Requests & Status Checks**: All CI matrix jobs must pass before merging.
-3. **Dedicated GitHub App (Bot Actor)**: Automated releases and version tagging are delegated to a GitHub App with restricted permissions, separating routine human coding from privileged release workflows.
-4. **Deferred `CODEOWNERS` Enforcement**: `.github/CODEOWNERS` is defined to prepare for future contributors, indeed *Require review from Code Owners* is **intentionally disabled** in the Ruleset for a solo maintainer (enforcing it would block Renovate automerge unless paired with an auto-approve bot).
+<CardGrid>
+  <Card title="master" icon="rocket">
+    <Badge text="Trunk-Based" variant="caution" /> <Badge text="Strict" variant="danger" />
 
-### Orphan `docs` Branch Workflow & Trade-Offs
-- **Isolation**: The technical report lives on an isolated orphan branch (`docs`) built with Astro Starlight and deployed to GitHub Pages via `.github/workflows/pages.yml`, keeping `master` history and `git bisect` free of documentation-only noise and allowing the report to evolve independently across courses.
-- **Pragmatic Contribution Flow**: `area:docs` **Issues** serve as a structured backlog alongside code development, while **Pull Requests are omitted on `docs`** in favor of **direct pushes**.
-- **Accepted Trade-Offs**:
-  1. Unlike `master`, `docs` does not enforce PR ceremony squash/rebase, so its history will grow less linear over time.
-  2. **Zero-Bot Dependency Policy**: `docs` build-time dependencies are locked via `package-lock.json` and updated manually on demand rather than adding a bot for noisy PRs on a static site with no server runtime.
+    ---
+
+    **Model**: Single permanent trunk, kept releasable.
+
+    **Workflow**: Short-lived `<type>/<id>-<desc>` via PR.
+
+    **History**: Linear and clean, zero docs noise.
+
+    **Automation**: Full CI matrix + Bot App releases.
+  </Card>
+
+  <Card title="docs" icon="open-book">
+    <Badge text="Orphan Branch" variant="tip" /> <Badge text="Direct Push" variant="note" />
+
+    ---
+
+    **Model**: Isolated Starlight site, course-independent.
+
+    **Workflow**: Optional `area:docs` Issues, direct push.
+
+    **History**: Non-linear, no squash/rebase ceremony.
+
+    **Automation**: Auto-deploy via `pages.yml`, zero bots.
+  </Card>
+</CardGrid>
+
+:::caution[Accepted Trade-Offs on docs]
+- **Zero-Bot Dependency Policy:** Dependencies stay locked in `package-lock.json` and updated manually on demand. 
+  > No noisy bot PRs for a static site with no runtime.
+:::
+
+### Ruleset Governance (`master`)
+
+<CardGrid>
+  :::danger[No Direct Push]
+    Even admins cannot push directly.
+    > **Prevents human error on trunk.**
+  :::
+
+  :::tip[PR & CI Matrix]
+    All matrix jobs must pass before any merge lands on `master`.
+  :::
+  
+  :::note[Release Bot]
+    **Least privilege**: handles releases and tags, separated from human coding.
+    > **No human admin in the bypass list.**
+  :::
+
+  :::caution[CODEOWNERS]
+    Ready for future devs.
+    > Now is disabled so **Renovate automerge** stays unblocked.
+  :::
+</CardGrid>
 
 ---
 
@@ -83,11 +132,9 @@ Commits follow the **Conventional Commits** specification:
 
 - **Type Semantics**: `feat` triggers a `MINOR` release, `fix` triggers a `PATCH` release, and the `!` suffix (or `BREAKING CHANGE` footer) triggers a `MAJOR` release.
   > [See SemVer in Conventional Commits.](https://www.conventionalcommits.org/en/v1.0.0/#how-does-this-relate-to-semver)
-- **Client-Side Enforcement**: Local Git hooks managed by **Husky** enforce commit quality before push: 
-  - `.husky/commit-msg` validates [Conventional Commits](https://www.conventionalcommits.org) via `@commitlint/config-conventional`
-  - `.husky/pre-commit` runs `lint-staged` for ESLint and `scalafmt` 
-    > [PR #215](https://github.com/pallax03/WizardCardGame/pull/215): explicitly bypassed in CI releases via `HUSKY=0` in `release.yml`.
-- **Bounded Scopes**: Scopes are partitioned across our Bounded Contexts and GitHub `area:*` labels, establishing clear architectural boundaries on which files a commit is allowed to touch:
+- **Scopes**: Optional tags refining a Bounded Area. They provide extra context when writing issues without relying on volatile package structures.
+  > No fixed standard is enforced; developers are encouraged to reuse existing tags so conventions emerge organically.
+- **Bounded Area**: Areas are partitioned across our Bounded Contexts and GitHub `area:*` labels, establishing clear architectural boundaries on which files a commit is allowed to touch:
 
 <Tabs>
   <TabItem label="area:engine">
@@ -97,46 +144,49 @@ Commits follow the **Conventional Commits** specification:
 
     <FileTree>
       - wizardEngine/
-        - src/main/scala/io/github/pallax03/wizard/engine/
-          - model/ (pure game rules, entities, state)
-          - lobby/ (lobby domain)
-          - ports/ (hexagonal inbound/outbound ports)
-          - adapters/ (Redis, Vert.x, tuProlog)
-          - codecs/ (JSON Domain Schemas)
+        - src/main/scala/io/github/pallax03/wizard/
+          - Main.scala (composition root)
+          - domain/
+            - model/ (pure game rules, entities, state)
+            - lobby/ (lobby aggregate, errors, events)
           - application/
-            - bot/ (Bot Orchestrator)
-            - timer/ (Timers Orchestrator)
-            - web/
-              - http/ (REST routes & OpenAPI)
-              - ws/ (WebSocket)
+            - ports/inbound/ (ISP game engine ports)
+            - ports/outbound/ (state, pubsub, timer, bot queue, AI)
+            - services/ (pure use-case services)
+          - presentation/ (Circe & Tapir codecs)
+          - adapters/
+            - inbound/ (http, ws, bot, timer)
+            - outbound/ (redis, tuProlog)
+        - integration/ (real tuProlog & containerized Redis tests)
+        - benchmarks/ (self-play AI arena)
     </FileTree>
   </TabItem>
 
   <TabItem label="area:dialogue">
-    <Badge text="Bot Dialogue Supporting Context (TypeScript & PostgreSQL)" variant="note" />
+    <Badge text="Bot Dialogue Context (TypeScript & PostgreSQL)" variant="note" />
 
     **Allowed Types**: `feat`, `fix`, `refactor`, `test`, `chore`
 
     <FileTree>
       - packages/
-        - protocol (Published Language TypeScript schemas, from OpenAPI)
+        - protocol/ (shared Zod wire schemas from wizardEngine)
         - bot-dialogue/
-          - dialogue-core (domain + business logic)
-          - dialogue-worker (ACL + Outbound in Redis Pub / Sub)
-          - dialogue-db (Read-only PostgreSQL schema)
+          - core/ (pure domain model)
+          - worker/ (ACL + Outbound in Redis Pub / Sub)
+          - db/ (Read-only PostgreSQL schema)
     </FileTree>
   </TabItem>
 
-  <TabItem label="area:client">
-    <Badge text="Web Client Context" variant="caution" />
+  <TabItem label="area:app">
+    <Badge text="Web App Context (Next.js)" variant="caution" />
 
     **Allowed Types**: `feat`, `fix`, `refactor`, `test`, `chore`
 
     <FileTree>
-      - application/
+      - app/
         - src/
-          - app/ (Next.js App Router pages)
-          - features/ (game board, lobby session, chat hook)
+          - app/ [(Next.js App Router pages)](https://nextjs.org/docs/app/getting-started/project-structure)
+          - features/ (Features-Sliced Design)
           - lib/ (API clients & shared utilities)
           - ui/ (reusable components from **Shadcn**)
     </FileTree>
@@ -151,8 +201,10 @@ Commits follow the **Conventional Commits** specification:
       - .github/
         - workflows/ (ci.yml, release.yml, deploy.yml)
         - actions/ (composite setup actions)
-      - wizardEngine/Dockerfile, application/Dockerfile
-      - compose.yml, Caddyfile
+      - wizardEngine/Dockerfile
+      - app/Dockerfile
+      - compose.yml
+      - Caddyfile
     </FileTree>
   </TabItem>
 
@@ -180,7 +232,14 @@ Following the principle that *"only what logically belongs together should be co
    Executed strictly on the developer's unshared short-lived branch before integration (*never rebasing shared history*).
 2. **Pull Request Integration on `master`**:
    - **Squash and Merge**: Collapses the branch into **1 atomic commit** on `master` for single-concern tasks.
-   - **Rebase and Merge**: Preserves individual commits when a feature branch is structured as sequential, self-contained architectural steps (e.g., domain model $\rightarrow$ port/adapter $\rightarrow$ integration tests), maintaining fine-grained `git bisect` traceability.
+   - **Rebase and Merge**: Preserves individual commits when a feature branch is structured as sequential, self-contained architectural steps, maintaining fine-grained `git bisect` traceability.
+
+:::note[Local Git Hooks]
+Local Git hooks managed by **Husky** enforce commit quality before push:
+  - `.husky/commit-msg` validates [Conventional Commits](https://www.conventionalcommits.org) via `@commitlint/config-conventional`
+  - `.husky/pre-commit` runs `lint-staged` for Prettier, ESLint, and `scalafmt` 
+    > [PR #215](https://github.com/pallax03/WizardCardGame/pull/215): explicitly bypassed in CI releases via `HUSKY=0` in `release.yml`.
+:::
 
 ---
 
@@ -201,7 +260,7 @@ flowchart LR
     | Rule | Policy |
     | :--- | :--- |
     | **Decomposition** | Epics split into atomic child tasks via GitHub Native **Sub-Issues** and `blocked by` dependencies. |
-    | **Architectural Slicing** | **1 Issue = 1 PR** (`Closes #<id>`), sliced across layers (Domain -> Adapters -> UI) rather than rigid LOC caps. |
+    | **Architectural Slicing** | **1 Issue = 1 PR**, sliced across layers (Domain -> Adapters -> UI). |
     | **DRY DoD** | Task-specific DoD lives in `task.yml`; global QA DoD lives once in the PR template and `AGENTS.md`. |
 
     :::caution[No Piggybacking]
@@ -215,7 +274,7 @@ flowchart LR
     | Concern | Implementation |
     | :--- | :--- |
     | **Issue Types** | Native GitHub types (`Bug`, `Task`, `Feature`). |
-    | **Labels (Zero Bots)** | Static labels (`triage`, `dependencies`, `released`) assigned natively; `area:*` picked in the sidebar. |
+    | **Labels** | (`triage`, `dependencies`, `released`) assigned automatically; `area:*` picked in the sidebar. |
 
     :::danger[No Binary Bloat]
     Binary or non-diffable files must never be committed, keeping the repository lightweight (avoiding Git LFS) with minimal static assets:
