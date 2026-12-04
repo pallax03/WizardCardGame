@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLobbySession } from "@/features/lobby-session";
 import { buildPlayersMap } from "@/features/lobby-session/presence";
-import type { EventMessage } from "@/features/chat/types";
 import {
   chooseTrumpColor,
   getBestBidHint,
@@ -28,6 +27,7 @@ import { mapSnapshotToBoardState } from "../state/snapshotMapper";
 import type {
   Card,
   CardColor,
+  EventMessage,
   GameBoardState,
   PlayedCardEntry,
 } from "../types";

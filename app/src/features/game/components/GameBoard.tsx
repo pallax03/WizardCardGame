@@ -26,6 +26,8 @@ import {
   X,
 } from "lucide-react";
 import { t } from "@/ui/i18n/core";
+import { chatStore, useChatStore } from "@/features/chat/store";
+import { selectTotalUnread } from "@/features/chat/model/selectors";
 
 const lobbyI18n = t("lobby");
 const gameI18n = t("game");
@@ -99,17 +101,8 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
   const [scoreboardPlayer, setScoreboardPlayer] = useState<number | undefined>(
     undefined,
   );
-  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const unreadChatCount = useChatStore(selectTotalUnread);
   const tableRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const customEvent = e as CustomEvent<{ unreadTotal: number }>;
-      setUnreadChatCount(customEvent.detail.unreadTotal);
-    };
-    window.addEventListener("chat-unread-change", handler);
-    return () => window.removeEventListener("chat-unread-change", handler);
-  }, []);
 
   const players = useMemo(() => lobby?.players ?? [], [lobby?.players]);
   const myIndex = players.findIndex((p) => p.id === playerId);
@@ -231,7 +224,7 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
   };
 
   const openChat = () => {
-    window.dispatchEvent(new CustomEvent("open-chat-global"));
+    chatStore.getState().openLobbyChat();
   };
 
   return (

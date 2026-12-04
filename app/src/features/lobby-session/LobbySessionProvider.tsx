@@ -13,7 +13,10 @@ import {
 } from "react";
 import { useParams, useRouter } from "next/navigation";
 
-import type { ChatMessage } from "@/features/chat/types";
+import { chatStore } from "@/features/chat/store";
+import { isBotPlayer } from "./presence";
+
+import type { ChatMessage } from "@wizard/protocol";
 import { getLobbyState, getLobbyWsSecret } from "./api";
 import { connectLobbySocket, type LobbySocket } from "./lobbySocket";
 import { findSavedLobby, removeSavedLobby, saveLobby } from "./storage";
@@ -180,7 +183,9 @@ export function LobbySessionProvider({ children }: PropsWithChildren) {
     wsAuth !== null && wsAuth.lobbyId === lobbyId ? wsAuth.secret : null;
 
   useEffect(() => {
+    // TODO(#242|#271).
     if (state.lobbyId === lobbyId) return;
+    chatStore.getState().reset();
     queueMicrotask(() => dispatch({ type: "session/reset", lobbyId }));
   }, [lobbyId, state.lobbyId]);
 
@@ -232,6 +237,24 @@ export function LobbySessionProvider({ children }: PropsWithChildren) {
     };
   }, [lobbyId]);
 
+  const chatCtxRef = useRef<{ myPlayerId: number | null; botIds: Set<number> }>(
+    {
+      myPlayerId: null,
+      botIds: new Set(),
+    },
+  );
+
+  useEffect(() => {
+    chatCtxRef.current = {
+      myPlayerId: state.playerId,
+      botIds: new Set(
+        (state.lobby?.players ?? [])
+          .filter((p) => isBotPlayer(p))
+          .map((p) => p.id),
+      ),
+    };
+  }, [state.playerId, state.lobby?.players]);
+
   const refreshLobby = useCallback(() => {
     if (lobbyRequestRef.current) {
       lobbyRefreshQueuedRef.current = true;
@@ -262,6 +285,16 @@ export function LobbySessionProvider({ children }: PropsWithChildren) {
   const handleServerEvent = useCallback(
     (event: ServerEvent) => {
       dispatch({ type: "event/received", event });
+
+      // TODO(#242): Replace direct chatStore push with typed event bus / observer pattern to decouple feature stores from LobbySessionProvider.
+      // TODO(#205): Route bot_message events into chatStore for Bot Dialogue UI rendering.
+      if (event.type === "message" || event.type === "system") {
+        const { myPlayerId, botIds } = chatCtxRef.current;
+        if (myPlayerId !== null) {
+          chatStore.getState().receiveItem(event, { myPlayerId, botIds });
+        }
+      }
+
       if (event.type === "system") {
         void refreshLobby();
         return;
@@ -409,7 +442,12 @@ export function LobbySessionProvider({ children }: PropsWithChildren) {
       };
       const sent = socketRef.current?.send(message) ?? false;
       if (sent && destinationId !== undefined) {
+        // TODO(#242): Remove legacy state.messages / chat/privateSent once useGameBoard migrates to its own event store.
         dispatch({ type: "chat/privateSent", message });
+        chatStore.getState().receiveItem(message, {
+          myPlayerId: state.playerId,
+          botIds: chatCtxRef.current.botIds,
+        });
       }
       return sent;
     },

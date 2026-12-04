@@ -4,27 +4,27 @@ import { useEffect, useRef } from "react";
 import { Check, LockKeyhole, MessageCircle } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { t } from "@/ui/i18n/core";
-const chatI18n = t("chat");
 import { Badge } from "@/ui/components/badge";
 import { Bubble, BubbleContent, BubbleGroup } from "@/ui/components/bubble";
 import { ScrollArea } from "@/ui/components/scroll-area";
-import { AnyMessage, ChatMessage, SystemMessage } from "../types";
 import { PlayerAvatar } from "@/ui/components/player-avatar";
+import { isSystemEvent } from "../model/selectors";
+import type { ChatFeedItem } from "../model/types";
+
+const chatI18n = t("chat");
 
 interface ChatMessageListProps {
-  messages: Array<AnyMessage>;
+  items: readonly ChatFeedItem[];
   playerId: number;
   activePrivateId: number | null;
   playersMap: Record<number, string>;
-  botIds?: ReadonlySet<number>;
 }
 
 export function ChatMessageList({
-  messages,
+  items,
   playerId,
   activePrivateId,
   playersMap,
-  botIds,
 }: ChatMessageListProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -33,26 +33,13 @@ export function ChatMessageList({
       behavior: "smooth",
       block: "end",
     });
-  }, [messages.length, activePrivateId]);
-
-  const filteredMessages = messages.filter(
-    (message): message is ChatMessage | SystemMessage => {
-      if (message.type === "event" || message.type === "bot_message") {
-        return false;
-      }
-      if (message.type === "system") {
-        if (message.playerId === playerId) return false;
-        if (botIds?.has(message.playerId)) return false;
-      }
-      return true;
-    },
-  );
+  }, [items.length, activePrivateId]);
 
   return (
     <ScrollArea className="min-h-0 flex-1 bg-[radial-gradient(circle_at_top,rgba(99,102,241,0.07),transparent_38%)]">
       <BubbleGroup className="min-h-full gap-3 px-3 py-5 sm:px-4">
         <AnimatePresence mode="popLayout" initial={false}>
-          {filteredMessages.length === 0 && (
+          {items.length === 0 && (
             <motion.div
               key={`empty-${activePrivateId ?? "lobby"}`}
               initial={{ opacity: 0, y: 8 }}
@@ -70,8 +57,8 @@ export function ChatMessageList({
               </p>
             </motion.div>
           )}
-          {filteredMessages.map((message, index) => {
-            if (message.type === "system") {
+          {items.map((message, index) => {
+            if (isSystemEvent(message)) {
               const name =
                 playersMap[message.playerId] ??
                 `${chatI18n.fallbackPlayer} ${message.playerId}`;
