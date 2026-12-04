@@ -60,7 +60,7 @@ header.header .site-title::before {
   width: 1.35rem;
   height: 1.35rem;
   flex-shrink: 0;
-  background: url('https://raw.githubusercontent.com/pallax03/WizardCardGame/master/application/src/app/icon.svg') center / contain no-repeat;
+  background: url('https://raw.githubusercontent.com/pallax03/WizardCardGame/master/app/src/app/icon.svg') center / contain no-repeat;
 }
 
 /* Sidebar external game link with Wizard favicon */
@@ -76,7 +76,7 @@ nav.sidebar a[href='https://wizardcardgame.vercel.app/']::before {
   width: 1.5rem;
   height: 1.5rem;
   flex-shrink: 0;
-  background: url('https://raw.githubusercontent.com/pallax03/WizardCardGame/master/application/src/app/icon.svg') center / contain no-repeat;
+  background: url('https://raw.githubusercontent.com/pallax03/WizardCardGame/master/app/src/app/icon.svg') center / contain no-repeat;
 }
 
 /* Mobile header: hamburger on the left (pages with sidebar), safe-area top padding */

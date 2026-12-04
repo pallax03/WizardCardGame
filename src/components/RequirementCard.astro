@@ -1,0 +1,111 @@
+---
+interface Props {
+  id: string;
+  title: string;
+  issues?: number[];
+  milestoneUrl?: string;
+  milestoneLabel?: string;
+}
+
+const { id, title, issues = [], milestoneUrl, milestoneLabel } = Astro.props;
+const kind = id.split('-')[0];
+const hasRefs = issues.length > 0 || Boolean(milestoneUrl);
+---
+
+<article class="req-card" data-kind={kind}>
+  <header class="req-card__header not-content">
+    <h4 class="req-card__title">{title}</h4>
+    <span class="req-card__id">{id}</span>
+  </header>
+  <div class="req-card__body">
+    <slot />
+  </div>
+  {
+    hasRefs && (
+      <footer class="req-card__refs not-content">
+        {issues.map((issue) => (
+          <a
+            href={`https://github.com/pallax03/WizardCardGame/issues/${issue}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            #{issue}
+          </a>
+        ))}
+        {milestoneUrl && (
+          <a href={milestoneUrl} target="_blank" rel="noopener noreferrer">
+            {milestoneLabel ?? 'Milestone'}
+          </a>
+        )}
+      </footer>
+    )
+  }
+</article>
+
+<style>
+  .req-card {
+    --req-accent: var(--sl-color-blue);
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    border: 1px solid var(--sl-color-gray-5);
+    border-left: 3px solid var(--req-accent);
+    border-radius: 0.5rem;
+    background: var(--sl-color-bg-nav);
+    padding: 1rem 1.1rem;
+  }
+  .req-card[data-kind='NFR'] {
+    --req-accent: var(--sl-color-orange);
+  }
+  .req-card[data-kind='IR'] {
+    --req-accent: var(--sl-color-purple);
+  }
+  .req-card__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+  }
+  .req-card__title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+  .req-card__id {
+    flex-shrink: 0;
+    font-family: var(--sl-font-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--req-accent);
+  }
+  .req-card__body {
+    flex: 1;
+  }
+  .req-card__body :global(p),
+  .req-card__body :global(ul) {
+    margin: 0.25rem 0;
+    font-size: 0.92rem;
+    color: var(--sl-color-gray-3);
+  }
+  .req-card__refs {
+    margin-top: auto;
+    padding-top: 0.65rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.45rem;
+    font-family: var(--sl-font-mono);
+    font-size: 0.78rem;
+  }
+  .req-card__refs a {
+    color: var(--req-accent);
+    text-decoration: none;
+  }
+  .req-card__refs a:hover {
+    text-decoration: underline;
+  }
+</style>
