@@ -1,3 +1,10 @@
+# [1.10.0](https://github.com/pallax03/WizardCardGame/compare/v1.9.2...v1.10.0) (2026-12-08)
+
+
+### Features
+
+* **dialogue-worker:** add @wizard/bot-dialogue-worker with Redis Hash store and vertical-slice ACL ([7fa382a](https://github.com/pallax03/WizardCardGame/commit/7fa382a48705c05d78d86c75fb345808b169a5d2))
+
 ## [1.9.2](https://github.com/pallax03/WizardCardGame/compare/v1.9.1...v1.9.2) (2026-12-02)
 
 
