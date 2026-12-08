@@ -1,0 +1,65 @@
+import { createDialogueDirector } from "@wizard/bot-dialogue";
+import { Redis } from "ioredis";
+
+import { createHttpLobbyDirectory } from "./adapters/httpLobbyDirectory.ts";
+import { createLocalFileCatalog } from "./adapters/localFileCatalog.ts";
+import { createRedisDialogueStore } from "./adapters/redisDialogueStore.ts";
+import { createDialogueWorker } from "./worker.ts";
+
+const REDIS_HOST = process.env.REDIS_HOST ?? "localhost";
+const REDIS_PORT = Number(process.env.REDIS_PORT ?? 6379);
+const REDIS_PASSWORD = process.env.REDIS_PASSWORD || undefined;
+const ENGINE_INTERNAL_URL =
+  process.env.ENGINE_INTERNAL_URL ?? "http://localhost:5001";
+const DIALOGUE_CATALOG_PATH = process.env.DIALOGUE_CATALOG_PATH;
+const DIALOGUE_COOLDOWN_MS = Number(process.env.DIALOGUE_COOLDOWN_MS ?? 15_000);
+
+const redisOpts = {
+  host: REDIS_HOST,
+  port: REDIS_PORT,
+  ...(REDIS_PASSWORD ? { password: REDIS_PASSWORD } : {}),
+  maxRetriesPerRequest: null,
+};
+
+const subClient = new Redis(redisOpts);
+const cmdClient = new Redis(redisOpts);
+subClient.on("error", (err) =>
+  console.error("[dialogue-worker] Redis subClient error:", err.message),
+);
+cmdClient.on("error", (err) =>
+  console.error("[dialogue-worker] Redis cmdClient error:", err.message),
+);
+
+const catalog = createLocalFileCatalog({ filePath: DIALOGUE_CATALOG_PATH });
+const store = createRedisDialogueStore(cmdClient);
+const lobbyDirectory = createHttpLobbyDirectory({
+  engineBaseUrl: ENGINE_INTERNAL_URL,
+});
+const director = createDialogueDirector({
+  catalog,
+  memory: store,
+  cooldownMs: DIALOGUE_COOLDOWN_MS,
+});
+const worker = createDialogueWorker({
+  director,
+  store,
+  lobbyDirectory,
+  publish: async (channel, payload) => {
+    await cmdClient.publish(channel, payload);
+  },
+});
+
+await catalog.reload();
+await subClient.psubscribe("channel:*");
+
+subClient.on("pmessage", (_pattern, channel, payload) => {
+  void worker.handleMessage(channel, payload);
+});
+
+const shutdown = async (): Promise<void> => {
+  await Promise.allSettled([subClient.quit(), cmdClient.quit()]);
+  process.exit(0);
+};
+
+process.on("SIGINT", () => void shutdown());
+process.on("SIGTERM", () => void shutdown());
