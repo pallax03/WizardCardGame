@@ -5,10 +5,6 @@ export const BOT_TONES = ["Silent", "Friendly", "Toxic"] as const;
 export const BotToneSchema = z.enum(BOT_TONES);
 export type BotTone = z.infer<typeof BotToneSchema>;
 
-export function isBotTone(value: unknown): value is BotTone {
-  return BotToneSchema.safeParse(value).success;
-}
-
 export const LobbyStatusSchema = z.enum([
   "WAITING",
   "IN_GAME",
