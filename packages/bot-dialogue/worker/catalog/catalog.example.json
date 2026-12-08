@@ -1,0 +1,65 @@
+[
+  {
+    "id": "high-bid",
+    "factType": "BID_PLACED",
+    "where": {
+      "self.role": { "$ne": "ACTOR" },
+      "bidRatio": { "$gte": 0.6 },
+      "isHighestBidSoFar": true
+    },
+    "lines": [
+      {
+        "lineId": "high_bid_toxic_1",
+        "tone": "Toxic",
+        "delivery": "public"
+      },
+      {
+        "lineId": "high_bid_friendly_1",
+        "tone": "Friendly",
+        "delivery": "public"
+      }
+    ]
+  },
+  {
+    "id": "overbid-table",
+    "factType": "BID_PLACED",
+    "where": {
+      "isLastBidder": true,
+      "overbidDelta": { "$gte": 2 }
+    },
+    "lines": [
+      {
+        "lineId": "overbid_table_toxic_1",
+        "tone": "Toxic",
+        "delivery": "public"
+      },
+      {
+        "lineId": "overbid_table_friendly_1",
+        "tone": "Friendly",
+        "delivery": "public"
+      }
+    ]
+  },
+  {
+    "id": "wizard-overtake",
+    "factType": "TRICK_ENDED",
+    "where": {
+      "self.role": "ACTOR",
+      "winningCard.type": "Wizard",
+      "isSteal": true,
+      "target.card.rank": { "$gte": 11 }
+    },
+    "lines": [
+      {
+        "lineId": "wizard_overtake_toxic_1",
+        "tone": "Toxic",
+        "delivery": "dm"
+      },
+      {
+        "lineId": "wizard_overtake_friendly_1",
+        "tone": "Friendly",
+        "delivery": "public"
+      }
+    ]
+  }
+]

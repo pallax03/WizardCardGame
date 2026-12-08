@@ -1,5 +1,6 @@
-import type { FactParticipant } from "../model/facts.ts";
-import type { DialogueRule } from "../model/rules.ts";
+import type { LobbyPlayer } from "@wizard/protocol";
+
+import type { DialogueRule } from "./rules.ts";
 
 /** Injectable time source (epoch ms) for deterministic tests. */
 export type Clock = () => number;
@@ -9,8 +10,7 @@ export type Random = () => number;
 /** Public lobby snapshot needed by the director without leaking private hands or secrets. */
 export type LobbyContext = {
   lobbyId: string;
-  onlineHumanIds: readonly number[];
-  players: readonly FactParticipant[];
+  players: readonly LobbyPlayer[];
 };
 
 export type LobbyMemoryState = {
