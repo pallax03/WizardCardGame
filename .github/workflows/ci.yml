@@ -104,6 +104,19 @@ jobs:
           npm run check:node
           npm run build:node
 
+  dialogue-worker-integration:
+    needs: changes
+    if: ${{ needs.changes.outputs.node == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node
+
+      - name: Run Dialogue Worker Containerized Integration Tests
+        run: npm -w @wizard/bot-dialogue-worker run test:integration
+
   engine-check:
     needs: changes
     if: ${{ needs.changes.outputs.engine == 'true' }}
@@ -157,6 +170,7 @@ jobs:
       - workflow-lint
       - node-check
       - node-cross-os
+      - dialogue-worker-integration
       - engine-check
       - engine-integration
       - engine-cross-os

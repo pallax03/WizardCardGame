@@ -6,7 +6,7 @@ services:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
-    command: redis-server --save 60 1 --loglevel warning
+    command: redis-server --save 60 1 --loglevel warning --maxmemory 64mb
     restart: always
 
   wizard-engine:
@@ -26,6 +26,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - JAVA_TOOL_OPTIONS=-Xmx256m -Xms64m
     depends_on:
       - redis
     restart: on-failure
@@ -41,6 +42,29 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - JAVA_TOOL_OPTIONS=-Xmx192m -Xms64m
+    depends_on:
+      - redis
+      - wizard-engine
+    restart: on-failure
+    deploy:
+      replicas: 1
+
+  bot-dialogue-worker:
+    image: ${DIALOGUE_WORKER_IMAGE:-wizard-dialogue-worker:local}
+    build:
+      context: .
+      dockerfile: packages/bot-dialogue/worker/Dockerfile
+    environment:
+      - NODE_OPTIONS=--max-old-space-size=64
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - ENGINE_INTERNAL_URL=http://wizard-engine:${HTTP_PORT:-5001}
+      - DIALOGUE_CATALOG_PATH=${DIALOGUE_CATALOG_PATH:-/app/catalog/catalog.local.json}
+      - DIALOGUE_COOLDOWN_MS=${DIALOGUE_COOLDOWN_MS:-15000}
+    volumes:
+      - ./packages/bot-dialogue/worker/catalog:/app/catalog:ro
     depends_on:
       - redis
       - wizard-engine

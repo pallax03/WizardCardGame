@@ -37,3 +37,6 @@ out/
 !.env.example
 !app/.env.example
 wizardEngine/logs
+
+### Bot Dialogue Local Catalog ###
+packages/bot-dialogue/worker/catalog/catalog.local.json
