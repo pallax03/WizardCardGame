@@ -5,7 +5,7 @@ import {
   CardSchema,
   ScoreboardSchema,
   TrumpSchema,
-} from "./cards.ts";
+} from "./domain.ts";
 
 export const WizardEventPayloadSchema = z.object({
   type: z.string(),

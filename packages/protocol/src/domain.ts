@@ -88,3 +88,22 @@ export const PlayedCardEntrySchema = z.object({
   card: CardSchema,
 });
 export type PlayedCardEntry = z.infer<typeof PlayedCardEntrySchema>;
+
+/** Structural equality for any two Wizard cards. */
+export function cardsEqual(a: Card, b: Card): boolean {
+  if (a.type !== b.type) return false;
+  if (a.type === "Standard" && b.type === "Standard") {
+    return a.color === b.color && a.rank === b.rank;
+  }
+  if (a.type === "Wizard" && b.type === "Wizard") return a.id === b.id;
+  if (a.type === "Jester" && b.type === "Jester") return a.id === b.id;
+  return false;
+}
+
+/** Extracts the active trump color when resolved, or `null` otherwise. */
+export function resolveTrumpColor(trump: Trump): CardColor | null {
+  if (trump.type === "Standard" || trump.type === "WizardResolved") {
+    return trump.color;
+  }
+  return null;
+}
