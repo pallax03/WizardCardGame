@@ -20,7 +20,9 @@ jobs:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.force_deploy) }}
     runs-on: ubuntu-latest
     outputs:
-      backend: ${{ steps.filter.outputs.backend }}
+      engine: ${{ steps.filter.outputs.engine }}
+      dialogue_worker: ${{ steps.filter.outputs.dialogue_worker }}
+      infra: ${{ steps.filter.outputs.infra }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,15 +37,21 @@ jobs:
         with:
           base: ${{ steps.prev.outputs.tag }}
           filters: |
-            backend:
+            engine:
               - 'wizardEngine/**'
+            dialogue_worker:
+              - 'packages/protocol/**'
+              - 'packages/bot-dialogue/**'
+              - 'package.json'
+              - 'package-lock.json'
+            infra:
               - 'compose.yml'
               - 'Caddyfile'
               - '.github/workflows/deploy.yml'
 
   deploy:
     needs: changes
-    if: ${{ !failure() && !cancelled() && (needs.changes.outputs.backend == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_deploy)) }}
+    if: ${{ !failure() && !cancelled() && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.dialogue_worker == 'true' || needs.changes.outputs.infra == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_deploy)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -59,8 +67,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker metadata
-        id: meta
+      - name: Extract Engine Docker metadata
+        if: ${{ needs.changes.outputs.engine == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_deploy) }}
+        id: meta_engine
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}-engine
@@ -68,13 +77,34 @@ jobs:
             type=raw,value=latest
             type=semver,pattern={{version}}
 
-      - name: Build and push Docker image
+      - name: Build and push Engine Docker image
+        if: ${{ needs.changes.outputs.engine == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_deploy) }}
         uses: docker/build-push-action@v7
         with:
           context: ./wizardEngine
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ steps.meta_engine.outputs.tags }}
+          labels: ${{ steps.meta_engine.outputs.labels }}
+
+      - name: Extract Dialogue Worker Docker metadata
+        if: ${{ needs.changes.outputs.dialogue_worker == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_deploy) }}
+        id: meta_worker
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}-dialogue-worker
+          tags: |
+            type=raw,value=latest
+            type=semver,pattern={{version}}
+
+      - name: Build and push Dialogue Worker Docker image
+        if: ${{ needs.changes.outputs.dialogue_worker == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_deploy) }}
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./packages/bot-dialogue/worker/Dockerfile
+          push: true
+          tags: ${{ steps.meta_worker.outputs.tags }}
+          labels: ${{ steps.meta_worker.outputs.labels }}
 
       - name: Deploy to Azure VM via SSH
         uses: appleboy/ssh-action@v1.2.5

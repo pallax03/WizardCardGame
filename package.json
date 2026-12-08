@@ -5,7 +5,8 @@
   "description": "Wizard Card Game",
   "workspaces": [
     "app",
-    "packages/*"
+    "packages/protocol",
+    "packages/bot-dialogue/*"
   ],
   "engines": {
     "node": "24.x"

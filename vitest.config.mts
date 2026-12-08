@@ -2,19 +2,25 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    projects: ["packages/*", "app"],
+    projects: ["packages/protocol", "packages/bot-dialogue/*", "app"],
     coverage: {
       provider: "v8",
       reporter: ["text"],
       include: [
-        "packages/*/src/**/*.ts",
+        "packages/protocol/src/**/*.ts",
+        "packages/bot-dialogue/*/src/**/*.ts",
         "app/src/features/**/model/**/*.ts",
         "app/src/features/**/store.ts",
       ],
       exclude: [
-        "packages/*/src/index.ts",
-        "packages/bot-dialogue/src/ports/ports.ts",
+        "packages/protocol/src/index.ts",
+        "packages/bot-dialogue/*/src/index.ts",
+        "packages/bot-dialogue/core/src/ports.ts",
       ],
     },
+    exclude: [
+      "**/node_modules/**",
+      "packages/bot-dialogue/worker/test/**/*.integration.test.ts",
+    ],
   },
 });
