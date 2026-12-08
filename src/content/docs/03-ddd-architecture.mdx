@@ -1,0 +1,88 @@
+---
+title: 3. DDD & Architecture
+description: System overview, Bounded Contexts, wizardEngine Hexagonal refactoring, and bot-dialogue boundaries.
+---
+
+import { Badge, Card, CardGrid } from '@astrojs/starlight/components';
+
+## 3.1 System Architecture & Bounded Contexts
+
+```mermaid
+flowchart LR
+  App["Web App (Next.js)"] <-->|REST / WebSocket| Engine["wizardEngine (Scala / JVM)"]
+  Engine <-->|State & Pub/Sub| Redis[("Redis")]
+  Redis <-->|Bot Stream| BotAI["wizard-bot-worker (tuProlog)"]
+  Redis <-->|Public Events| Dialogue["bot-dialogue-worker (Node.js)"]
+  Dialogue -.->|Public Lobby API| Engine
+  Dialogue -->|Read-Only Catalog| DB[("Supabase (PostgreSQL)")]
+  App <-.->|Localized Lines| DB
+```
+
+<CardGrid>
+  <Card title="Game Core" icon="puzzle">
+    60-card *Wizard* rules, round FSM, scoring, and **tuProlog** AI solvers. (`wizardEngine/domain/model`)
+  </Card>
+  <Card title="Lobby & Matchmaking" icon="list-format">
+    Player lifecycle, per-bot tone config, and AFK replacement. (`wizardEngine/domain/lobby`)
+  </Card>
+  <Card title="Bot Dialogue" icon="comment">
+    Contextual bot reactions via `Facts`, with ephemeral Redis state. (`packages/bot-dialogue/`)
+  </Card>
+  <Card title="Web App" icon="laptop">
+    Next.js multiplayer UI, client-side localization, and upcoming admin authoring (`app/`).
+  </Card>
+</CardGrid>
+
+---
+
+## 3.2 Architecture Hardening: `wizardEngine` Refactoring
+
+> See the [Bounded Areas taxonomy](/WizardCardGame/04-process-dvcs/#43-conventional-commits--scope-taxonomy) in Section 4.3.
+
+:::danger[Leaky Layers in `1.0.0`]
+  - `application/` actually held HTTP/WS/Redis adapters.
+  - `engine/` mixed pure domain with Redis/Prolog adapters.
+  - `util/` hid infrastructure clients.
+:::
+<CardGrid>
+  :::caution[Test isolation]
+    Separating pure `domain/` + `application/` from `adapters/` unlocked fast unit tests in **PR** vs containerized `integration/` in **master**.
+  :::
+
+  :::note[Presentation Hygiene from Domain]
+    Decoupling `ApiError` from domain `LobbyError` turned HTTP routes into thin humble objects aligned with `/api/v1` **OpenAPI / Swagger** contracts.
+  :::
+</CardGrid>
+
+```diff
+  wizardEngine/
+  ├── src/
+  │   ├── main/scala/.../wizard/
+  │   │   ├── Main.scala
+- │   │   ├── application/         # bot/, timer/, web/ (adapters and application mixed)
+- │   │   ├── codecs/              # mixed wire codecs & domain/API errors
+- │   │   ├── engine/              # model/, lobby/, ports/, adapters/ mixed
+- │   │   └── util/                # PrologEngine.scala, RedisUtils.scala
++ │   │   ├── domain/              # 100% pure FSM (zero I/O)
++ │   │   │   ├── model/           # basic/, core/, events/, rules/
++ │   │   │   └── lobby/           # Lobby, Player, Bot, LobbyLifecycle, LobbyError
++ │   │   ├── application/
++ │   │   │   ├── ports/
++ │   │   │   │   ├── inbound/     # game/lobby use-case ports
++ │   │   │   │   └── outbound/    # state, pubsub, timer, bot queue, AI
++ │   │   │   └── services/        # application flow (logic) using adapters
++ │   │   ├── presentation/        # wire codecs & transport DTOs
++ │   │   │   ├── domain/          # model/, lobby/
++ │   │   │   ├── http/            # HttpCodecs & OpenAPI /api/v1
++ │   │   │   ├── ws/              # WsMessageCodecs
++ │   │   │   └── internal/        # BotTaskCodecs
++ │   │   └── adapters/
++ │   │       ├── inbound/         # http/, ws/, bot/, timer/
++ │   │       └── outbound/        # redis/, prolog/
+- │   └── test/                    # unit + Prolog/Redis mixed
++ │   └── test/                    # unit test + ArchUnit
++ ├── integration/                 # containerized Redis & tuProlog
++ └── benchmarks/                  # self-play AI arena
+```
+
+---

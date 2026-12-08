@@ -1,11 +1,11 @@
 ---
 title: Report
-description: Software Process Engineering (SPE / DevOps) Technical Report
+description: Software Process Engineering (SPE) Technical Report
 template: splash
 hero:
-  tagline: Distributed multiplayer card game engineered with Scala 3, tuProlog, Redis, and automated DevOps pipelines.
+  tagline: Distributed multiplayer card game built with thoughtful architecture and automated DevOps workflows.
   image:
-    html: '<a href="https://wizardcardgame.vercel.app/" target="_blank" rel="noopener noreferrer" title="Play Wizard Online on Vercel"><img src="https://raw.githubusercontent.com/pallax03/WizardCardGame/master/application/public/wizard_logo.svg" alt="Wizard Card Game Logo" width="380" /></a>'
+    html: '<a href="https://wizardcardgame.vercel.app/" target="_blank" rel="noopener noreferrer" title="Play Wizard Online"><img src="https://raw.githubusercontent.com/pallax03/WizardCardGame/master/app/public/wizard_logo.svg" alt="Wizard Card Game Logo" width="380"/></a>'
   actions:
     - text: Read Report
       link: /WizardCardGame/01-introduction/
@@ -23,16 +23,24 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 <CardGrid>
   <Card title="Pure Functional Core & Symbolic AI" icon="puzzle">
-    60-card *Wizard* rules in **Scala 3** with declarative **tuProlog** bot solvers, isolated behind Hexagonal ports.
+    60-card *Wizard* rules in a **Scala 3** FSM with **tuProlog** solvers (hints & bots), isolated behind **Hexagonal ports**.
+
+    > **Bot workers stay decoupled from the domain core.**
   </Card>
   <Card title="Fault-Tolerant Multiplayer" icon="random">
-    Distributed state via **Redis CAS Lua scripts**, Pub/Sub sync, Fog of War, and automatic crash/AFK recovery.
+    > Consistency & Partition Tolerance (CP) over Availability.
+
+    Distributed state via **CAS**, Pub/Sub, **Fog of War**, and self-healing (AFK bot replacement & Checkpoint Recovery).
   </Card>
   <Card title="Contextual Bot Personalities" icon="comment">
-    Event-driven TypeScript dialogue worker (`bot-dialogue`) reacting to table events with per-bot tones and per-player localization.
+    > **Context Language + ACL**: translating events into `Facts`.
+
+    Event-driven TypeScript worker (`@wizard/bot-dialogue-worker`) **reacting** with per-bot tones.
   </Card>
-  <Card title="Real-Time Web Experience" icon="laptop">
-    Zero-install **Next.js** browser client backed by versioned REST (`/api/v1`) and live WebSockets.
+  <Card title="DevOps Architecture & DVCS Workflow" icon="seti:git">
+    > **Trunk-Based Development**: 1 Issue ⇔ 1 PR, bisectable commits, with ruleset protection.
+
+    Path-filtered multi-OS CI/CD, automated SemVer and releases, and containerized deployment.
   </Card>
 </CardGrid>
 
@@ -46,8 +54,13 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
   />
   <LinkCard
     title="2. Requirements"
-    description="Act III functional user stories with DoD, quality attributes, and implementation constraints."
+    description="Functional user stories with DoD, quality attributes, and implementation constraints."
     href="/WizardCardGame/02-requirements/"
+  />
+  <LinkCard
+    title="3. DDD & Architecture"
+    description="Subdomains, Context Map, tactical models, Hexagonal boundaries, and polyglot persistence."
+    href="/WizardCardGame/03-ddd-architecture/"
   />
   <LinkCard
     title="4. Development Process & DVCS"

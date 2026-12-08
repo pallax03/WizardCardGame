@@ -42,7 +42,7 @@ export default defineConfig({
           attrs: {
             rel: 'icon',
             type: 'image/svg+xml',
-            href: 'https://raw.githubusercontent.com/pallax03/WizardCardGame/master/application/src/app/icon.svg',
+            href: 'https://raw.githubusercontent.com/pallax03/WizardCardGame/master/app/src/app/icon.svg',
           },
         },
       ],
@@ -56,6 +56,7 @@ export default defineConfig({
             { label: 'Overview', slug: 'index' },
             { label: '1. Introduction & Evolution', slug: '01-introduction' },
             { label: '2. Requirements', slug: '02-requirements' },
+            { label: '3. DDD & Architecture', slug: '03-ddd-architecture' },
             { label: '4. Development Process & DVCS', slug: '04-process-dvcs' },
           ],
         },
