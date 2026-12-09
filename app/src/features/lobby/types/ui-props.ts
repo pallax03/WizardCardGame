@@ -1,5 +1,4 @@
 import { LobbyPlayer } from "@/features/lobby-session/types";
-import type { BotTone } from "@wizard/protocol";
 
 export interface LobbyViewProps {
   maxPlayers?: number;
@@ -17,12 +16,10 @@ export interface PlayerListProps {
   activeBotSlot: number | null;
   isAddingBot: boolean;
   removingBotId: number | null;
-  updatingToneBotId?: number | null;
   canManagePlayers: boolean;
   onSelectBotSlot: (slotIndex: number | null) => void;
   onAddBot: (difficulty: string) => Promise<void>;
   onRemoveBot: (botId: number) => Promise<void>;
-  onUpdateBotTone?: (botId: number, tone: BotTone) => Promise<void>;
 }
 
 import { Card } from "@/features/game/types";
@@ -33,10 +30,8 @@ export interface PlayerCardProps {
   isBot: boolean;
   isOnline: boolean;
   isRemoving: boolean;
-  isUpdatingTone?: boolean;
   canRemove: boolean;
   onRemoveBot: (botId: number) => Promise<void>;
-  onUpdateBotTone?: (botId: number, tone: BotTone) => Promise<void>;
   gameData?: {
     bid?: number | null;
     tricks?: number;

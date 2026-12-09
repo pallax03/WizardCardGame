@@ -16,10 +16,8 @@ export function PlayerCard({
   isBot,
   isOnline,
   isRemoving,
-  isUpdatingTone = false,
   canRemove,
   onRemoveBot,
-  onUpdateBotTone,
   gameData,
 }: PlayerCardProps) {
   const [showHand, setShowHand] = useState(false);
@@ -46,36 +44,30 @@ export function PlayerCard({
             isBot={isBot}
             botDifficulty={player.difficulty}
             botTone={isBot ? currentTone : undefined}
-            isUpdatingTone={isUpdatingTone}
-            onUpdateBotTone={
-              isBot && onUpdateBotTone
-                ? (tone) => onUpdateBotTone(player.id, tone)
-                : undefined
-            }
             isMe={isMe}
             isOnline={isOnline}
             showDot={true}
           />
 
-          <div className="min-w-0 flex flex-col">
-            <p className="font-semibold text-sm flex items-center gap-1.5 truncate">
+          <div className="min-w-0 flex flex-col gap-0.5">
+            <p className="font-bold text-base flex items-center gap-2 truncate">
               <span
                 className={`truncate ${gameData?.isTurn ? "text-sky-400" : "text-zinc-100"}`}
               >
                 {player.name}
               </span>
               {Boolean(player.isAfkReplacement) && (
-                <span className="text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.2 rounded font-mono shrink-0">
+                <span className="text-xs bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded font-mono shrink-0">
                   AFK
                 </span>
               )}
               {isBot && !player.isAfkReplacement && (
-                <span className="text-[10px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-1.5 py-0.2 rounded font-mono shrink-0">
+                <span className="text-xs bg-zinc-800 text-zinc-300 border border-zinc-600/60 px-2 py-0.5 rounded font-mono shrink-0">
                   BOT
                 </span>
               )}
             </p>
-            <span className="text-xs text-zinc-400 font-mono truncate">
+            <span className="text-sm text-zinc-400 font-mono truncate">
               {isBot
                 ? formatBotDifficulty(player.difficulty, lobbyI18n.botSelection)
                 : isOnline
@@ -139,13 +131,13 @@ export function PlayerCard({
                       ? lobbyI18n.playersCard.removeBotTooltip
                       : lobbyI18n.playersCard.removePlayerTooltip
                   }
-                  className="h-7 w-7 text-zinc-400 hover:text-red-400 hover:bg-red-950/40"
+                  className="h-9 w-9 text-zinc-400 hover:text-red-400 hover:bg-red-950/40"
                   onClick={() => onRemoveBot(player.id)}
                 >
                   {isRemoving ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-red-400" />
+                    <Loader2 className="size-4.5 animate-spin text-red-400" />
                   ) : (
-                    <X className="w-3.5 h-3.5" />
+                    <X className="size-4.5" />
                   )}
                 </Button>
               )}

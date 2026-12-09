@@ -185,13 +185,13 @@ describe("ChatStore", () => {
     expect(store.getState().unreadPrivate[99]).toBeUndefined();
   });
 
-  it("ignores non-presence system events such as bot_tone_changed", () => {
+  it("ignores non-presence system events such as config_updated", () => {
     const store = createChatStore();
     store.getState().receiveItem(
       {
         type: "system",
         playerId: 99,
-        action: "bot_tone_changed",
+        action: "config_updated",
         timestamp: "2026-12-08T10:00:00.000Z",
       },
       ctx,

@@ -58,7 +58,7 @@ export const it = {
       impossible: "Impossibile",
     },
     botTone: {
-      Silent: "Muto",
+      Silent: "No",
       Friendly: "Amichevole",
       Toxic: "Tossico",
     },
@@ -101,6 +101,14 @@ export const it = {
       maxStrikes: "Strike massimi",
       max_strikes_help:
         "Auto-play massimo se non compi alcuna azione prima dello scadere del tempo.",
+      botTonePreset: "Chat dei bot",
+      botTonePresetHelp: "Decidi se e come i bot commentano la partita",
+      botTonePresets: {
+        Silent: "No",
+        Friendly: "Amichevole",
+        Toxic: "Tossico",
+        Mixed: "Misto",
+      },
       save: "Salva",
       saving: "Salvataggio...",
     },
@@ -111,7 +119,8 @@ export const it = {
       unavailable: "Riepilogo partita non disponibile.",
       round: (round: number, maxRound?: number) =>
         maxRound ? `Round ${round} / ${maxRound}` : `Round ${round}`,
-      yourHand: (count: number) => `Le tue carte (${count})`,
+      yourHand: (count: number) => `La tua mano (${count})`,
+      table: "Tavolo",
       standings: "Situazione",
       trump: "Briscola",
       noTrump: "da decidere",
@@ -295,7 +304,7 @@ export const en = {
       impossible: "Impossible",
     },
     botTone: {
-      Silent: "Silent",
+      Silent: "No",
       Friendly: "Friendly",
       Toxic: "Toxic",
     },
@@ -336,6 +345,14 @@ export const en = {
       maxStrikes: "Max strikes",
       max_strikes_help:
         "Max auto-play if you don't take any action before time runs out.",
+      botTonePreset: "Bot chat",
+      botTonePresetHelp: "Choose if and how bots comment during the match",
+      botTonePresets: {
+        Silent: "No",
+        Friendly: "Friendly",
+        Toxic: "Toxic",
+        Mixed: "Mixed",
+      },
       save: "Save",
       saving: "Saving...",
     },
@@ -346,7 +363,8 @@ export const en = {
       unavailable: "Game summary unavailable.",
       round: (round: number, maxRound?: number) =>
         maxRound ? `Round ${round} / ${maxRound}` : `Round ${round}`,
-      yourHand: (count: number) => `Your cards (${count})`,
+      yourHand: (count: number) => `Your hand (${count})`,
+      table: "Table",
       standings: "Standings",
       trump: "Trump",
       noTrump: "to decide",
