@@ -65,6 +65,7 @@ export const bidPlacedFact = {
       bid: fact.bid,
       round: fact.round,
       total_bids_so_far: fact.totalBidsSoFar,
+      overbid_delta: fact.overbidDelta,
     };
   },
   getTargetId(): undefined {
