@@ -1,3 +1,10 @@
+## [1.10.2](https://github.com/pallax03/WizardCardGame/compare/v1.10.1...v1.10.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **bot:** overlap bot turn delay timer with AI resolution ([#277](https://github.com/pallax03/WizardCardGame/issues/277)) ([671f266](https://github.com/pallax03/WizardCardGame/commit/671f266b0635adc6c6f7908aea8f25a64d279bf2)), closes [#276](https://github.com/pallax03/WizardCardGame/issues/276)
+
 ## [1.10.1](https://github.com/pallax03/WizardCardGame/compare/v1.10.0...v1.10.1) (2026-12-09)
 
 
