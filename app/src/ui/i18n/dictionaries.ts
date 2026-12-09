@@ -57,6 +57,11 @@ export const it = {
       normal: "Difficile",
       impossible: "Impossibile",
     },
+    botTone: {
+      Silent: "Muto",
+      Friendly: "Amichevole",
+      Toxic: "Tossico",
+    },
     waitingSlot: {
       waiting: "In attesa...",
       addBotButton: "Bot",
@@ -143,6 +148,7 @@ export const it = {
     joined: "è entrato nella stanza.",
     left: "ha abbandonato la stanza.",
     fallbackPlayer: "Giocatore",
+    botDmReadOnly: "I bot non leggono le risposte ai messaggi privati.",
   },
   errors: {
     EMPTY_USERNAME: "Inserisci un nome utente per continuare.",
@@ -288,6 +294,11 @@ export const en = {
       normal: "Hard",
       impossible: "Impossible",
     },
+    botTone: {
+      Silent: "Silent",
+      Friendly: "Friendly",
+      Toxic: "Toxic",
+    },
     waitingSlot: {
       waiting: "Waiting...",
       addBotButton: "Bot",
@@ -372,6 +383,7 @@ export const en = {
     joined: "joined the lobby.",
     left: "left the lobby.",
     fallbackPlayer: "Player",
+    botDmReadOnly: "Bots do not read replies to direct messages.",
   },
   errors: {
     EMPTY_USERNAME: "Enter a username to continue.",

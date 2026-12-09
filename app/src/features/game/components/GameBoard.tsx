@@ -25,6 +25,13 @@ import {
   Check,
   X,
 } from "lucide-react";
+import { useLobbySession } from "@/features/lobby-session";
+import { updateBotToneAction } from "@/features/lobby/api";
+import {
+  BotToneIcon,
+  BotToneSelect,
+} from "@/features/lobby/components/BotToneSelect";
+import type { BotTone } from "@wizard/protocol";
 import { t } from "@/ui/i18n/core";
 import { chatStore, useChatStore } from "@/features/chat/store";
 import { selectTotalUnread } from "@/features/chat/model/selectors";
@@ -102,6 +109,7 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
     undefined,
   );
   const unreadChatCount = useChatStore(selectTotalUnread);
+  const { refreshLobby } = useLobbySession();
   const tableRef = useRef<HTMLDivElement | null>(null);
 
   const players = useMemo(() => lobby?.players ?? [], [lobby?.players]);
@@ -344,12 +352,20 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
           }
 
           return (
-            <button
-              type="button"
+            <div
+              role="button"
+              tabIndex={0}
               key={player.id}
               onClick={() => {
                 setScoreboardPlayer(player.id);
                 setShowScoreboard(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setScoreboardPlayer(player.id);
+                  setShowScoreboard(true);
+                }
               }}
               className={`relative w-full sm:flex-1 sm:min-w-35 sm:max-w-45 flex flex-col rounded-xl border transition-all overflow-hidden text-left cursor-pointer active:scale-95 ${
                 isCurrentTurn
@@ -359,7 +375,7 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
                     : "bg-zinc-900/60 border-zinc-800/80 hover:bg-zinc-800/80"
               }`}
             >
-              <div className="p-1.5 pb-1 md:p-2 md:pb-1.5 w-full flex flex-col justify-between h-14.5 md:h-17">
+              <div className="p-1.5 pb-1 md:p-2 md:pb-1.5 w-full flex flex-col justify-between min-h-14.5 md:min-h-17">
                 <div className="flex flex-col gap-0 min-w-0 w-full">
                   <div className="flex items-center justify-between min-w-0">
                     <span
@@ -387,6 +403,29 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
                       <span className="truncate">{player.name}</span>
                     </span>
                     <div className="flex items-center gap-1 shrink-0">
+                      {Boolean(player.difficulty) && lobbyId && (
+                        <div
+                          className="hidden md:block"
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
+                        >
+                          <BotToneSelect
+                            value={
+                              (player.botTone as BotTone | undefined) ??
+                              "Friendly"
+                            }
+                            variant="icon"
+                            onChange={async (tone) => {
+                              await updateBotToneAction(
+                                lobbyId,
+                                player.id,
+                                tone,
+                              );
+                              await refreshLobby();
+                            }}
+                          />
+                        </div>
+                      )}
                       {isMe && (
                         <Badge
                           variant="secondary"
@@ -415,15 +454,28 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
                       )}
                     </div>
                   </div>
-                  <span className="text-[8px] md:text-[10px] text-zinc-500 uppercase font-bold truncate min-h-3 md:min-h-3.5 leading-tight">
-                    {Boolean(player.difficulty)
-                      ? player.name.toLowerCase().includes("bot")
-                        ? formatBotDifficulty(
-                            player.difficulty,
-                            lobbyI18n.botSelection,
-                          ).toUpperCase()
-                        : "BOT"
-                      : ""}
+                  <span className="flex items-center gap-1 text-[8px] md:text-[10px] text-zinc-500 uppercase font-bold truncate min-h-3 md:min-h-3.5 leading-tight">
+                    {Boolean(player.difficulty) ? (
+                      <>
+                        <BotToneIcon
+                          tone={
+                            (player.botTone as BotTone | undefined) ??
+                            "Friendly"
+                          }
+                          className="size-3.5 md:hidden shrink-0"
+                        />
+                        <span className="truncate">
+                          {player.name.toLowerCase().includes("bot")
+                            ? formatBotDifficulty(
+                                player.difficulty,
+                                lobbyI18n.botSelection,
+                              ).toUpperCase()
+                            : "AFK BOT"}
+                        </span>
+                      </>
+                    ) : (
+                      ""
+                    )}
                   </span>
                 </div>
 
@@ -493,7 +545,7 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
                   />
                 </svg>
               )}
-            </button>
+            </div>
           );
         })}
       </div>

@@ -146,4 +146,56 @@ describe("ChatStore", () => {
     openPrivateChat(ALICE);
     expect(selectVisibleItems(store.getState())).toHaveLength(2);
   });
+
+  it("handles public and DM BotMessage items and updates unread counters", () => {
+    const store = createChatStore();
+    const { receiveItem, openPrivateChat } = store.getState();
+
+    receiveItem(
+      {
+        type: "bot_message",
+        playerId: 99,
+        lineId: "high_bid_toxic_1",
+        params: { actor: "Alice", bid: 4, round: 5 },
+        tone: "Toxic",
+        timestamp: "2026-12-08T10:00:00.000Z",
+      },
+      ctx,
+    );
+    expect(store.getState().unreadLobby).toBe(1);
+    expect(selectVisibleItems(store.getState())).toHaveLength(1);
+
+    receiveItem(
+      {
+        type: "bot_message",
+        playerId: 99,
+        destinationId: ME,
+        lineId: "wizard_overtake_toxic_1",
+        params: { target: "Me" },
+        tone: "Toxic",
+        timestamp: "2026-12-08T10:00:05.000Z",
+      },
+      ctx,
+    );
+    expect(store.getState().unreadPrivate[99]).toBe(1);
+    expect(selectPrivatePeers(store.getState(), ME)).toEqual([99]);
+
+    openPrivateChat(99);
+    expect(selectVisibleItems(store.getState())).toHaveLength(1);
+    expect(store.getState().unreadPrivate[99]).toBeUndefined();
+  });
+
+  it("ignores non-presence system events such as bot_tone_changed", () => {
+    const store = createChatStore();
+    store.getState().receiveItem(
+      {
+        type: "system",
+        playerId: 99,
+        action: "bot_tone_changed",
+        timestamp: "2026-12-08T10:00:00.000Z",
+      },
+      ctx,
+    );
+    expect(store.getState().items).toHaveLength(0);
+  });
 });

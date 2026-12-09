@@ -8,8 +8,10 @@ import {
   leaveLobbyAction,
   pauseGameAction,
   startGameAction,
+  updateBotToneAction,
   updateConfigurationAction,
 } from "@/features/lobby/api";
+import type { BotTone } from "@wizard/protocol";
 import { useLobbySession } from "@/features/lobby-session";
 import { removeSavedLobby, saveLobby } from "@/features/lobby-session/storage";
 import { getErrorMessage } from "@/ui/i18n/errors";
@@ -30,6 +32,9 @@ export function useLobby() {
 
   const [isAddingBot, setIsAddingBot] = useState<boolean>(false);
   const [removingBotId, setRemovingBotId] = useState<number | null>(null);
+  const [updatingToneBotId, setUpdatingToneBotId] = useState<number | null>(
+    null,
+  );
   const [activeBotSlot, setActiveBotSlot] = useState<number | null>(null);
   const [isLeaving, setIsLeaving] = useState<boolean>(false);
   const [isStarting, setIsStarting] = useState<boolean>(false);
@@ -172,6 +177,19 @@ export function useLobby() {
     setIsSavingConfig(false);
   };
 
+  const handleUpdateBotTone = async (botId: number, tone: BotTone) => {
+    if (!lobby?.lobbyId) return;
+    setActionError(null);
+    setUpdatingToneBotId(botId);
+    const result = await updateBotToneAction(lobby.lobbyId, botId, tone);
+    if (result.error) {
+      setActionError(getErrorMessage(result.error));
+    } else {
+      await refreshLobby();
+    }
+    setUpdatingToneBotId(null);
+  };
+
   useEffect(() => {
     if (
       lobby &&
@@ -195,6 +213,7 @@ export function useLobby() {
     actionError,
     isAddingBot,
     removingBotId,
+    updatingToneBotId,
     activeBotSlot,
     isLeaving,
     isStarting,
@@ -210,5 +229,6 @@ export function useLobby() {
     handleUpdateConfiguration,
     handleAddBot,
     handleRemoveBot,
+    handleUpdateBotTone,
   };
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import { LOBBY_ERRORS } from "@/features/lobby/types";
+import type { BotTone } from "@wizard/protocol";
 import { safeApiFetch } from "@/lib/api/api";
 import {
   authHeadersForLobby,
@@ -181,6 +182,28 @@ export async function updateConfigurationAction(
 
   if (error) {
     console.error("Error updating configuration:", error);
+    return { error };
+  }
+
+  return { success: true };
+}
+
+export async function updateBotToneAction(
+  lobbyId: string,
+  botId: number,
+  tone: BotTone,
+): Promise<{ success?: boolean; error?: string }> {
+  const { error } = await safeApiFetch(
+    `/api/v1/lobbies/${lobbyId}/bots/${botId}/tone`,
+    {
+      method: "PATCH",
+      headers: await authHeadersForLobby(lobbyId),
+      body: { tone },
+    },
+  );
+
+  if (error) {
+    console.error("Error updating bot tone:", error);
     return { error };
   }
 

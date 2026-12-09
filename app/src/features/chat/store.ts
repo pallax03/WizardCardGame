@@ -6,7 +6,7 @@ import type {
   ChatState,
   ChatStore,
 } from "./model/types";
-import { isChatMessage } from "./model/selectors";
+import { isTextMessage } from "./model/selectors";
 
 const INITIAL_STATE = {
   isOpen: false,
@@ -18,8 +18,16 @@ const INITIAL_STATE = {
 
 const MAX_CHAT_ITEMS = 200;
 
+const PRESENCE_SYSTEM_ACTIONS = new Set([
+  "joined",
+  "left",
+  "online",
+  "offline",
+]);
+
 function shouldIgnoreItem(item: ChatFeedItem, ctx: ChatContext): boolean {
   if (item.type !== "system") return false;
+  if (!PRESENCE_SYSTEM_ACTIONS.has(item.action)) return true;
   if (item.playerId === ctx.myPlayerId) return true;
   if (ctx.botIds?.has(item.playerId)) return true;
   return false;
@@ -36,7 +44,7 @@ export function createChatStore(initialOverrides?: Partial<ChatState>) {
       set((state) => {
         const nextItems = [...state.items, item].slice(-MAX_CHAT_ITEMS);
 
-        if (!isChatMessage(item) || item.playerId === ctx.myPlayerId) {
+        if (!isTextMessage(item) || item.playerId === ctx.myPlayerId) {
           return { items: nextItems };
         }
 

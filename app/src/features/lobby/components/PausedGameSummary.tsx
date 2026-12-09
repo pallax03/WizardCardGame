@@ -3,6 +3,7 @@ import { GameCardView } from "@/features/game/components/GameCardView";
 import type { GameBoardState } from "@/features/game/types";
 import type { LobbyPlayer } from "@/features/lobby-session/types";
 import { isBotPlayer, isPlayerOnline } from "@/features/lobby-session/presence";
+import type { BotTone } from "@wizard/protocol";
 import { PlayerCard } from "@/features/lobby/components/PlayerCard";
 import { t } from "@/ui/i18n/core";
 
@@ -15,6 +16,8 @@ interface PausedGameSummaryProps {
   playerId: number | null;
   players: LobbyPlayer[];
   connectedPlayerIds?: number[];
+  updatingToneBotId?: number | null;
+  onUpdateBotTone?: (botId: number, tone: BotTone) => Promise<void>;
 }
 
 function phaseLabel(status: GameBoardState["status"]): string {
@@ -42,6 +45,8 @@ export function PausedGameSummary({
   playerId,
   players,
   connectedPlayerIds = [],
+  updatingToneBotId,
+  onUpdateBotTone,
 }: PausedGameSummaryProps) {
   if (isLoading) {
     return (
@@ -146,8 +151,10 @@ export function PausedGameSummary({
               isBot={isBot}
               isOnline={isOnline}
               isRemoving={false}
+              isUpdatingTone={updatingToneBotId === player.id}
               canRemove={false}
               onRemoveBot={async () => {}}
+              onUpdateBotTone={onUpdateBotTone}
               gameData={{
                 bid: board.bids[player.id],
                 tricks: board.tricksWon[player.id],

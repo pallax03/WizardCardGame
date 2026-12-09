@@ -1,10 +1,10 @@
-import type { ChatMessage, SystemEvent } from "@wizard/protocol";
+import type { BotMessage, ChatMessage, SystemEvent } from "@wizard/protocol";
 
 export type ChatChannel =
   | { readonly type: "lobby" }
   | { readonly type: "private"; readonly peerId: number };
 
-export type ChatFeedItem = ChatMessage | SystemEvent;
+export type ChatFeedItem = ChatMessage | BotMessage | SystemEvent;
 
 export type ChatSender = (text: string, destinationId?: number) => void;
 
