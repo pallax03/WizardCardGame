@@ -1,8 +1,16 @@
-import type { ChatMessage, SystemEvent } from "@wizard/protocol";
+import type { BotMessage, ChatMessage, SystemEvent } from "@wizard/protocol";
 import type { ChatFeedItem, ChatState } from "./types";
 
 export const isChatMessage = (item: ChatFeedItem): item is ChatMessage =>
   item.type === "message";
+
+export const isBotMessage = (item: ChatFeedItem): item is BotMessage =>
+  item.type === "bot_message";
+
+export const isTextMessage = (
+  item: ChatFeedItem,
+): item is ChatMessage | BotMessage =>
+  isChatMessage(item) || isBotMessage(item);
 
 export const isSystemEvent = (item: ChatFeedItem): item is SystemEvent =>
   item.type === "system";
@@ -14,14 +22,14 @@ export function selectVisibleItems(
 
   if (activeChannel.type === "lobby") {
     return items.filter(
-      (item) => !isChatMessage(item) || item.destinationId === undefined,
+      (item) => !isTextMessage(item) || item.destinationId === undefined,
     );
   }
 
   const { peerId } = activeChannel;
   return items.filter(
-    (item): item is ChatMessage =>
-      isChatMessage(item) &&
+    (item): item is ChatMessage | BotMessage =>
+      isTextMessage(item) &&
       item.destinationId !== undefined &&
       (item.playerId === peerId || item.destinationId === peerId),
   );
@@ -34,7 +42,7 @@ export function selectPrivatePeers(
   const peers = new Set<number>();
 
   for (const item of state.items) {
-    if (!isChatMessage(item) || item.destinationId === undefined) continue;
+    if (!isTextMessage(item) || item.destinationId === undefined) continue;
 
     const peerId =
       item.playerId === myPlayerId ? item.destinationId : item.playerId;

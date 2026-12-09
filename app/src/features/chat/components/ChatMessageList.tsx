@@ -8,16 +8,29 @@ import { Badge } from "@/ui/components/badge";
 import { Bubble, BubbleContent, BubbleGroup } from "@/ui/components/bubble";
 import { ScrollArea } from "@/ui/components/scroll-area";
 import { PlayerAvatar } from "@/ui/components/player-avatar";
-import { isSystemEvent } from "../model/selectors";
+import { renderTemplate } from "@wizard/bot-dialogue";
+import type { BotTone } from "@wizard/protocol";
+import { formatBotDifficulty } from "@/features/lobby-session/presence";
+import { useDialogueTranslations } from "../hooks/useDialogueTranslations";
+import { isBotMessage, isSystemEvent } from "../model/selectors";
 import type { ChatFeedItem } from "../model/types";
 
 const chatI18n = t("chat");
+
+interface PlayerChatMeta {
+  isBot: boolean;
+  isAfkReplacement: boolean;
+  difficulty?: string | null;
+  botTone?: BotTone;
+}
 
 interface ChatMessageListProps {
   items: readonly ChatFeedItem[];
   playerId: number;
   activePrivateId: number | null;
   playersMap: Record<number, string>;
+  playersMetaMap?: Record<number, PlayerChatMeta>;
+  onUpdateBotTone?: (botId: number, tone: BotTone) => void | Promise<void>;
 }
 
 export function ChatMessageList({
@@ -25,8 +38,11 @@ export function ChatMessageList({
   playerId,
   activePrivateId,
   playersMap,
+  playersMetaMap,
+  onUpdateBotTone,
 }: ChatMessageListProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const translations = useDialogueTranslations();
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -84,10 +100,31 @@ export function ChatMessageList({
               );
             }
 
-            const isMe = message.playerId === playerId;
+            const isBotMsg = isBotMessage(message);
+            const isMe = !isBotMsg && message.playerId === playerId;
             const name =
               playersMap[message.playerId] ??
               `${chatI18n.fallbackPlayer} ${message.playerId}`;
+            const meta = playersMetaMap?.[message.playerId];
+            const showBotAvatar = isBotMsg && !meta?.isAfkReplacement;
+            const resolvedTone: BotTone =
+              (isBotMsg ? message.tone : undefined) ??
+              meta?.botTone ??
+              "Friendly";
+            const lobbyI18n = t("lobby");
+            const toneLabel = lobbyI18n.botTone[resolvedTone];
+            const difficultyLabel = meta?.difficulty
+              ? formatBotDifficulty(meta.difficulty, lobbyI18n.botSelection)
+              : null;
+            const renderedText = isBotMsg
+              ? translations[message.lineId]
+                ? renderTemplate(translations[message.lineId], message.params)
+                : message.lineId
+              : message.text;
+            const botBubbleClass =
+              resolvedTone === "Toxic"
+                ? "border border-rose-500/30 bg-rose-950/35 text-rose-100"
+                : "border border-indigo-500/30 bg-indigo-950/35 text-indigo-100";
 
             return (
               <motion.div
@@ -99,13 +136,51 @@ export function ChatMessageList({
                 className={`flex w-full items-end gap-2 ${isMe ? "justify-end pl-10" : "justify-start pr-6"}`}
               >
                 {!isMe && (
-                  <PlayerAvatar playerId={message.playerId} name={name} />
+                  <PlayerAvatar
+                    playerId={message.playerId}
+                    name={name}
+                    isBot={showBotAvatar}
+                    botDifficulty={meta?.difficulty}
+                    botTone={showBotAvatar ? resolvedTone : undefined}
+                    onUpdateBotTone={
+                      showBotAvatar && onUpdateBotTone
+                        ? (tone) => onUpdateBotTone(message.playerId, tone)
+                        : undefined
+                    }
+                  />
                 )}
                 <div
                   className={`flex min-w-0 max-w-full flex-col ${isMe ? "items-end" : "flex-1 items-start"}`}
                 >
-                  <span className="mb-1 px-1 text-[10px] font-medium text-zinc-500">
-                    {name}
+                  <span className="mb-1 flex flex-wrap items-center gap-1.5 px-1 text-[10px] font-medium text-zinc-500">
+                    <span>{name}</span>
+                    {isBotMsg && (
+                      <>
+                        {meta?.isAfkReplacement ? (
+                          <Badge
+                            variant="secondary"
+                            className="h-3.5 bg-amber-500/15 px-1 text-[9px] font-semibold text-amber-300"
+                          >
+                            AFK
+                          </Badge>
+                        ) : (
+                          difficultyLabel && (
+                            <Badge
+                              variant="secondary"
+                              className="h-3.5 bg-white/8 px-1 text-[9px] font-semibold text-zinc-300"
+                            >
+                              {difficultyLabel}
+                            </Badge>
+                          )
+                        )}
+                        <Badge
+                          variant="secondary"
+                          className="h-3.5 bg-white/8 px-1 text-[9px] font-semibold text-zinc-400"
+                        >
+                          {toneLabel}
+                        </Badge>
+                      </>
+                    )}
                   </span>
                   <Bubble
                     align={isMe ? "end" : "start"}
@@ -114,12 +189,14 @@ export function ChatMessageList({
                   >
                     <BubbleContent
                       className={
-                        isMe
-                          ? "bg-zinc-200 text-zinc-900"
-                          : "bg-zinc-800/90 text-zinc-100"
+                        isBotMsg
+                          ? botBubbleClass
+                          : isMe
+                            ? "bg-zinc-200 text-zinc-900"
+                            : "bg-zinc-800/90 text-zinc-100"
                       }
                     >
-                      {message.text}
+                      {renderedText}
                     </BubbleContent>
                   </Bubble>
                   {isMe && (

@@ -45,6 +45,7 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
     actionError,
     isAddingBot,
     removingBotId,
+    updatingToneBotId,
     activeBotSlot,
     isLeaving,
     isStarting,
@@ -60,6 +61,7 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
     handleUpdateConfiguration,
     handleAddBot,
     handleRemoveBot,
+    handleUpdateBotTone,
   } = useLobby();
 
   const unreadChatCount = useChatStore(selectTotalUnread);
@@ -210,6 +212,8 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
             playerId={playerId}
             players={players}
             connectedPlayerIds={connectedPlayerIds}
+            updatingToneBotId={updatingToneBotId}
+            onUpdateBotTone={handleUpdateBotTone}
           />
         ) : (
           <PlayerList
@@ -220,10 +224,12 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
             activeBotSlot={activeBotSlot}
             isAddingBot={isAddingBot}
             removingBotId={removingBotId}
+            updatingToneBotId={updatingToneBotId}
             canManagePlayers={canManagePlayers}
             onSelectBotSlot={setActiveBotSlot}
             onAddBot={handleAddBot}
             onRemoveBot={handleRemoveBot}
+            onUpdateBotTone={handleUpdateBotTone}
           />
         )}
       </div>

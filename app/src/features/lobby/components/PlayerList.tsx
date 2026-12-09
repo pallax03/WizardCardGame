@@ -17,10 +17,12 @@ export function PlayerList({
   activeBotSlot,
   isAddingBot,
   removingBotId,
+  updatingToneBotId,
   canManagePlayers,
   onSelectBotSlot,
   onAddBot,
   onRemoveBot,
+  onUpdateBotTone,
 }: PlayerListProps) {
   const emptySlotsCount = canManagePlayers
     ? Math.max(0, maxPlayers - players.length)
@@ -55,8 +57,10 @@ export function PlayerList({
               isBot={isBot}
               isOnline={isOnline}
               isRemoving={removingBotId === player.id}
+              isUpdatingTone={updatingToneBotId === player.id}
               canRemove={canManagePlayers}
               onRemoveBot={onRemoveBot}
+              onUpdateBotTone={onUpdateBotTone}
             />
           );
         })}
@@ -88,7 +92,7 @@ function EmptySlot({
 }: EmptySlotProps) {
   if (isSelecting) {
     return (
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between p-2.5 gap-2 rounded-xl border border-dashed border-cyan-800/80 bg-zinc-950/50 text-zinc-300 text-xs font-medium min-w-0">
+      <div className="min-h-17 flex flex-col xl:flex-row xl:items-center xl:justify-between p-2.5 gap-2 rounded-xl border border-dashed border-cyan-800/80 bg-zinc-950/50 text-zinc-300 text-xs font-medium min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="text-cyan-400 pl-1 shrink-0">
             {lobbyI18n.botSelection.label}
@@ -146,7 +150,7 @@ function EmptySlot({
   }
 
   return (
-    <div className="flex items-center justify-between p-3.5 rounded-xl border border-dashed border-zinc-800 bg-zinc-950/30 text-zinc-500 text-sm font-medium">
+    <div className="min-h-17 flex items-center justify-between p-3.5 rounded-xl border border-dashed border-zinc-800 bg-zinc-950/30 text-zinc-500 text-sm font-medium">
       <div className="flex items-center gap-2">
         <UserPlus className="w-4 h-4 opacity-50" />
         <span>{lobbyI18n.waitingSlot.waiting}</span>

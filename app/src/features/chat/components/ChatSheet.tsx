@@ -3,7 +3,10 @@
 import { useMemo } from "react";
 import { MotionConfig } from "motion/react";
 
+import { t } from "@/ui/i18n/core";
 import { useLobbySession } from "@/features/lobby-session";
+import { updateBotToneAction } from "@/features/lobby/api";
+import type { BotTone } from "@wizard/protocol";
 import { isBotPlayer } from "@/features/lobby-session/presence";
 import { Sheet, SheetContent } from "@/ui/components/sheet";
 import { Skeleton } from "@/ui/components/skeleton";
@@ -15,8 +18,15 @@ import { ChatInput } from "./ChatInput";
 import { ChatMessageList } from "./ChatMessageList";
 
 export function ChatSheet() {
-  const { playerId, lobby, connectedPlayerIds, connectionState, sendMessage } =
-    useLobbySession();
+  const {
+    lobbyId,
+    playerId,
+    lobby,
+    connectedPlayerIds,
+    connectionState,
+    sendMessage,
+    refreshLobby,
+  } = useLobbySession();
 
   const isOpen = useChatStore((s) => s.isOpen);
   const activeChannel = useChatStore((s) => s.activeChannel);
@@ -27,6 +37,22 @@ export function ChatSheet() {
     () =>
       Object.fromEntries(
         (lobby?.players ?? []).map((player) => [player.id, player.name]),
+      ),
+    [lobby?.players],
+  );
+
+  const playersMetaMap = useMemo(
+    () =>
+      Object.fromEntries(
+        (lobby?.players ?? []).map((player) => [
+          player.id,
+          {
+            isBot: isBotPlayer(player),
+            isAfkReplacement: Boolean(player.isAfkReplacement),
+            difficulty: player.difficulty,
+            botTone: player.botTone,
+          },
+        ]),
       ),
     [lobby?.players],
   );
@@ -103,15 +129,31 @@ export function ChatSheet() {
             playerId={playerId}
             activePrivateId={activePrivateId}
             playersMap={playersMap}
-          />
-
-          <ChatInput
-            activePrivateId={activePrivateId}
-            connectionState={connectionState}
-            onSendMessage={(text) =>
-              sendMessage(text, activePrivateId ?? undefined)
+            playersMetaMap={playersMetaMap}
+            onUpdateBotTone={
+              lobbyId
+                ? async (botId: number, tone: BotTone) => {
+                    await updateBotToneAction(lobbyId, botId, tone);
+                    await refreshLobby();
+                  }
+                : undefined
             }
           />
+
+          {activePrivateId !== null &&
+          playersMetaMap[activePrivateId]?.isBot ? (
+            <div className="shrink-0 border-t border-white/8 px-4 py-3 text-center text-xs text-zinc-500">
+              {t("chat").botDmReadOnly}
+            </div>
+          ) : (
+            <ChatInput
+              activePrivateId={activePrivateId}
+              connectionState={connectionState}
+              onSendMessage={(text) =>
+                sendMessage(text, activePrivateId ?? undefined)
+              }
+            />
+          )}
         </SheetContent>
       </Sheet>
     </MotionConfig>

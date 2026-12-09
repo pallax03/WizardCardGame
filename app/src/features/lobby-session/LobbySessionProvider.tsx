@@ -287,8 +287,11 @@ export function LobbySessionProvider({ children }: PropsWithChildren) {
       dispatch({ type: "event/received", event });
 
       // TODO(#242): Replace direct chatStore push with typed event bus / observer pattern to decouple feature stores from LobbySessionProvider.
-      // TODO(#205): Route bot_message events into chatStore for Bot Dialogue UI rendering.
-      if (event.type === "message" || event.type === "system") {
+      if (
+        event.type === "message" ||
+        event.type === "bot_message" ||
+        event.type === "system"
+      ) {
         const { myPlayerId, botIds } = chatCtxRef.current;
         if (myPlayerId !== null) {
           chatStore.getState().receiveItem(event, { myPlayerId, botIds });
