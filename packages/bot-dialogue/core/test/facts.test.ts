@@ -1,7 +1,11 @@
 import { CardSchema } from "@wizard/protocol";
 import { describe, expect, it } from "vitest";
 
-import { bidPlacedFact, trickEndedFact } from "../src/index.ts";
+import {
+  bidPlacedFact,
+  extractFactParams,
+  trickEndedFact,
+} from "../src/index.ts";
 
 describe("ObjectiveFact invariants", () => {
   it("validates CardSchema shapes", () => {
@@ -51,5 +55,22 @@ describe("ObjectiveFact invariants", () => {
         },
       }),
     ).toBeNull();
+  });
+
+  it("extracts overbid_delta in BID_PLACED params", () => {
+    const fact = bidPlacedFact.create({
+      lobbyId: "banana",
+      actorId: 0,
+      bid: 2,
+      round: 2,
+      totalBidsSoFar: 4,
+      isLastBidder: true,
+      isHighestBidSoFar: true,
+    });
+    expect(fact).not.toBeNull();
+    const params = extractFactParams(fact!, { id: 0, name: "Bot-1" }, [
+      { id: 0, name: "Bot-1" },
+    ]);
+    expect(params.overbid_delta).toBe(2);
   });
 });
