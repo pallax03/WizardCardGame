@@ -1,6 +1,6 @@
 package io.github.pallax03.wizard.application.services
 import scala.collection.mutable
-import scala.concurrent.Future
+import scala.concurrent.{Future, Promise}
 
 import io.github.pallax03.wizard.application.ports.*
 import io.github.pallax03.wizard.application.ports.outbound.*
@@ -12,6 +12,7 @@ import io.github.pallax03.wizard.domain.model.basic.gameplay.Round
 import io.github.pallax03.wizard.domain.model.core.state.{
   GameState,
   PlayerCoreState,
+  PlayerGameState,
   ServerCoreState
 }
 import io.github.pallax03.wizard.domain.model.core.{GameAction, GameActionError}
@@ -132,3 +133,87 @@ class BotTurnServiceSpec extends AsyncWordSpec with Matchers:
         service.computeDelay(InvitationEvent.WaitingForBid(p1, 2, isFirstBid = false)) should
           be < 5000
         service.computeDelay(InvitationEvent.WaitingForTrump(p1)) should be >= 5800
+
+    "overlapping turn delay with AI resolution" should:
+      "start the delay timer before AI resolution completes" in:
+        val b1 = PlayerId(1)
+        val players = List(PlayerId(0), b1, PlayerId(2))
+        val lobby = (human(PlayerId(0)) - bot(b1) - bot(PlayerId(2))).asLobby(LobbyStatus.IN_GAME)
+        val core = PlayerCoreState.from(
+          ServerCoreState
+            .initialize(players, Round.start)
+            .copy(hands = handsOf(b1 holds (One of Red))),
+          b1
+        )
+        val statePromise = Promise[Option[PlayerGameState]]()
+        val delayStarted = Promise[Unit]()
+        val delayPromise = Promise[Unit]()
+        val inbound = new StubGameEnginePort():
+          override def getState(
+              lobbyId: LobbyId,
+              playerId: PlayerId
+          ): Future[Option[PlayerGameState]] =
+            statePromise.future
+        val inv = InvitationEvent.WaitingForBid(b1, 1, isFirstBid = true)
+        val queue =
+          InMemoryBotTaskQueuePort(polled = List(BotTaskEntry("3-0", BotTask(defaultLobbyId, inv))))
+        val delays = mutable.ListBuffer.empty[Int]
+        val service = BotTurnService(
+          AIService(StubAIPort(bid = Some(1)), inbound),
+          InMemoryLobbyStatePort(lobby),
+          inbound,
+          queue,
+          delayMs =>
+            delays.addOne(delayMs)
+            delayStarted.trySuccess(())
+            delayPromise.future
+        )
+
+        val pollF = service.poll()
+        for
+          _ <- delayStarted.future
+          _ = delays should have size 1
+          _ = inbound.submittedActions shouldBe empty
+          _ = delayPromise.success(())
+          _ = statePromise.success(Some(GameState.Bidding(core, Bids.empty, b1)))
+          _ <- pollF
+        yield
+          inbound.submittedActions shouldBe List((defaultLobbyId, GameAction.PlaceBid(b1, 1)))
+          queue.ackedIds shouldBe List("3-0")
+
+      "still wait for the remaining delay when AI finishes first" in:
+        val b1 = PlayerId(1)
+        val players = List(PlayerId(0), b1, PlayerId(2))
+        val lobby = (human(PlayerId(0)) - bot(b1) - bot(PlayerId(2))).asLobby(LobbyStatus.IN_GAME)
+        val core = PlayerCoreState.from(
+          ServerCoreState
+            .initialize(players, Round.start)
+            .copy(hands = handsOf(b1 holds (One of Red))),
+          b1
+        )
+        val delayStarted = Promise[Unit]()
+        val delayPromise = Promise[Unit]()
+        val inbound = StubGameEnginePort.returning(GameState.Bidding(core, Bids.empty, b1))
+        val inv = InvitationEvent.WaitingForBid(b1, 1, isFirstBid = true)
+        val queue =
+          InMemoryBotTaskQueuePort(polled = List(BotTaskEntry("4-0", BotTask(defaultLobbyId, inv))))
+        val service = BotTurnService(
+          AIService(StubAIPort(bid = Some(1)), inbound),
+          InMemoryLobbyStatePort(lobby),
+          inbound,
+          queue,
+          _ =>
+            delayStarted.trySuccess(())
+            delayPromise.future
+        )
+
+        val pollF = service.poll()
+        for
+          _ <- delayStarted.future
+          _ = inbound.submittedActions shouldBe empty
+          _ = queue.ackedIds shouldBe empty
+          _ = delayPromise.success(())
+          _ <- pollF
+        yield
+          inbound.submittedActions shouldBe List((defaultLobbyId, GameAction.PlaceBid(b1, 1)))
+          queue.ackedIds shouldBe List("4-0")

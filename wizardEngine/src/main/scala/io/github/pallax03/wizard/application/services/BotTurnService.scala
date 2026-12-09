@@ -58,19 +58,21 @@ class BotTurnService(
       lobbyId: LobbyId,
       inv: InvitationEvent
   ): Future[Unit] =
-    val actionOptF =
+    val diffOptF =
       (for
         lobby <- OptionT(lobbyStatePort.getLobby(lobbyId).map(_.toOption))
         player <- OptionT.fromOption[Future](lobby.players.find(_.id == inv.destinationId))
         diff <- OptionT.fromOption[Future](player.bot.map(_.difficulty))
-        action <- OptionT.liftF(aiService.resolveBotInvitation(lobbyId, inv, diff))
-      yield action).value
+      yield diff).value
 
-    actionOptF
+    diffOptF
       .flatMap:
-        case Some(action) =>
+        case Some(diff) =>
+          val delayF = scheduleDelay(computeDelay(inv))
+          val actionF = aiService.resolveBotInvitation(lobbyId, inv, diff)
           for
-            _ <- scheduleDelay(computeDelay(inv))
+            action <- actionF
+            _ <- delayF
             _ <- submitAndAck(lobbyId, inv, action, entryId)
           yield ()
         case None =>
