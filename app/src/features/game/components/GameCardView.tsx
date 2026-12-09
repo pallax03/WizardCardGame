@@ -1,5 +1,6 @@
 "use client";
 
+import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Card, CardColor } from "../types";
 import { cardToString } from "../state/gameReducer";
@@ -90,12 +91,23 @@ export function GameCardView({
         !isLegal && "opacity-35 grayscale-60 hover:translate-y-0",
         isSelected &&
           "ring-4 ring-white -translate-y-4 shadow-2xl shadow-white/50 scale-105 z-20",
-        isHinted &&
-          !isSelected &&
-          "ring-4 ring-purple-400 -translate-y-2 shadow-2xl shadow-purple-500/50 scale-105",
+        isHinted && !isSelected && "-translate-y-3 scale-105 z-10",
         neonColor && CARD_NEON_STYLES[neonColor],
       )}
     >
+      {isHinted && !isSelected && (
+        <span
+          aria-hidden="true"
+          style={{
+            WebkitMask:
+              "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)",
+            WebkitMaskComposite: "xor",
+            maskComposite: "exclude",
+          }}
+          className="pointer-events-none absolute -inset-[3px] z-10 rounded-[calc(0.75rem+2px)] p-[3px] bg-[conic-gradient(from_180deg,#4285F4,#34A853,#FBBC05,#EA4335,#4285F4)]"
+        />
+      )}
+
       <div className="flex justify-between items-start">
         <span className="text-base sm:text-lg leading-none font-extrabold tracking-tighter">
           {label}
@@ -112,9 +124,11 @@ export function GameCardView({
         <span
           aria-label={gameI18n.suggested_card}
           title={gameI18n.suggested_card}
-          className="absolute -top-2.5 -right-2.5 grid size-7 place-items-center rounded-full border-2 border-purple-300 bg-purple-500 text-sm shadow-lg shadow-purple-500/50"
+          className="absolute -top-3 -right-3 z-20 grid size-8 sm:size-9 place-items-center rounded-full bg-[conic-gradient(from_180deg,#4285F4,#34A853,#FBBC05,#EA4335,#4285F4)] p-[2.5px] shadow-[0_0_18px_rgba(66,133,244,0.8)]"
         >
-          💡
+          <span className="grid size-full place-items-center rounded-full bg-zinc-950 text-white">
+            <Sparkles className="size-4.5 sm:size-5" />
+          </span>
         </span>
       )}
     </button>

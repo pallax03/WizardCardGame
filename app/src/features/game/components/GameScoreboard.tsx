@@ -5,9 +5,7 @@ import { Button } from "@/ui/components/button";
 import { X, Trophy } from "lucide-react";
 import type { Scoreboard, ScoreEntry } from "../types";
 import { formatBotDifficulty } from "@/features/lobby-session/presence";
-import { useLobbySession } from "@/features/lobby-session";
-import { updateBotToneAction } from "@/features/lobby/api";
-import { BotToneSelect } from "@/features/lobby/components/BotToneSelect";
+import { BotToneIcon } from "@/features/lobby/components/BotToneIcon";
 import type { BotTone } from "@wizard/protocol";
 import { t } from "@/ui/i18n/core";
 
@@ -33,8 +31,6 @@ export function GameScoreboard({
   players,
   isScrollable = true,
 }: GameScoreboardProps) {
-  const { lobbyId, refreshLobby } = useLobbySession();
-  const [updatingTone, setUpdatingTone] = useState(false);
   // Elaborazione classifica e dati del tabellone
   const { leaderboard, playerEntriesMap } = useMemo(() => {
     const entriesMap = new Map<number, ScoreEntry[]>();
@@ -205,21 +201,18 @@ export function GameScoreboard({
                 </span>
               )}
             </div>
-            {selectedDiff && lobbyId && (
-              <BotToneSelect
-                value={
-                  (selectedP?.botTone as BotTone | undefined) ?? "Friendly"
-                }
-                disabled={updatingTone}
-                variant="full"
-                onChange={async (tone) => {
-                  setUpdatingTone(true);
-                  await updateBotToneAction(lobbyId, selectedPlayerId, tone);
-                  await refreshLobby();
-                  setUpdatingTone(false);
-                }}
-              />
-            )}
+            {selectedDiff &&
+              (() => {
+                const tone =
+                  (selectedP?.botTone as BotTone | undefined) ?? "Friendly";
+                if (tone === "Silent") return null;
+                return (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/70 bg-zinc-900/70 px-2.5 py-1 text-sm font-semibold text-zinc-200">
+                    <BotToneIcon tone={tone} className="size-5 shrink-0" />
+                    <span>{lobbyI18n.botTone[tone]}</span>
+                  </span>
+                );
+              })()}
           </div>
 
           {/* Tabella Dettaglio Round */}

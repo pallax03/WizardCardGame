@@ -320,7 +320,7 @@ export function PlayerHand({
 
   if (totalCards === 0) {
     return (
-      <div className="relative w-full pt-12 pb-4 px-2 overflow-visible">
+      <div className="relative w-full pt-4 pb-2 px-2 overflow-visible">
         <div className="text-center py-4 text-zinc-500 text-xs italic">
           {gameI18n.empty_hand}
         </div>
@@ -335,7 +335,7 @@ export function PlayerHand({
     const bottomRow = hand.slice(halfIndex);
 
     return (
-      <div className="relative w-full pt-12 pb-4 px-0.5 overflow-visible flex flex-col items-center -space-y-10">
+      <div className="relative w-full pt-3 pb-2 px-0.5 overflow-visible flex flex-col items-center -space-y-10">
         <div className="z-10 relative w-full flex justify-center">
           {renderRow(topRow, 0, cardSize)}
         </div>
@@ -347,7 +347,7 @@ export function PlayerHand({
   }
 
   return (
-    <div className="relative w-full pt-16 pb-4 px-0.5 overflow-visible">
+    <div className="relative w-full pt-3 pb-2 px-0.5 overflow-visible">
       {renderRow(hand, 0, cardSize)}
     </div>
   );
