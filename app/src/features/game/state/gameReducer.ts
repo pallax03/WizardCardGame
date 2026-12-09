@@ -297,7 +297,6 @@ export function gameReducer(
         followingColor: null,
         bids: {},
         tricksWon: {},
-        lastTrick: null,
         lastError: null,
         invalidBid: null,
         currentTurn: { actionType: "NONE", playerId: null, isMyTurn: false },
@@ -632,7 +631,6 @@ export function gameReducer(
         ...state,
         status: "GAME_ENDED",
         scoreboard: finalScores,
-        lastTrick: null,
         currentTurn: {
           actionType: "NONE",
           playerId: null,
