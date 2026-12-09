@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "DIALOGUE_CATALOG_PATH=./catalog/catalog.example.json DIALOGUE_COOLDOWN_MS=3000 node --watch ./src/index.ts",
     "start": "node --max-old-space-size=64 ./src/index.ts",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write --ignore-path ../../../.gitignore .",

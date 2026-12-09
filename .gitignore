@@ -40,3 +40,4 @@ wizardEngine/logs
 
 ### Bot Dialogue Local Catalog ###
 packages/bot-dialogue/worker/catalog/catalog.local.json
+packages/bot-dialogue/worker/catalog/translations.local.json
