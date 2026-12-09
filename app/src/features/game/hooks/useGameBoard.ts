@@ -303,7 +303,7 @@ export function useGameBoard(customPlayerId?: number) {
   ]);
 
   useEffect(() => {
-    if (gameState.status === "GAME_ENDED" || gameState.status === "ABORTED") {
+    if (gameState.status === "ABORTED") {
       trickWonCountRef.current = trickWonCount;
       queueMicrotask(() => {
         setRevealedTrick(null);
@@ -395,9 +395,7 @@ export function useGameBoard(customPlayerId?: number) {
   useEffect(() => {
     if (
       revealedTrick &&
-      (!gameState.lastTrick ||
-        gameState.status === "GAME_ENDED" ||
-        gameState.status === "ABORTED")
+      (!gameState.lastTrick || gameState.status === "ABORTED")
     ) {
       queueMicrotask(() => dismissRevealedTrick());
     }
