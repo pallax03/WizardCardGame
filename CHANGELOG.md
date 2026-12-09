@@ -1,3 +1,15 @@
+# [1.11.0](https://github.com/pallax03/WizardCardGame/compare/v1.10.2...v1.11.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* **dialogue-core:** include overbid_delta in BID_PLACED template params ([c82c317](https://github.com/pallax03/WizardCardGame/commit/c82c317c93de242a006db40df659ae16a79f02cd))
+
+
+### Features
+
+* **ui:** add live bot tone controls and localized bot chat messages ([cbfe9c3](https://github.com/pallax03/WizardCardGame/commit/cbfe9c30d29b6535c93c2ac3b60c003bb79c0977))
+
 ## [1.10.2](https://github.com/pallax03/WizardCardGame/compare/v1.10.1...v1.10.2) (2026-12-09)
 
 
