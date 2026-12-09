@@ -1,3 +1,10 @@
+## [1.10.1](https://github.com/pallax03/WizardCardGame/compare/v1.10.0...v1.10.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **app:** preserve trick-won reveal across RoundStarted and GameEnded ([#275](https://github.com/pallax03/WizardCardGame/issues/275)) ([7179796](https://github.com/pallax03/WizardCardGame/commit/7179796dd5affb59abd381e987d80d2098d24a64)), closes [#261](https://github.com/pallax03/WizardCardGame/issues/261)
+
 # [1.10.0](https://github.com/pallax03/WizardCardGame/compare/v1.9.2...v1.10.0) (2026-12-08)
 
 
