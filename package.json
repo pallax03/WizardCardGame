@@ -19,8 +19,11 @@
     "build:node": "npm run build --workspaces --if-present",
     "format": "npm run format --workspaces --if-present && (cd wizardEngine && sbt --batch format)",
     "lint:ci": "actionlint -ignore 'create-github-app-token@v3'",
-    "docker:dev_client": "npm -w app run dev | docker compose up --build --force-recreate --remove-orphans",
-    "docker:full": "docker compose --profile frontend up --build --force-recreate --remove-orphans",
+    "dev": "npm run dev:infra && concurrently -n dialogue,app -c cyan,magenta \"npm run dev:dialogue\" \"npm run dev:app\"",
+    "dev:infra": "docker compose up -d --build redis wizard-engine wizard-bot-worker",
+    "dev:dialogue": "npm -w @wizard/bot-dialogue-worker run dev",
+    "dev:app": "DIALOGUE_TRANSLATIONS_PATH=../packages/bot-dialogue/worker/catalog/translations.example.json npm -w @wizard/app run dev",
+    "prod": "docker compose --profile frontend up --build --force-recreate --remove-orphans",
     "docker:clean": "docker compose --profile frontend down -v --remove-orphans"
   },
   "commitlint": {
@@ -54,6 +57,7 @@
     "@semantic-release/changelog": "^6.0.3",
     "@semantic-release/git": "^10.0.1",
     "@vitest/coverage-v8": "^5.1.2",
+    "concurrently": "^10.1.0",
     "husky": "^9.1.7",
     "lint-staged": "^15.5.0",
     "prettier": "^3.5.3",
