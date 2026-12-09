@@ -7,5 +7,4 @@ enum LobbyError:
   case Full, GameInProgress, GamePaused, NotEnoughPlayers, PlayersOffline,
     LobbyNotFound, GameNotFound, NotAuthenticated, ConcurrentModification
   case PlayerNotFound(playerId: PlayerId)
-  case NotABot(playerId: PlayerId)
   case ConfigurationInvalid(err: ConfigurationErrors)

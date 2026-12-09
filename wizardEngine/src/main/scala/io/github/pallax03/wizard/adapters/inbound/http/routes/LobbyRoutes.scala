@@ -98,16 +98,6 @@ class LobbyRoutes(lobbyService: LobbyService)(using ec: ExecutionContext):
         EitherT(lobbyService.returnToLobby(lobbyId, secret)).leftMap(ApiError.Lobby.apply).value
       }
 
-  private val updateBotToneEndpoint: ServerEndpoint[Any, Future] =
-    LobbyEndpoints.updateBotTone
-      .serverSecurityLogicSuccess(Future.successful)
-      .serverLogic { secret => (lobbyId, botId, req) =>
-        EitherT(lobbyService.updateBotTone(lobbyId, secret, botId, req.tone))
-          .leftMap(ApiError.Lobby.apply)
-          .map(PublicPlayerInfo.from)
-          .value
-      }
-
   val all: List[ServerEndpoint[Any, Future]] = List(
     createLobbyEndpoint,
     joinLobbyEndpoint,
@@ -117,6 +107,5 @@ class LobbyRoutes(lobbyService: LobbyService)(using ec: ExecutionContext):
     returnLobbyEndpoint,
     updateConfigurationEndpoint,
     removePlayerEndpoint,
-    updateBotToneEndpoint,
     getPlayerGameEndpoint
   )

@@ -84,23 +84,11 @@ class LobbyService(
       config: GameConfiguration
   ): Future[Either[LobbyError, GameConfiguration]] =
     lobbyStatePort.updateAuthLobby[GameConfiguration](lobbyId, secret): (player, lobby) =>
-      lobby
-        .updateConfiguration(config)
-        .map(newLobby => (config, newLobby, Some(SystemEvent.configUpdated(player.id))))
-
-  def updateBotTone(
-      lobbyId: LobbyId,
-      secret: String,
-      botId: PlayerId,
-      tone: BotTone
-  ): Future[Either[LobbyError, Player]] =
-    lobbyStatePort.updateAuthLobby[Player](lobbyId, secret): (caller, lobby) =>
-      lobby.updateBotTone(botId, tone).map { (oldTone, updatedBot, updatedLobby) =>
-        val event =
-          if oldTone != tone then Some(SystemEvent.botToneChanged(botId, oldTone, tone, caller.id))
-          else None
-        (updatedBot, updatedLobby, event)
-      }
+      if lobby.configuration == config then Right((config, lobby, None))
+      else
+        lobby
+          .updateConfiguration(config)
+          .map(newLobby => (config, newLobby, Some(SystemEvent.configUpdated(player.id))))
 
   def returnToLobby(lobbyId: LobbyId, secret: String): Future[Either[LobbyError, Unit]] =
     EitherT(lobbyStatePort.updateAuthLobby[Unit](lobbyId, secret) { (_, lobby) =>

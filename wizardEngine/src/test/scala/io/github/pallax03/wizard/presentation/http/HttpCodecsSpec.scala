@@ -36,12 +36,6 @@ class HttpCodecsSpec extends AnyWordSpec with Matchers:
       jsonString shouldBe """{"name":"Alice","difficulty":null,"secret":"secret-xyz"}"""
       jsonString.decodeAs[JoinLobbyRequest].value shouldBe req
 
-    "encode and decode UpdateBotToneRequest correctly" in:
-      val req = UpdateBotToneRequest(BotTone.Silent)
-      val jsonString = req.toJson
-      jsonString shouldBe """{"tone":"Silent"}"""
-      jsonString.decodeAs[UpdateBotToneRequest].value shouldBe req
-
     "omit botTone for humans and include botTone/isAfkReplacement for bots" in:
       val humanInfo =
         PublicPlayerInfo(PlayerId(1), "Alice", None, isOnline = true)
@@ -83,7 +77,7 @@ class HttpCodecsSpec extends AnyWordSpec with Matchers:
         123456789L
       )
       val jsonString = state.toJson
-      jsonString shouldBe """{"lobbyId":"uuid-1234","status":"WAITING","players":[{"id":1,"name":"Alice","difficulty":null,"isOnline":true,"strikes":0,"isAfkReplacement":false}],"configuration":{"timer":30,"maxStrikes":2},"createdAt":123456789}"""
+      jsonString shouldBe """{"lobbyId":"uuid-1234","status":"WAITING","players":[{"id":1,"name":"Alice","difficulty":null,"isOnline":true,"strikes":0,"isAfkReplacement":false}],"configuration":{"timer":30,"maxStrikes":2,"botTonePreset":"Mixed"},"createdAt":123456789}"""
       jsonString.decodeAs[LobbyStateResponse].value shouldBe state
 
     "encode ApiError variants with identical wire JSON" in:

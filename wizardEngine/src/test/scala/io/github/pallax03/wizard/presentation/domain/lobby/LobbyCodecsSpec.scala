@@ -22,18 +22,25 @@ class LobbyCodecsSpec extends AnyWordSpec with Matchers:
 
     "encode and decode Lobby correctly" in:
       val jsonString = lobby.toJson
-      jsonString shouldBe """{"lobbyId":"uuid-1234","players":[{"id":1,"name":"Alice","difficulty":null,"isOnline":false,"strikes":0,"secret":null},{"id":2,"name":"Bot-1","difficulty":"Dumb","isOnline":false,"strikes":0,"secret":null,"botTone":"Friendly"}],"status":"WAITING","configuration":{"timer":30,"maxStrikes":2},"createdAt":123456789}"""
+      jsonString shouldBe """{"lobbyId":"uuid-1234","players":[{"id":1,"name":"Alice","difficulty":null,"isOnline":false,"strikes":0,"secret":null},{"id":2,"name":"Bot-1","difficulty":"Dumb","isOnline":false,"strikes":0,"secret":null,"botTone":"Friendly"}],"status":"WAITING","configuration":{"timer":30,"maxStrikes":2,"botTonePreset":"Mixed"},"createdAt":123456789}"""
       jsonString.decodeAs[Lobby].value shouldBe lobby
 
-    "default botTone cleanly for legacy Redis player records without botTone" in:
+    "default botTone and botTonePreset cleanly for legacy Redis records" in:
       val legacyJson =
         """{"lobbyId":"uuid-1234","players":[{"id":1,"name":"Bot-1","difficulty":"Dumb","isOnline":false,"strikes":0,"secret":null},{"id":2,"name":"Bob","difficulty":"Hard","isOnline":false,"strikes":2,"secret":"sec-2"}],"status":"IN_GAME","configuration":{"timer":30,"maxStrikes":2}}"""
-      legacyJson.decodeAs[Lobby].value.players match
+      val decoded = legacyJson.decodeAs[Lobby].value
+      decoded.configuration.botTonePreset shouldBe BotTonePreset.Mixed
+      decoded.players match
         case List(nativeBot, afkBob) =>
           nativeBot.bot shouldBe Some(BotConfig(BotsDifficulty.Dumb, BotTone.Friendly))
           afkBob.bot shouldBe Some(BotConfig(BotsDifficulty.Hard, BotTone.Toxic))
           afkBob.isAfkReplacement shouldBe true
         case other => fail(s"Expected 2 decoded players, got $other")
+
+    "reject unknown botTonePreset" in:
+      """{"timer":30,"maxStrikes":2,"botTonePreset":"BOGUS"}"""
+        .decodeAs[GameConfiguration]
+        .isLeft shouldBe true
 
     "default createdAt to 0 when missing in Lobby JSON" in:
       val jsonWithoutCreatedAt =

@@ -93,37 +93,6 @@ class LobbyRoutesSpec extends AsyncWordSpec with Matchers with OptionValues with
             )
             notFoundRes.code shouldBe StatusCode.NotFound
 
-    "updating per-bot tone" should:
-      "enforce auth, validate bot seat, update live in WAITING/IN_GAME, and avoid duplicate events" in:
-        withLobbyRoutes(List(readyLobby(LobbyStatus.IN_GAME))): (lobbyPort, _) =>
-          val tonePath = s"$lobbyPath/bots/${aiId.toInt}/tone"
-          val missingId = PlayerId(99)
-          for
-            rUnauth <- patchJson(tonePath, UpdateBotToneRequest(BotTone.Toxic), bearer = "wrong")
-            rMissing <- patchJson(
-              s"$lobbyPath/bots/${missingId.toInt}/tone",
-              UpdateBotToneRequest(BotTone.Toxic),
-              bearer = aliceSecret
-            )
-            rHuman <- patchJson(
-              s"$lobbyPath/bots/${bobId.toInt}/tone",
-              UpdateBotToneRequest(BotTone.Toxic),
-              bearer = aliceSecret
-            )
-            res <- patchJson(tonePath, UpdateBotToneRequest(BotTone.Toxic), bearer = aliceSecret)
-            dupRes <- patchJson(tonePath, UpdateBotToneRequest(BotTone.Toxic), bearer = aliceSecret)
-          yield
-            rUnauth.code shouldBe StatusCode.Unauthorized
-            rMissing.code shouldBe StatusCode.NotFound
-            rHuman.code shouldBe StatusCode.BadRequest
-            res.code shouldBe StatusCode.Ok
-            res.bodyAs[PublicPlayerInfo].botTone shouldBe Some(BotTone.Toxic)
-            lobbyPort.emittedEvents shouldBe List(
-              SystemEvent.botToneChanged(aiId, BotTone.Friendly, BotTone.Toxic, aliceId)
-            )
-            dupRes.code shouldBe StatusCode.Ok
-            lobbyPort.emittedEvents should have size 1
-
     "starting, pausing, and returning from a game" should:
       "reject unauthenticated start and distinguish fresh start vs paused resume" in:
         withLobbyRoutes(List(readyLobby())): (lobbyPort, inbound) =>

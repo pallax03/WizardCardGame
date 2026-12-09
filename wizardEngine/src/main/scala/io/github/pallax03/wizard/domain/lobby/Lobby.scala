@@ -76,8 +76,10 @@ case class Lobby(
         else
           val newId = PlayerId(if players.isEmpty then 0 else players.map(_.id.toInt).max + 1)
           val newPlayer = difficulty match
-            case None    => Player.human(newId, name, secret)
-            case Some(d) => Player.bot(newId, d)
+            case None => Player.human(newId, name, secret)
+            case Some(d) =>
+              val tone = configuration.botTonePreset.resolveForNewBot(players.filter(_.isBot))
+              Player.bot(newId, d, tone)
           Right(newPlayer -> copy(players = players :+ newPlayer))
 
   def removePlayer(playerId: PlayerId): Either[LobbyError, Lobby] =
@@ -123,25 +125,6 @@ case class Lobby(
     modifyPlayer(playerId)(_.copy(strikes = 0))
 
   /**
-   * Updates the conversational [[BotTone]] for a bot-controlled seat (native or AFK replacement).
-   *
-   * @return `(previousTone, updatedPlayer, updatedLobby)` on success, or `PlayerNotFound` / `NotABot`.
-   */
-  def updateBotTone(
-      botId: PlayerId,
-      newTone: BotTone
-  ): Either[LobbyError, (BotTone, Player, Lobby)] =
-    players.find(_.id == botId) match
-      case None => Left(LobbyError.PlayerNotFound(botId))
-      case Some(player) =>
-        player.bot match
-          case None => Left(LobbyError.NotABot(botId))
-          case Some(cfg) =>
-            val updatedPlayer = player.copy(bot = Some(cfg.copy(tone = newTone)))
-            modifyPlayer(botId)(_ => updatedPlayer)
-              .map(updated => (cfg.tone, updatedPlayer, updated))
-
-  /**
    * Replaces all currently disconnected human players with automated bots to unblock the game.
    *
    * @return pair containing the list of replaced [[PlayerId]]s and the updated lobby.
@@ -150,8 +133,9 @@ case class Lobby(
     val offlineIds = players.filter(p => p.isHumanPlaying && !p.isOnline).map(_.id)
     if offlineIds.isEmpty then (Nil, this)
     else
+      val afkTone = configuration.botTonePreset.resolveForAfkBot
       val newPlayers =
-        players.map(p => if offlineIds.contains(p.id) then p.replaceWithABot() else p)
+        players.map(p => if offlineIds.contains(p.id) then p.replaceWithABot(tone = afkTone) else p)
       (
         offlineIds,
         copy(players = newPlayers, status = evaluateStatus(newPlayers))

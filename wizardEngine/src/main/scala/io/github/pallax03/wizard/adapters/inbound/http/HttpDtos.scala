@@ -27,9 +27,6 @@ case class JoinLobbyRequest(
     secret: Option[String] = None
 )
 
-/** Request payload to update a bot seat's conversational tone live. */
-case class UpdateBotToneRequest(tone: BotTone)
-
 /** Public player information sanitized of private authentication secrets. */
 case class PublicPlayerInfo(
     id: PlayerId,

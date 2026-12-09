@@ -40,6 +40,10 @@ object LobbyCodecs:
   given Decoder[BotTone] =
     Decoder.decodeString.emapTry(s => Try(BotTone.valueOf(s)))
 
+  given Encoder[BotTonePreset] = Encoder.encodeString.contramap(_.toString)
+  given Decoder[BotTonePreset] =
+    Decoder.decodeString.emapTry(s => Try(BotTonePreset.valueOf(s)))
+
   given Encoder[Player] = Encoder.instance: p =>
     val base = List(
       "id" -> p.id.asJson,
@@ -69,7 +73,12 @@ object LobbyCodecs:
       Player(id, name, botCfg, isOnline, strikes, secret)
 
   given Encoder[GameConfiguration] = deriveEncoder
-  given Decoder[GameConfiguration] = deriveDecoder
+  given Decoder[GameConfiguration] = Decoder.instance: c =>
+    for
+      timer <- c.downField("timer").as[Int]
+      maxStrikes <- c.downField("maxStrikes").as[Int]
+      preset <- c.downField("botTonePreset").as[Option[BotTonePreset]]
+    yield GameConfiguration(timer, maxStrikes, preset.getOrElse(BotTonePreset.Mixed))
 
   given Encoder[Lobby] =
     Encoder.forProduct5("lobbyId", "players", "status", "configuration", "createdAt")(l =>
@@ -88,6 +97,7 @@ object LobbyCodecs:
   given Schema[LobbyStatus] = Schema.derivedEnumeration[LobbyStatus].defaultStringBased
   given Schema[BotsDifficulty] = Schema.derivedEnumeration[BotsDifficulty].defaultStringBased
   given Schema[BotTone] = Schema.derivedEnumeration[BotTone].defaultStringBased
+  given Schema[BotTonePreset] = Schema.derivedEnumeration[BotTonePreset].defaultStringBased
   given Schema[BotConfig] = Schema.derived
   given Schema[Player] = Schema.derived
   given Schema[GameConfiguration] = Schema.derived

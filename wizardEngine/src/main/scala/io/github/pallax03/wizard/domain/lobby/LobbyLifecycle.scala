@@ -14,7 +14,12 @@ extension (lobby: Lobby)
   def updateConfiguration(config: GameConfiguration): Either[LobbyError, Lobby] =
     config.validate.left
       .map(LobbyError.ConfigurationInvalid.apply)
-      .map(_ => lobby.copy(configuration = config))
+      .map(_ =>
+        lobby.copy(
+          configuration = config,
+          players = config.botTonePreset.applyToPlayers(lobby.players)
+        )
+      )
 
   def returnToLobby: Either[LobbyError, Lobby] =
     if lobby.status == LobbyStatus.FINISHED || lobby.status == LobbyStatus.PAUSED then

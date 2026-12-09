@@ -52,12 +52,27 @@ class LobbyLifecycleSpec extends AnyWordSpec with Matchers with EitherValues:
         inGame.resetToWaiting.status shouldBe LobbyStatus.WAITING
 
     "updating configuration and removing players" should:
-      "validate configuration bounds" in:
-        val lobby = (alice - bob).asLobby()
+      "validate configuration bounds and re-tone existing native and AFK bots" in:
+        val afkBot = human(PlayerId(3), "s3").replaceWithABot()
+        val lobby = (alice - bob - ai - bot(PlayerId(4)) - afkBot).asLobby()
         lobby.updateConfiguration(GameConfiguration(timer = 10)).left.value shouldBe
           a[LobbyError.ConfigurationInvalid]
-        val valid = GameConfiguration(timer = 45, maxStrikes = 3)
-        lobby.updateConfiguration(valid).value.configuration shouldBe valid
+
+        val silentCfg =
+          GameConfiguration(timer = 45, maxStrikes = 3, botTonePreset = BotTonePreset.Silent)
+        val silentUpdated = lobby.updateConfiguration(silentCfg).value
+        silentUpdated.configuration shouldBe silentCfg
+        silentUpdated.players.filter(_.isBot).flatMap(_.bot.map(_.tone)) shouldBe List(
+          BotTone.Silent,
+          BotTone.Silent,
+          BotTone.Silent
+        )
+
+        val mixedCfg = silentCfg.copy(botTonePreset = BotTonePreset.Mixed)
+        val mixedUpdated = silentUpdated.updateConfiguration(mixedCfg).value
+        val mixedTones = mixedUpdated.players.filter(_.isBot).flatMap(_.bot.map(_.tone))
+        mixedTones should not contain BotTone.Silent
+        mixedTones.last shouldBe BotTone.Toxic
 
       "reject removePlayer when lobby is not WAITING" in:
         (alice - bob - ai).asLobby(LobbyStatus.IN_GAME).removePlayer(p1) shouldBe

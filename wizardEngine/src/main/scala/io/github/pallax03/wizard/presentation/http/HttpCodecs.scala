@@ -9,8 +9,7 @@ import io.github.pallax03.wizard.adapters.inbound.http.{
   AuthLobbyPlayer,
   JoinLobbyRequest,
   LobbyStateResponse,
-  PublicPlayerInfo,
-  UpdateBotToneRequest
+  PublicPlayerInfo
 }
 import io.github.pallax03.wizard.domain.lobby.{BotTone, BotsDifficulty, LobbyError}
 import io.github.pallax03.wizard.domain.model.basic.PlayerId
@@ -28,9 +27,6 @@ object HttpCodecs:
 
   given Encoder[JoinLobbyRequest] = deriveEncoder
   given Decoder[JoinLobbyRequest] = deriveDecoder
-
-  given Encoder[UpdateBotToneRequest] = deriveEncoder
-  given Decoder[UpdateBotToneRequest] = deriveDecoder
 
   // Omit `botTone` when `None` so humans stay compatible with `@wizard/protocol` optional `botTone`.
   given Encoder[PublicPlayerInfo] = Encoder.instance: info =>
@@ -69,7 +65,6 @@ object HttpCodecs:
 
   given Schema[AuthLobbyPlayer] = Schema.derived
   given Schema[JoinLobbyRequest] = Schema.derived
-  given Schema[UpdateBotToneRequest] = Schema.derived
   given Schema[PublicPlayerInfo] = Schema.derived
   given Schema[LobbyStateResponse] = Schema.derived
 
