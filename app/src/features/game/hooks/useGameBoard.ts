@@ -83,6 +83,16 @@ export function useGameBoard(customPlayerId?: number) {
   const [isHintLoading, setIsHintLoading] = useState<boolean>(false);
   const [hintError, setHintError] = useState<string | null>(null);
 
+  const gameEvents = useMemo(
+    () => messages.filter((m): m is EventMessage => m.type === "event"),
+    [messages],
+  );
+
+  const trickWonCount = useMemo(
+    () => gameEvents.filter((e) => e.event.action === "TrickWon").length,
+    [gameEvents],
+  );
+
   const [revealedTrick, setRevealedTrick] = useState<{
     id: number;
     entries: PlayedCardEntry[];
@@ -93,23 +103,13 @@ export function useGameBoard(customPlayerId?: number) {
     round: number;
   } | null>(null);
   const [revealSecondsLeft, setRevealSecondsLeft] = useState(0);
-  const trickWonCountRef = useRef(0);
+  const trickWonCountRef = useRef(trickWonCount);
   const revealIdRef = useRef(0);
 
   const dismissRevealedTrick = useCallback(() => {
     setRevealedTrick(null);
     setRevealSecondsLeft(0);
   }, []);
-
-  const gameEvents = useMemo(
-    () => messages.filter((m): m is EventMessage => m.type === "event"),
-    [messages],
-  );
-
-  const trickWonCount = useMemo(
-    () => gameEvents.filter((e) => e.event.action === "TrickWon").length,
-    [gameEvents],
-  );
 
   const gameEventsLengthRef = useRef(0);
   const snapshotRequestIdRef = useRef(0);
@@ -227,17 +227,13 @@ export function useGameBoard(customPlayerId?: number) {
 
   const gameState = useMemo<GameBoardState>(() => {
     if (!snapshotState) return eventBasedState;
-    const baseSnapshot: GameBoardState = {
-      ...snapshotState,
-      lastTrick: snapshotState.lastTrick ?? eventBasedState.lastTrick,
-    };
     const tail =
       snapshotBaseline <= gameEvents.length
         ? gameEvents.slice(snapshotBaseline)
         : gameEvents;
     return tail.reduce(
       (state, event) => gameReducer(state, event, reducerPlayerId),
-      baseSnapshot,
+      snapshotState,
     );
   }, [
     snapshotState,
@@ -303,7 +299,7 @@ export function useGameBoard(customPlayerId?: number) {
   ]);
 
   useEffect(() => {
-    if (gameState.status === "GAME_ENDED" || gameState.status === "ABORTED") {
+    if (gameState.status === "ABORTED") {
       trickWonCountRef.current = trickWonCount;
       queueMicrotask(() => {
         setRevealedTrick(null);
@@ -395,9 +391,7 @@ export function useGameBoard(customPlayerId?: number) {
   useEffect(() => {
     if (
       revealedTrick &&
-      (!gameState.lastTrick ||
-        gameState.status === "GAME_ENDED" ||
-        gameState.status === "ABORTED")
+      (!gameState.lastTrick || gameState.status === "ABORTED")
     ) {
       queueMicrotask(() => dismissRevealedTrick());
     }

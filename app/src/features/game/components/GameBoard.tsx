@@ -114,7 +114,8 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
     [players, myIndex],
   );
 
-  const isGameEnded = gameState.status === "GAME_ENDED";
+  const isGameEnded =
+    gameState.status === "GAME_ENDED" && revealedTrick === null;
   const isDisconnecting = lobby?.status === "DISCONNECTING";
 
   const totalPlayersCount = lobby?.players?.length || players.length || 0;
