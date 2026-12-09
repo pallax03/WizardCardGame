@@ -13,7 +13,7 @@ const CACHE_INVALIDATING_ACTIONS = new Set([
   "online",
   "offline",
   "afk_replaced",
-  "bot_tone_changed",
+  "config_updated",
 ]);
 
 export type DialogueWorkerDeps = {
