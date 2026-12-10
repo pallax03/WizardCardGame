@@ -122,7 +122,7 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
   }
 
   return (
-    <div className="w-full max-w-4xl space-y-6 relative">
+    <div className="w-full max-w-4xl space-y-6 relative pb-24">
       <div
         ref={headerRef}
         className={`sticky top-0 z-20 px-1 py-2 flex justify-between items-center w-full transition-all duration-200 ${scrolled ? "bg-zinc-950/90 backdrop-blur-md shadow-md border-b border-zinc-800/60" : "bg-transparent"}`}
