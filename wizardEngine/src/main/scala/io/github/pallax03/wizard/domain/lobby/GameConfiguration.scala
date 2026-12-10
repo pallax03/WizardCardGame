@@ -29,7 +29,8 @@ enum ConfigurationErrors(val min: Int, val max: Int):
  */
 case class GameConfiguration(
     timer: Int = 30,
-    maxStrikes: Int = 2
+    maxStrikes: Int = 2,
+    botTonePreset: BotTonePreset = BotTonePreset.Mixed
 ):
   /**
    * Validates parameters against allowed ranges:

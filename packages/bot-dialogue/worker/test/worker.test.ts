@@ -105,7 +105,7 @@ describe("DialogueWorker", () => {
       JSON.stringify({
         type: "system",
         playerId: 1,
-        action: "bot_tone_changed",
+        action: "config_updated",
       }),
     );
     expect(invalidate).toHaveBeenCalledTimes(2);

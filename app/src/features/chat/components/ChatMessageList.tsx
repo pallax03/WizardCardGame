@@ -30,7 +30,6 @@ interface ChatMessageListProps {
   activePrivateId: number | null;
   playersMap: Record<number, string>;
   playersMetaMap?: Record<number, PlayerChatMeta>;
-  onUpdateBotTone?: (botId: number, tone: BotTone) => void | Promise<void>;
 }
 
 export function ChatMessageList({
@@ -39,7 +38,6 @@ export function ChatMessageList({
   activePrivateId,
   playersMap,
   playersMetaMap,
-  onUpdateBotTone,
 }: ChatMessageListProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const translations = useDialogueTranslations();
@@ -123,8 +121,8 @@ export function ChatMessageList({
               : message.text;
             const botBubbleClass =
               resolvedTone === "Toxic"
-                ? "border border-rose-500/30 bg-rose-950/35 text-rose-100"
-                : "border border-indigo-500/30 bg-indigo-950/35 text-indigo-100";
+                ? "border border-[#39ff14]/35 bg-[#39ff14]/10 text-green-100"
+                : "border border-fuchsia-400/35 bg-fuchsia-950/35 text-fuchsia-100";
 
             return (
               <motion.div
@@ -142,11 +140,6 @@ export function ChatMessageList({
                     isBot={showBotAvatar}
                     botDifficulty={meta?.difficulty}
                     botTone={showBotAvatar ? resolvedTone : undefined}
-                    onUpdateBotTone={
-                      showBotAvatar && onUpdateBotTone
-                        ? (tone) => onUpdateBotTone(message.playerId, tone)
-                        : undefined
-                    }
                   />
                 )}
                 <div

@@ -39,8 +39,8 @@ case class Player(
   /** Returns `true` when an offline human seat is temporarily controlled by an AI bot. */
   def isAfkReplacement: Boolean = isHuman && isBot
 
-  def replaceWithABot(botDifficulty: BotsDifficulty = Hard): Player =
-    this.copy(isOnline = false, bot = Some(BotConfig(botDifficulty, BotTone.Toxic)))
+  def replaceWithABot(botDifficulty: BotsDifficulty = Hard, tone: BotTone = BotTone.Toxic): Player =
+    this.copy(isOnline = false, bot = Some(BotConfig(botDifficulty, tone)))
 
   def returnHuman: Player =
     if isHuman then this.copy(isOnline = true, bot = Option.empty) else this

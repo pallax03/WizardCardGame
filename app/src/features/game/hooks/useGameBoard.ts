@@ -402,21 +402,26 @@ export function useGameBoard(customPlayerId?: number) {
     dismissRevealedTrick,
   ]);
 
+  const isLobbyFrozen =
+    lobby?.status === "DISCONNECTING" || lobby?.status === "PAUSED";
   const isMyTurn = gameState.currentTurn.isMyTurn && playerId !== null;
   const hasAlreadyBid =
     playerId !== null && gameState.bids[playerId] !== undefined;
   const bidAckedThisRound = bidAckRound === gameState.round;
   const canChooseTrump =
+    !isLobbyFrozen &&
     isMyTurn &&
     gameState.currentTurn.actionType === "CHOOSE_TRUMP" &&
     gameState.status === "CHOOSING_TRUMP";
   const canBid =
+    !isLobbyFrozen &&
     isMyTurn &&
     gameState.currentTurn.actionType === "BID" &&
     gameState.status === "BIDDING" &&
     !hasAlreadyBid &&
     !bidAckedThisRound;
   const canPlay =
+    !isLobbyFrozen &&
     isMyTurn &&
     gameState.currentTurn.actionType === "PLAY_CARD" &&
     gameState.status === "PLAYING";
@@ -490,9 +495,6 @@ export function useGameBoard(customPlayerId?: number) {
   const lobbyWarning = useMemo<string | null>(() => {
     if (lobby?.status === "PAUSED") {
       return gameI18n.paused_returning;
-    }
-    if (lobby?.status === "DISCONNECTING") {
-      return gameI18n.player_disconnected_play;
     }
     return null;
   }, [lobby?.status]);

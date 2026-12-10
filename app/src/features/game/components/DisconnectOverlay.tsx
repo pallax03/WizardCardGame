@@ -1,10 +1,62 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { motion } from "motion/react";
+import { ArrowLeft, Loader2, WifiOff } from "lucide-react";
 import { t } from "@/ui/i18n/core";
 
 const lobbyI18n = t("lobby");
+
+export function CountdownRing({
+  durationSeconds,
+  colorClass = "stroke-rose-500",
+  size = 36,
+  children,
+}: {
+  durationSeconds: number;
+  colorClass?: string;
+  size?: number;
+  children?: ReactNode;
+}) {
+  const radius = 15;
+  const circumference = 2 * Math.PI * radius;
+  const safeDuration =
+    Number.isFinite(durationSeconds) && durationSeconds > 0
+      ? durationSeconds
+      : 1;
+
+  return (
+    <div
+      className="relative grid place-items-center shrink-0"
+      style={{ width: size, height: size }}
+    >
+      <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
+        <circle
+          cx="18"
+          cy="18"
+          r={radius}
+          fill="none"
+          strokeWidth="3"
+          className="stroke-white/10"
+        />
+        <motion.circle
+          cx="18"
+          cy="18"
+          r={radius}
+          fill="none"
+          strokeWidth="3"
+          strokeLinecap="round"
+          className={colorClass}
+          strokeDasharray={circumference}
+          initial={{ strokeDashoffset: 0 }}
+          animate={{ strokeDashoffset: circumference }}
+          transition={{ duration: safeDuration, ease: "linear" }}
+        />
+      </svg>
+      <div className="absolute inset-0 grid place-items-center">{children}</div>
+    </div>
+  );
+}
 
 interface DisconnectOverlayProps {
   timerSeconds: number;
@@ -14,12 +66,8 @@ interface DisconnectOverlayProps {
 }
 
 /**
- * Overlay modale al centro della pagina quando la lobby è DISCONNECTING:
- * mostra il countdown del timer di disconnessione del backend e un solo
- * bottone per tornare alla lobby (mette in pausa subito). Se il timer scade,
- * il server sostituisce tutti gli offline con bot e la partita continua;
- * se restano zero umani in gioco la partita va in pausa (logica backend
- * invariata). Resta visibile finché lo stato non cambia.
+ * Compact non-blocking banner shown above the hand when the lobby is
+ * DISCONNECTING, matching the Trick Won banner style so the table stays visible.
  */
 export function DisconnectOverlay({
   timerSeconds,
@@ -45,75 +93,56 @@ export function DisconnectOverlay({
     return () => clearTimeout(id);
   }, [secondsLeft]);
 
-  const radius = 26;
-  const circumference = 2 * Math.PI * radius;
-  const progress =
-    total > 0 ? Math.max(0, Math.min(1, secondsLeft / total)) : 0;
-
   return (
-    <div
-      role="alertdialog"
-      aria-modal="true"
+    <motion.div
+      role="alert"
       aria-label={lobbyI18n.disconnectOverlay.title}
-      className="fixed inset-0 z-200 grid place-items-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
+      initial={{ opacity: 0, y: 16, scale: 0.94 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: "spring", stiffness: 380, damping: 28 }}
+      className="w-full flex justify-center px-2"
     >
-      <div className="flex w-full max-w-[92vw] sm:max-w-md flex-col items-center gap-3 rounded-3xl border border-rose-500/60 bg-zinc-950/95 p-4 shadow-2xl sm:p-5">
-        <span className="rounded-full border border-rose-500/50 bg-rose-500/15 px-3 py-0.5 text-[11px] font-black tracking-wider text-rose-300 uppercase">
-          ⚠ {lobbyI18n.disconnectOverlay.title}
-        </span>
-        <p className="w-full text-center text-sm sm:text-base text-zinc-200 font-semibold wrap-break-word whitespace-normal">
-          {lobbyI18n.disconnectOverlay.description(offlineNames)}
-        </p>
-        <div className="relative grid size-32 sm:size-40 place-items-center mt-2">
-          <svg
-            viewBox="0 0 64 64"
-            className="size-32 sm:size-40 -rotate-90 drop-shadow-2xl"
-          >
-            <circle
-              cx="32"
-              cy="32"
-              r={radius}
-              fill="none"
-              strokeWidth="6"
-              className="stroke-white/10"
-            />
-            <circle
-              cx="32"
-              cy="32"
-              r={radius}
-              fill="none"
-              strokeWidth="6"
-              strokeLinecap="round"
-              className="stroke-rose-500 transition-[stroke-dashoffset] duration-1000 ease-linear"
-              strokeDasharray={circumference}
-              strokeDashoffset={circumference * (1 - progress)}
-            />
-          </svg>
-          <span className="absolute font-mono text-4xl sm:text-5xl font-black text-rose-300 drop-shadow-lg">
+      <div className="flex items-center gap-2.5 sm:gap-3.5 max-w-full rounded-full border border-rose-500/60 bg-zinc-950/95 px-3 py-1.5 sm:px-4 sm:py-2 shadow-[0_0_30px_rgba(0,0,0,0.65)] backdrop-blur-md">
+        <CountdownRing
+          key={total}
+          durationSeconds={total}
+          colorClass="stroke-rose-500"
+          size={36}
+        >
+          <span className="font-mono text-xs font-black text-rose-300">
             {secondsLeft}
           </span>
+        </CountdownRing>
+
+        <div className="flex flex-col min-w-0">
+          <span className="flex items-center gap-1 text-[11px] sm:text-xs font-black text-rose-300 truncate max-w-48 sm:max-w-64">
+            <WifiOff className="size-3 shrink-0" />
+            <span className="truncate">{offlineNames}</span>
+          </span>
+          <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-300 truncate max-w-48 sm:max-w-64">
+            {secondsLeft > 0
+              ? lobbyI18n.disconnectingTimer(secondsLeft)
+              : lobbyI18n.disconnectOverlay.expired}
+          </span>
         </div>
-        <span className="max-w-72 animate-pulse text-center font-mono text-[11px] font-bold text-zinc-200">
-          {secondsLeft > 0
-            ? lobbyI18n.disconnectOverlay.timer(secondsLeft)
-            : lobbyI18n.disconnectOverlay.expired}
-        </span>
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-          <button
-            type="button"
-            disabled={isWorking}
-            onClick={onBackToLobby}
-            className="flex items-center gap-1.5 rounded-xl border border-zinc-600/60 bg-zinc-800/80 px-3.5 py-2 text-xs font-bold text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isWorking ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <ArrowLeft className="size-3.5" />
-            )}
+
+        <button
+          type="button"
+          disabled={isWorking}
+          onClick={onBackToLobby}
+          className="flex items-center gap-1 rounded-full border border-zinc-600/60 bg-zinc-800/90 px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-zinc-100 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 shrink-0 whitespace-nowrap"
+        >
+          {isWorking ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <ArrowLeft className="size-3.5" />
+          )}
+          <span className="hidden sm:inline">
             {lobbyI18n.disconnectOverlay.backToLobby}
-          </button>
-        </div>
+          </span>
+          <span className="sm:hidden">Lobby</span>
+        </button>
       </div>
-    </div>
+    </motion.div>
   );
 }

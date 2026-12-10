@@ -45,7 +45,6 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
     actionError,
     isAddingBot,
     removingBotId,
-    updatingToneBotId,
     activeBotSlot,
     isLeaving,
     isStarting,
@@ -61,7 +60,6 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
     handleUpdateConfiguration,
     handleAddBot,
     handleRemoveBot,
-    handleUpdateBotTone,
   } = useLobby();
 
   const unreadChatCount = useChatStore(selectTotalUnread);
@@ -124,7 +122,7 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
   }
 
   return (
-    <div className="w-full max-w-4xl space-y-6 relative">
+    <div className="w-full max-w-4xl space-y-6 relative pb-24">
       <div
         ref={headerRef}
         className={`sticky top-0 z-20 px-1 py-2 flex justify-between items-center w-full transition-all duration-200 ${scrolled ? "bg-zinc-950/90 backdrop-blur-md shadow-md border-b border-zinc-800/60" : "bg-transparent"}`}
@@ -132,23 +130,23 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
         <button
           type="button"
           onClick={handleBackToHome}
-          className="flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-100 transition-colors"
+          className="flex items-center gap-2 text-sm sm:text-base font-semibold text-zinc-300 hover:text-white transition-colors cursor-pointer"
         >
-          <ArrowLeft className="w-3.5 h-3.5" /> {lobbyI18n.backToLobbies}
+          <ArrowLeft className="size-5" /> {lobbyI18n.backToLobbies}
         </button>
         <button
           type="button"
           onClick={openChat}
-          className={`h-8 w-8 rounded-full border flex items-center justify-center transition-colors relative ${
+          className={`h-11 w-11 rounded-full border flex items-center justify-center transition-colors relative cursor-pointer ${
             unreadChatCount > 0
               ? "bg-sky-500/10 border-sky-500/40 text-sky-400 hover:bg-sky-500/20 shadow-[0_0_15px_-3px_rgba(56,189,248,0.4)]"
-              : "bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:text-white"
+              : "bg-zinc-900/60 border-zinc-800 text-zinc-300 hover:text-white"
           }`}
           title={lobbyI18n.open_global_chat}
         >
-          <MessageCircle className="size-4" />
+          <MessageCircle className="size-5" />
           {unreadChatCount > 0 && (
-            <span className="absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-sky-500 px-1 text-[8px] font-bold text-white shadow-sm ring-2 ring-zinc-950">
+            <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-500 px-1 text-[10px] font-bold text-white shadow-sm ring-2 ring-zinc-950">
               {unreadChatCount > 9 ? "9+" : unreadChatCount}
             </span>
           )}
@@ -195,6 +193,7 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
             <LobbyConfiguration
               timer={lobby.configuration.timer}
               maxStrikes={lobby.configuration.maxStrikes}
+              botTonePreset={lobby.configuration.botTonePreset ?? "Mixed"}
               canEdit={canEditConfig}
               isSaving={isSavingConfig}
               onSave={handleUpdateConfiguration}
@@ -212,8 +211,6 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
             playerId={playerId}
             players={players}
             connectedPlayerIds={connectedPlayerIds}
-            updatingToneBotId={updatingToneBotId}
-            onUpdateBotTone={handleUpdateBotTone}
           />
         ) : (
           <PlayerList
@@ -224,12 +221,10 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
             activeBotSlot={activeBotSlot}
             isAddingBot={isAddingBot}
             removingBotId={removingBotId}
-            updatingToneBotId={updatingToneBotId}
             canManagePlayers={canManagePlayers}
             onSelectBotSlot={setActiveBotSlot}
             onAddBot={handleAddBot}
             onRemoveBot={handleRemoveBot}
-            onUpdateBotTone={handleUpdateBotTone}
           />
         )}
       </div>

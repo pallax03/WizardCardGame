@@ -102,9 +102,34 @@ class LobbySpec extends AnyWordSpec with Matchers with EitherValues:
         val allOffline = (alice.offline - bob.offline - ai).asLobby(LobbyStatus.DISCONNECTING)
         allOffline.replaceOfflinePlayersWithBots()._2.status shouldBe LobbyStatus.PAUSED
 
-      "assign Friendly to native bots, Toxic + isAfkReplacement to AFK bots, and clear on returnHuman" in:
-        ai.bot shouldBe Some(BotConfig(BotsDifficulty.Dumb, BotTone.Friendly))
-        ai.isAfkReplacement shouldBe false
+      "assign Friendly/Toxic 50-50 in Mixed preset, Silent/Friendly/Toxic in fixed presets, and respect preset for AFK bots" in:
+        val mixedLobby = (alice - bob).asLobby()
+        val (b1, l1) = mixedLobby.addPlayer("", Some(BotsDifficulty.Dumb), None).value
+        val (b2, l2) = l1.addPlayer("", Some(BotsDifficulty.Hard), None).value
+        val (b3, l3) = l2.addPlayer("", Some(BotsDifficulty.Impossible), None).value
+        b1.bot.map(_.tone) shouldBe Some(BotTone.Friendly)
+        b2.bot.map(_.tone) shouldBe Some(BotTone.Toxic)
+        b3.bot.map(_.tone) shouldBe Some(BotTone.Friendly)
+        l3.players.filter(_.isBot).flatMap(_.bot.map(_.tone)) should not contain BotTone.Silent
+
+        val silentLobby =
+          mixedLobby.copy(configuration = GameConfiguration(botTonePreset = BotTonePreset.Silent))
+        val (silentBot, _) = silentLobby.addPlayer("", Some(BotsDifficulty.Dumb), None).value
+        silentBot.bot.map(_.tone) shouldBe Some(BotTone.Silent)
+
+        val (_, afkSilent) =
+          (alice.offline - bob)
+            .asLobby(LobbyStatus.DISCONNECTING)
+            .copy(configuration = GameConfiguration(botTonePreset = BotTonePreset.Silent))
+            .replaceOfflinePlayersWithBots()
+        afkSilent.players.head.bot.map(_.tone) shouldBe Some(BotTone.Silent)
+
+        val (_, afkFriendly) =
+          (alice.offline - bob)
+            .asLobby(LobbyStatus.DISCONNECTING)
+            .copy(configuration = GameConfiguration(botTonePreset = BotTonePreset.Friendly))
+            .replaceOfflinePlayersWithBots()
+        afkFriendly.players.head.bot.map(_.tone) shouldBe Some(BotTone.Friendly)
 
         val replaced = alice.replaceWithABot()
         replaced.bot shouldBe Some(BotConfig(BotsDifficulty.Hard, BotTone.Toxic))
@@ -113,22 +138,3 @@ class LobbySpec extends AnyWordSpec with Matchers with EitherValues:
         val restored = replaced.returnHuman
         restored.bot shouldBe None
         restored.isAfkReplacement shouldBe false
-
-      "update bot tone in any lobby state and reject non-bot or missing players" in:
-        val inGame =
-          (alice - ai - alice.copy(id = PlayerId(3)).replaceWithABot()).asLobby(LobbyStatus.IN_GAME)
-        val (oldTone, updatedBot, updated) = inGame.updateBotTone(ai.id, BotTone.Silent).value
-        oldTone shouldBe BotTone.Friendly
-        updatedBot.bot.map(_.tone) shouldBe Some(BotTone.Silent)
-        updated.players.find(_.id == ai.id).flatMap(_.bot).map(_.tone) shouldBe Some(BotTone.Silent)
-
-        val (afkOld, _, afkUpdated) = updated.updateBotTone(PlayerId(3), BotTone.Friendly).value
-        afkOld shouldBe BotTone.Toxic
-        afkUpdated.players.find(_.id == PlayerId(3)).flatMap(_.bot).map(_.tone) shouldBe Some(
-          BotTone.Friendly
-        )
-
-        inGame.updateBotTone(alice.id, BotTone.Toxic) shouldBe Left(LobbyError.NotABot(alice.id))
-        inGame.updateBotTone(PlayerId(99), BotTone.Toxic) shouldBe Left(
-          LobbyError.PlayerNotFound(PlayerId(99))
-        )

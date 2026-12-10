@@ -1,8 +1,8 @@
 "use client";
 
 import { Avatar, AvatarFallback } from "@/ui/components/avatar";
-import { BotToneIcon } from "@/features/lobby/components/BotToneSelect";
-import { BOT_TONES, type BotTone } from "@wizard/protocol";
+import { BotToneIcon } from "@/features/lobby/components/BotToneIcon";
+import type { BotTone } from "@wizard/protocol";
 import { Bot as BotIcon, Brain, Crown, Dices, LockKeyhole } from "lucide-react";
 import {
   Popover,
@@ -25,15 +25,15 @@ export interface PlayerAvatarProps {
   isBot?: boolean;
   botDifficulty?: string | null;
   botTone?: BotTone;
-  onUpdateBotTone?: (tone: BotTone) => void | Promise<void>;
-  isUpdatingTone?: boolean;
   isMe?: boolean;
   isOnline?: boolean;
   showDot?: boolean;
+  interactive?: boolean;
+  compact?: boolean;
   className?: string;
 }
 
-function BotDifficultyIcon({
+export function BotDifficultyIcon({
   difficulty,
   className,
 }: {
@@ -61,12 +61,12 @@ export function PlayerAvatar({
   isBot = false,
   botDifficulty,
   botTone,
-  onUpdateBotTone,
-  isUpdatingTone = false,
   isMe = false,
   isOnline = false,
   showDot = false,
-  className = "h-10 w-10",
+  interactive = true,
+  compact = false,
+  className = "h-12 w-12",
 }: PlayerAvatarProps) {
   const fallbackText = isMe
     ? lobbyI18n.playersCard.youBadge.replace(/[()]/g, "")
@@ -79,10 +79,16 @@ export function PlayerAvatar({
   const resolvedBotTone: BotTone = botTone ?? "Friendly";
   const botBorderClass =
     resolvedBotTone === "Toxic"
-      ? "border border-rose-500/40"
+      ? "border border-[#C6FF00]/60"
       : resolvedBotTone === "Friendly"
-        ? "border border-sky-500/40"
+        ? "border border-fuchsia-400/55"
         : "border border-zinc-600/50";
+  const botIconColorClass =
+    resolvedBotTone === "Toxic"
+      ? "text-[#C6FF00]"
+      : resolvedBotTone === "Friendly"
+        ? "text-fuchsia-400"
+        : "text-zinc-400";
 
   const avatar = (
     <div className="relative inline-block shrink-0">
@@ -101,77 +107,37 @@ export function PlayerAvatar({
           {isBot ? (
             <BotDifficultyIcon
               difficulty={botDifficulty}
-              className="w-1/2 h-1/2"
+              className={`${compact ? "size-3.5" : "size-6"} ${botIconColorClass}`}
             />
           ) : (
-            <span className="text-[10px]">{fallbackText}</span>
+            <span className={`${compact ? "text-[9px]" : "text-xs"} font-bold`}>
+              {fallbackText}
+            </span>
           )}
         </AvatarFallback>
       </Avatar>
-      {isBot ? (
-        <span className="absolute -bottom-1 -right-1 z-10 grid size-5 place-items-center rounded-full bg-zinc-950 ring-1 ring-zinc-700">
-          <BotToneIcon tone={resolvedBotTone} className="size-3.5" />
-        </span>
-      ) : (
-        showDot && (
-          <span
-            className={`absolute -bottom-0.5 -right-0.5 z-10 block h-3 w-3 rounded-full ring-2 ring-zinc-900 ${
-              isOnline ? "bg-emerald-500" : "bg-slate-500"
-            }`}
-          />
-        )
-      )}
+      {isBot
+        ? !compact &&
+          resolvedBotTone !== "Silent" && (
+            <span
+              title={lobbyI18n.botTone[resolvedBotTone]}
+              className="absolute -bottom-1 -right-1 z-10 grid size-5 place-items-center rounded-full bg-zinc-950 ring-1 ring-zinc-700"
+            >
+              <BotToneIcon tone={resolvedBotTone} className="size-3.5" />
+            </span>
+          )
+        : showDot && (
+            <span
+              className={`absolute -bottom-0.5 -right-0.5 z-10 block h-3.5 w-3.5 rounded-full ring-2 ring-zinc-900 ${
+                isOnline ? "bg-emerald-500" : "bg-slate-500"
+              }`}
+            />
+          )}
     </div>
   );
 
-  if (isMe) {
+  if (!interactive || isMe || isBot) {
     return avatar;
-  }
-
-  if (isBot) {
-    if (!onUpdateBotTone) {
-      return avatar;
-    }
-    return (
-      <Popover>
-        <PopoverTrigger
-          aria-label={lobbyI18n.botTone[resolvedBotTone]}
-          className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 cursor-pointer"
-        >
-          {avatar}
-        </PopoverTrigger>
-        <PopoverContent
-          side="top"
-          align="start"
-          className="z-200 w-44 gap-1.5 rounded-2xl border border-zinc-800 bg-zinc-900 p-2 text-white"
-        >
-          {BOT_TONES.map((tone) => {
-            const active = resolvedBotTone === tone;
-            return (
-              <PopoverClose
-                key={tone}
-                render={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={isUpdatingTone}
-                    className={`w-full justify-start gap-2 text-xs ${
-                      active
-                        ? "bg-zinc-800 text-white font-semibold"
-                        : "text-zinc-300 hover:bg-zinc-800/60 hover:text-white"
-                    }`}
-                    onClick={() => void onUpdateBotTone(tone)}
-                  />
-                }
-              >
-                <BotToneIcon tone={tone} className="size-3.5 shrink-0" />
-                <span>{lobbyI18n.botTone[tone]}</span>
-              </PopoverClose>
-            );
-          })}
-        </PopoverContent>
-      </Popover>
-    );
   }
 
   return (

@@ -2,6 +2,7 @@
 
 import { Badge } from "@/ui/components/badge";
 import { Button } from "@/ui/components/button";
+import { BotDifficultyIcon } from "@/ui/components/player-avatar";
 import { Users, UserPlus, Plus, X } from "lucide-react";
 import { PlayerCard } from "@/features/lobby/components/PlayerCard";
 import { isBotPlayer, isPlayerOnline } from "@/features/lobby-session/presence";
@@ -17,12 +18,10 @@ export function PlayerList({
   activeBotSlot,
   isAddingBot,
   removingBotId,
-  updatingToneBotId,
   canManagePlayers,
   onSelectBotSlot,
   onAddBot,
   onRemoveBot,
-  onUpdateBotTone,
 }: PlayerListProps) {
   const emptySlotsCount = canManagePlayers
     ? Math.max(0, maxPlayers - players.length)
@@ -57,10 +56,8 @@ export function PlayerList({
               isBot={isBot}
               isOnline={isOnline}
               isRemoving={removingBotId === player.id}
-              isUpdatingTone={updatingToneBotId === player.id}
               canRemove={canManagePlayers}
               onRemoveBot={onRemoveBot}
-              onUpdateBotTone={onUpdateBotTone}
             />
           );
         })}
@@ -112,34 +109,48 @@ function EmptySlot({
             size="sm"
             variant="outline"
             disabled={isAddingBot}
-            className="h-7 px-2 flex-1 xl:flex-initial min-w-0 truncate border-zinc-700 bg-zinc-800 text-xs"
+            className="h-8 gap-1 px-2 flex-1 xl:flex-initial min-w-0 truncate border-zinc-700 bg-zinc-800 text-xs"
             onClick={() => onAddBot("Dumb")}
           >
-            {lobbyI18n.botSelection.easy}
+            <BotDifficultyIcon
+              difficulty="Dumb"
+              className="size-3.5 shrink-0"
+            />
+            <span className="truncate">{lobbyI18n.botSelection.easy}</span>
           </Button>
           <Button
             size="sm"
             variant="outline"
             disabled={isAddingBot}
-            className="h-7 px-2 flex-1 xl:flex-initial min-w-0 truncate border-zinc-700 bg-zinc-800 text-xs"
+            className="h-8 gap-1 px-2 flex-1 xl:flex-initial min-w-0 truncate border-zinc-700 bg-zinc-800 text-xs"
             onClick={() => onAddBot("Hard")}
           >
-            {lobbyI18n.botSelection.normal}
+            <BotDifficultyIcon
+              difficulty="Hard"
+              className="size-3.5 shrink-0"
+            />
+            <span className="truncate">{lobbyI18n.botSelection.normal}</span>
           </Button>
           <Button
             size="sm"
             variant="outline"
             disabled={isAddingBot}
-            className="h-7 px-2 flex-1 xl:flex-initial min-w-0 truncate border-cyan-800/70 bg-cyan-950/40 text-cyan-200 text-xs"
+            className="h-8 gap-1 px-2 flex-1 xl:flex-initial min-w-0 truncate border-cyan-800/70 bg-cyan-950/40 text-cyan-200 text-xs"
             onClick={() => onAddBot("Impossible")}
           >
-            {lobbyI18n.botSelection.impossible}
+            <BotDifficultyIcon
+              difficulty="Impossible"
+              className="size-3.5 shrink-0"
+            />
+            <span className="truncate">
+              {lobbyI18n.botSelection.impossible}
+            </span>
           </Button>
           <Button
             size="icon"
             variant="ghost"
             disabled={isAddingBot}
-            className="hidden xl:inline-flex h-7 w-7 shrink-0"
+            className="hidden xl:inline-flex h-8 w-8 shrink-0"
             onClick={onCloseSelect}
           >
             <X className="w-3.5 h-3.5" />

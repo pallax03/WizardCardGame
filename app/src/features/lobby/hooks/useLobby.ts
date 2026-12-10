@@ -8,10 +8,9 @@ import {
   leaveLobbyAction,
   pauseGameAction,
   startGameAction,
-  updateBotToneAction,
   updateConfigurationAction,
 } from "@/features/lobby/api";
-import type { BotTone } from "@wizard/protocol";
+import type { BotTonePreset } from "@wizard/protocol";
 import { useLobbySession } from "@/features/lobby-session";
 import { removeSavedLobby, saveLobby } from "@/features/lobby-session/storage";
 import { getErrorMessage } from "@/ui/i18n/errors";
@@ -32,9 +31,6 @@ export function useLobby() {
 
   const [isAddingBot, setIsAddingBot] = useState<boolean>(false);
   const [removingBotId, setRemovingBotId] = useState<number | null>(null);
-  const [updatingToneBotId, setUpdatingToneBotId] = useState<number | null>(
-    null,
-  );
   const [activeBotSlot, setActiveBotSlot] = useState<number | null>(null);
   const [isLeaving, setIsLeaving] = useState<boolean>(false);
   const [isStarting, setIsStarting] = useState<boolean>(false);
@@ -161,13 +157,24 @@ export function useLobby() {
   const handleUpdateConfiguration = async (
     timer: number,
     maxStrikes: number,
+    botTonePreset: BotTonePreset,
   ) => {
     if (!lobby?.lobbyId || isSavingConfig) return;
+    const current = lobby.configuration;
+    if (
+      current &&
+      current.timer === timer &&
+      current.maxStrikes === maxStrikes &&
+      (current.botTonePreset ?? "Mixed") === botTonePreset
+    ) {
+      return;
+    }
     setActionError(null);
     setIsSavingConfig(true);
     const result = await updateConfigurationAction(lobby.lobbyId, {
       timer,
       maxStrikes,
+      botTonePreset,
     });
     if (result.error) {
       setActionError(getErrorMessage(result.error));
@@ -175,19 +182,6 @@ export function useLobby() {
       await refreshLobby();
     }
     setIsSavingConfig(false);
-  };
-
-  const handleUpdateBotTone = async (botId: number, tone: BotTone) => {
-    if (!lobby?.lobbyId) return;
-    setActionError(null);
-    setUpdatingToneBotId(botId);
-    const result = await updateBotToneAction(lobby.lobbyId, botId, tone);
-    if (result.error) {
-      setActionError(getErrorMessage(result.error));
-    } else {
-      await refreshLobby();
-    }
-    setUpdatingToneBotId(null);
   };
 
   useEffect(() => {
@@ -213,7 +207,6 @@ export function useLobby() {
     actionError,
     isAddingBot,
     removingBotId,
-    updatingToneBotId,
     activeBotSlot,
     isLeaving,
     isStarting,
@@ -229,6 +222,5 @@ export function useLobby() {
     handleUpdateConfiguration,
     handleAddBot,
     handleRemoveBot,
-    handleUpdateBotTone,
   };
 }

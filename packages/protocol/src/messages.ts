@@ -39,7 +39,6 @@ export const SYSTEM_EVENT_ACTIONS = [
   "afk_replaced",
   "config_updated",
   "strikes_updated",
-  "bot_tone_changed",
 ] as const;
 
 export type SystemEventAction =

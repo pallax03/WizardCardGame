@@ -98,7 +98,7 @@ class LobbyServiceSpec extends AsyncWordSpec with Matchers with EitherValues wit
           inbound.deletedGames shouldBe List(defaultLobbyId)
           waitingPort.currentLobby(defaultLobbyId) shouldBe None
 
-    "managing players, lobby info, pause, configuration, and bot tone" should:
+    "managing players, lobby info, pause, and configuration" should:
       "assign a secret to humans and keep bot secret empty on addPlayer" in:
         val lobbyPort = InMemoryLobbyStatePort()
         val service = LobbyService(lobbyPort, StubGameEnginePort())
@@ -112,23 +112,27 @@ class LobbyServiceSpec extends AsyncWordSpec with Matchers with EitherValues wit
           b.value.secret shouldBe None
           fetched.value.players should have size 2
 
-      "pause game, update configuration, and update bot tone with idempotent event emission" in:
+      "pause game and update configuration with botTonePreset" in:
         val lobby = (human(p1, secret) - bot(p2) - bot(p3)).asLobby(LobbyStatus.IN_GAME)
         val waiting = lobby.copy(status = LobbyStatus.WAITING)
         val inGamePort = InMemoryLobbyStatePort(lobby)
         val waitingPort = InMemoryLobbyStatePort(waiting)
+        val cfgReq = GameConfiguration(timer = 45, botTonePreset = BotTonePreset.Toxic)
 
         for
           paused <- LobbyService(inGamePort, StubGameEnginePort()).pauseGame(defaultLobbyId, secret)
           cfg <- LobbyService(waitingPort, StubGameEnginePort())
-            .updateConfiguration(defaultLobbyId, secret, GameConfiguration(timer = 45))
-          t1 <- LobbyService(inGamePort, StubGameEnginePort())
-            .updateBotTone(defaultLobbyId, secret, p2, BotTone.Silent)
-          t2 <- LobbyService(inGamePort, StubGameEnginePort())
-            .updateBotTone(defaultLobbyId, secret, p2, BotTone.Silent)
+            .updateConfiguration(defaultLobbyId, secret, cfgReq)
         yield
           paused shouldBe Right(())
-          cfg shouldBe Right(GameConfiguration(timer = 45))
-          t1.value.bot.value.tone shouldBe BotTone.Silent
-          t2.value.bot.value.tone shouldBe BotTone.Silent
-          inGamePort.emittedEvents should have size 2
+          cfg shouldBe Right(cfgReq)
+          waitingPort
+            .currentLobby(defaultLobbyId)
+            .value
+            .players
+            .filter(_.isBot)
+            .flatMap(_.bot.map(_.tone)) shouldBe List(
+            BotTone.Toxic,
+            BotTone.Toxic
+          )
+          waitingPort.emittedEvents shouldBe List(SystemEvent.configUpdated(p1))

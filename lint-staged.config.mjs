@@ -6,14 +6,15 @@ export default {
     const eslintFiles = rel.filter((f) =>
       /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(f)
     );
-    const cmds = [
-      `prettier --write ${files.map((f) => JSON.stringify(f)).join(" ")}`,
-    ];
+    const cmds = [];
     if (eslintFiles.length > 0) {
       cmds.push(
         `npm -w app exec -- eslint --fix ${eslintFiles.map((f) => JSON.stringify(f)).join(" ")}`
       );
     }
+    cmds.push(
+      `prettier --write ${files.map((f) => JSON.stringify(f)).join(" ")}`
+    );
     return cmds;
   },
   "packages/**/*.{ts,tsx,js,jsx,mjs,cjs,json}": (files) => [

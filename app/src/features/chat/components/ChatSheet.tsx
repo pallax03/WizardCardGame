@@ -5,8 +5,6 @@ import { MotionConfig } from "motion/react";
 
 import { t } from "@/ui/i18n/core";
 import { useLobbySession } from "@/features/lobby-session";
-import { updateBotToneAction } from "@/features/lobby/api";
-import type { BotTone } from "@wizard/protocol";
 import { isBotPlayer } from "@/features/lobby-session/presence";
 import { Sheet, SheetContent } from "@/ui/components/sheet";
 import { Skeleton } from "@/ui/components/skeleton";
@@ -18,15 +16,8 @@ import { ChatInput } from "./ChatInput";
 import { ChatMessageList } from "./ChatMessageList";
 
 export function ChatSheet() {
-  const {
-    lobbyId,
-    playerId,
-    lobby,
-    connectedPlayerIds,
-    connectionState,
-    sendMessage,
-    refreshLobby,
-  } = useLobbySession();
+  const { playerId, lobby, connectedPlayerIds, connectionState, sendMessage } =
+    useLobbySession();
 
   const isOpen = useChatStore((s) => s.isOpen);
   const activeChannel = useChatStore((s) => s.activeChannel);
@@ -130,14 +121,6 @@ export function ChatSheet() {
             activePrivateId={activePrivateId}
             playersMap={playersMap}
             playersMetaMap={playersMetaMap}
-            onUpdateBotTone={
-              lobbyId
-                ? async (botId: number, tone: BotTone) => {
-                    await updateBotToneAction(lobbyId, botId, tone);
-                    await refreshLobby();
-                  }
-                : undefined
-            }
           />
 
           {activePrivateId !== null &&
