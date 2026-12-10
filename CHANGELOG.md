@@ -1,3 +1,17 @@
+## [2.0.0](https://github.com/pallax03/WizardCardGame/compare/v1.11.0...v2.0.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** replace ambiguous mute option in BotTone with lobby presets (#281)
+
+### Features
+
+* **ui:** replace ambiguous mute option in BotTone with lobby presets ([#281](https://github.com/pallax03/WizardCardGame/issues/281)) ([c56e952](https://github.com/pallax03/WizardCardGame/commit/c56e95294d1d56f0bde6a3b478a1d2b02bf3bd6e)), closes [#279](https://github.com/pallax03/WizardCardGame/issues/279)
+
+### Bug Fixes
+
+* **release:** enable conventionalcommits preset in semantic-release ([#283](https://github.com/pallax03/WizardCardGame/issues/283)) ([7490afd](https://github.com/pallax03/WizardCardGame/commit/7490afde894a66cd7f7cb4c3a3c11e492270e025)), closes [#282](https://github.com/pallax03/WizardCardGame/issues/282) [#281](https://github.com/pallax03/WizardCardGame/issues/281)
+
 # [1.11.0](https://github.com/pallax03/WizardCardGame/compare/v1.10.2...v1.11.0) (2026-12-09)
 
 
