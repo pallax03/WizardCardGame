@@ -8,21 +8,22 @@ import { t } from "@/ui/i18n/core";
 const lobbyI18n = t("lobby");
 
 export function CountdownRing({
-  seconds,
-  total,
+  durationSeconds,
   colorClass = "stroke-rose-500",
   size = 36,
   children,
 }: {
-  seconds: number;
-  total: number;
+  durationSeconds: number;
   colorClass?: string;
   size?: number;
   children?: ReactNode;
 }) {
   const radius = 15;
   const circumference = 2 * Math.PI * radius;
-  const progress = total > 0 ? Math.max(0, Math.min(1, seconds / total)) : 0;
+  const safeDuration =
+    Number.isFinite(durationSeconds) && durationSeconds > 0
+      ? durationSeconds
+      : 1;
 
   return (
     <div
@@ -38,16 +39,18 @@ export function CountdownRing({
           strokeWidth="3"
           className="stroke-white/10"
         />
-        <circle
+        <motion.circle
           cx="18"
           cy="18"
           r={radius}
           fill="none"
           strokeWidth="3"
           strokeLinecap="round"
-          className={`${colorClass} transition-[stroke-dashoffset] duration-1000 ease-linear`}
+          className={colorClass}
           strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - progress)}
+          initial={{ strokeDashoffset: 0 }}
+          animate={{ strokeDashoffset: circumference }}
+          transition={{ duration: safeDuration, ease: "linear" }}
         />
       </svg>
       <div className="absolute inset-0 grid place-items-center">{children}</div>
@@ -101,8 +104,8 @@ export function DisconnectOverlay({
     >
       <div className="flex items-center gap-2.5 sm:gap-3.5 max-w-full rounded-full border border-rose-500/60 bg-zinc-950/95 px-3 py-1.5 sm:px-4 sm:py-2 shadow-[0_0_30px_rgba(0,0,0,0.65)] backdrop-blur-md">
         <CountdownRing
-          seconds={secondsLeft}
-          total={total}
+          key={total}
+          durationSeconds={total}
           colorClass="stroke-rose-500"
           size={36}
         >

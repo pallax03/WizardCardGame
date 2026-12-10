@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { motion } from "motion/react";
 import type { BotTone } from "@wizard/protocol";
-import { useGameBoard } from "../hooks/useGameBoard";
+import { TRICK_REVEAL_SECONDS, useGameBoard } from "../hooks/useGameBoard";
 import { isBotPlayer } from "@/features/lobby-session/presence";
 import { PlayerAvatar } from "@/ui/components/player-avatar";
 import { cardEquals, resolveTrickStarterId } from "../state/gameReducer";
@@ -65,7 +65,6 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
     playersMap,
     gameState,
     revealedTrick,
-    revealSecondsLeft,
     dismissRevealedTrick,
     isMyTurn,
     canChooseTrump,
@@ -530,8 +529,8 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
                     return (
                       <>
                         <CountdownRing
-                          seconds={revealSecondsLeft}
-                          total={4}
+                          key={revealedTrick.id}
+                          durationSeconds={TRICK_REVEAL_SECONDS}
                           colorClass="stroke-amber-400"
                           size={42}
                         >
