@@ -35,9 +35,8 @@ out/
 ### Environment Secrets ###
 .env*
 !.env.example
-!app/.env.example
 wizardEngine/logs
 
-### Bot Dialogue Local Catalog ###
-packages/bot-dialogue/worker/catalog/catalog.local.json
-packages/bot-dialogue/worker/catalog/translations.local.json
+### Bot Dialogue Local Overrides ###
+supabase/seed.local.sql
+supabase/.temp/
