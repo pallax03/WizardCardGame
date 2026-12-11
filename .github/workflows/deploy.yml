@@ -23,6 +23,7 @@ jobs:
       engine: ${{ steps.filter.outputs.engine }}
       dialogue_worker: ${{ steps.filter.outputs.dialogue_worker }}
       infra: ${{ steps.filter.outputs.infra }}
+      db: ${{ steps.filter.outputs.db }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,10 +49,30 @@ jobs:
               - 'compose.yml'
               - 'Caddyfile'
               - '.github/workflows/deploy.yml'
+            db:
+              - 'supabase/migrations/**'
+
+  migrate:
+    needs: changes
+    if: ${{ !failure() && !cancelled() && (needs.changes.outputs.db == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_deploy)) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v3
+
+      - name: Push database migrations to Supabase Cloud
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --remote="$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD" --yes
 
   deploy:
-    needs: changes
-    if: ${{ !failure() && !cancelled() && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.dialogue_worker == 'true' || needs.changes.outputs.infra == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_deploy)) }}
+    needs: [changes, migrate]
+    if: ${{ always() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && needs.migrate.result != 'failure' && needs.migrate.result != 'cancelled' && (needs.changes.outputs.engine == 'true' || needs.changes.outputs.dialogue_worker == 'true' || needs.changes.outputs.infra == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_deploy)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -120,8 +141,8 @@ jobs:
             docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
 
   notify-failure:
-    needs: [changes, deploy]
-    if: ${{ failure() }}
+    needs: [changes, migrate, deploy]
+    if: ${{ always() && (needs.changes.result == 'failure' || needs.migrate.result == 'failure' || needs.deploy.result == 'failure') }}
     runs-on: ubuntu-latest
     permissions:
       issues: write
