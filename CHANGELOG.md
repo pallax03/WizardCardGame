@@ -1,3 +1,11 @@
+## [2.1.0](https://github.com/pallax03/WizardCardGame/compare/v2.0.0...v2.1.0) (2026-12-11)
+
+### Features
+
+* **app:** load bot dialogue translations server-side via Supabase ([02b9f91](https://github.com/pallax03/WizardCardGame/commit/02b9f91e95fda0498dbdcd79639ad1cea0306a3a))
+* **dialogue-db:** add isolated bot_dialogue Supabase migration and local setup ([1c8eed1](https://github.com/pallax03/WizardCardGame/commit/1c8eed1f8920b72a979f0a25ee46983a6845b49c))
+* **dialogue-worker:** swap local catalog for read-only PostgresCatalog adapter ([73b5a8e](https://github.com/pallax03/WizardCardGame/commit/73b5a8eb347bbbea6d8937506163801583e3cfb2))
+
 ## [2.0.0](https://github.com/pallax03/WizardCardGame/compare/v1.11.0...v2.0.0) (2026-12-10)
 
 ### ⚠ BREAKING CHANGES
