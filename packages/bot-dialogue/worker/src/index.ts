@@ -2,7 +2,10 @@ import { createDialogueDirector } from "@wizard/bot-dialogue";
 import { Redis } from "ioredis";
 
 import { createHttpLobbyDirectory } from "./adapters/httpLobbyDirectory.ts";
-import { createLocalFileCatalog } from "./adapters/localFileCatalog.ts";
+import {
+  createPgPool,
+  createPostgresCatalog,
+} from "./adapters/postgresCatalog.ts";
 import { createRedisDialogueStore } from "./adapters/redisDialogueStore.ts";
 import { createDialogueWorker } from "./worker.ts";
 
@@ -11,8 +14,13 @@ const REDIS_PORT = Number(process.env.REDIS_PORT ?? 6379);
 const REDIS_PASSWORD = process.env.REDIS_PASSWORD || undefined;
 const ENGINE_INTERNAL_URL =
   process.env.ENGINE_INTERNAL_URL ?? "http://localhost:5001";
-const DIALOGUE_CATALOG_PATH = process.env.DIALOGUE_CATALOG_PATH;
+const DIALOGUE_DB_URL = process.env.DIALOGUE_DB_URL;
 const DIALOGUE_COOLDOWN_MS = Number(process.env.DIALOGUE_COOLDOWN_MS ?? 15_000);
+
+if (!DIALOGUE_DB_URL) {
+  console.error("[dialogue-worker] Missing required DIALOGUE_DB_URL. Exiting.");
+  process.exit(1);
+}
 
 const redisOpts = {
   host: REDIS_HOST,
@@ -30,7 +38,8 @@ cmdClient.on("error", (err) =>
   console.error("[dialogue-worker] Redis cmdClient error:", err.message),
 );
 
-const catalog = createLocalFileCatalog({ filePath: DIALOGUE_CATALOG_PATH });
+const dbPool = createPgPool(DIALOGUE_DB_URL);
+const catalog = createPostgresCatalog({ db: dbPool });
 const store = createRedisDialogueStore(cmdClient);
 const lobbyDirectory = createHttpLobbyDirectory({
   engineBaseUrl: ENGINE_INTERNAL_URL,
@@ -57,7 +66,7 @@ subClient.on("pmessage", (_pattern, channel, payload) => {
 });
 
 const shutdown = async (): Promise<void> => {
-  await Promise.allSettled([subClient.quit(), cmdClient.quit()]);
+  await Promise.allSettled([subClient.quit(), cmdClient.quit(), dbPool.end()]);
   process.exit(0);
 };
 
