@@ -31,10 +31,10 @@ export function connectLobbySocket({
       : "ws:";
   const wsHost =
     typeof window !== "undefined" ? window.location.hostname : "localhost";
-  const wsPort =
-    process.env.NEXT_PUBLIC_WS_PORT || process.env.WS_PORT || "5002";
+  const wsPort = process.env.ENGINE_WS_PORT || "5002";
   const baseUrl =
-    process.env.NEXT_PUBLIC_WS_URL || `${wsProtocol}//${wsHost}:${wsPort}`;
+    process.env.NEXT_PUBLIC_ENGINE_WS_URL ||
+    `${wsProtocol}//${wsHost}:${wsPort}`;
   const socket = new WebSocket(
     `${baseUrl}/ws/v1/lobbies/${encodeURIComponent(lobbyId)}?secret=${encodeURIComponent(secret)}`,
   );

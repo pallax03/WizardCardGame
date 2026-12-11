@@ -1,12 +1,8 @@
 const host =
   typeof window !== "undefined" ? window.location.hostname : "localhost";
-const defaultPort =
-  process.env.NEXT_PUBLIC_HTTP_PORT || process.env.HTTP_PORT || "5001";
+const defaultPort = process.env.ENGINE_HTTP_PORT || "5001";
 const defaultUrl = `http://${host}:${defaultPort}`;
-const BASE_URL =
-  process.env.BACKEND_INTERNAL_URL ||
-  process.env.NEXT_PUBLIC_BACKEND_URL ||
-  defaultUrl;
+const BASE_URL = process.env.NEXT_PUBLIC_ENGINE_HTTP_URL || defaultUrl;
 
 export interface ApiFetchOptions extends Omit<RequestInit, "body"> {
   body?: unknown;

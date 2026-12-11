@@ -11,7 +11,6 @@ import { PlayerAvatar } from "@/ui/components/player-avatar";
 import { renderTemplate } from "@wizard/bot-dialogue";
 import type { BotTone } from "@wizard/protocol";
 import { formatBotDifficulty } from "@/features/lobby-session/presence";
-import { useDialogueTranslations } from "../hooks/useDialogueTranslations";
 import { isBotMessage, isSystemEvent } from "../model/selectors";
 import type { ChatFeedItem } from "../model/types";
 
@@ -30,6 +29,7 @@ interface ChatMessageListProps {
   activePrivateId: number | null;
   playersMap: Record<number, string>;
   playersMetaMap?: Record<number, PlayerChatMeta>;
+  translations?: Record<string, string>;
 }
 
 export function ChatMessageList({
@@ -38,9 +38,9 @@ export function ChatMessageList({
   activePrivateId,
   playersMap,
   playersMetaMap,
+  translations = {},
 }: ChatMessageListProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const translations = useDialogueTranslations();
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
