@@ -15,7 +15,11 @@ import { ChatHeader } from "./ChatHeader";
 import { ChatInput } from "./ChatInput";
 import { ChatMessageList } from "./ChatMessageList";
 
-export function ChatSheet() {
+interface ChatSheetProps {
+  translations?: Record<string, string>;
+}
+
+export function ChatSheet({ translations = {} }: ChatSheetProps) {
   const { playerId, lobby, connectedPlayerIds, connectionState, sendMessage } =
     useLobbySession();
 
@@ -121,6 +125,7 @@ export function ChatSheet() {
             activePrivateId={activePrivateId}
             playersMap={playersMap}
             playersMetaMap={playersMetaMap}
+            translations={translations}
           />
 
           {activePrivateId !== null &&
