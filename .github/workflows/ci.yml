@@ -44,6 +44,7 @@ jobs:
             node:
               - 'app/**'
               - 'packages/**'
+              - 'supabase/**'
               - 'package.json'
               - 'package-lock.json'
               - '.node-version'
