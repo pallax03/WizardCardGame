@@ -61,10 +61,8 @@ services:
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - ENGINE_INTERNAL_URL=http://wizard-engine:${HTTP_PORT:-5001}
-      - DIALOGUE_CATALOG_PATH=${DIALOGUE_CATALOG_PATH:-/app/catalog/catalog.local.json}
+      - DIALOGUE_DB_URL=${DIALOGUE_DB_URL:-}
       - DIALOGUE_COOLDOWN_MS=${DIALOGUE_COOLDOWN_MS:-15000}
-    volumes:
-      - ./packages/bot-dialogue/worker/catalog:/app/catalog:ro
     depends_on:
       - redis
       - wizard-engine
@@ -79,11 +77,11 @@ services:
     container_name: wizard-card-game-app
     profiles: ["frontend"]
     ports:
-      - "${APPLICATION_PORT:-3000}:${APPLICATION_PORT:-3000}"
+      - "${APP_PORT:-3000}:${APP_PORT:-3000}"
     environment:
-      - PORT=${APPLICATION_PORT:-3000}
-      - BACKEND_INTERNAL_URL=http://wizard-engine:${HTTP_PORT:-5001}
-      - NEXT_PUBLIC_WS_PORT=${WS_PORT:-5002}
+      - PORT=${APP_PORT:-3000}
+      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL:-}
+      - SUPABASE_SECRET_KEY=${SUPABASE_SECRET_KEY:-}
     depends_on:
       - wizard-engine
     restart: always
