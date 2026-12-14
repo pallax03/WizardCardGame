@@ -28,11 +28,14 @@ import {
   X,
 } from "lucide-react";
 import { t } from "@/ui/i18n/core";
+import { cn } from "@/lib/utils";
 import { chatStore, useChatStore } from "@/features/chat/store";
 import { selectTotalUnread } from "@/features/chat/model/selectors";
+import { setMobileBubbleSlot } from "@/features/chat/model/mobileSlot";
 
 const lobbyI18n = t("lobby");
 const gameI18n = t("game");
+const chatI18n = t("chat");
 
 function phaseLabel(status: string): string {
   const s = lobbyI18n.pausedSummary;
@@ -103,6 +106,8 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
     undefined,
   );
   const unreadChatCount = useChatStore(selectTotalUnread);
+  const badgePulseNonce = useChatStore((s) => s.badgePulseNonce);
+  const isChatOpen = useChatStore((s) => s.isOpen);
   const tableRef = useRef<HTMLDivElement | null>(null);
 
   const players = useMemo(() => lobby?.players ?? [], [lobby?.players]);
@@ -242,6 +247,35 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
         isReturning={isReturning}
       />
 
+      {isChatOpen &&
+        isMyTurn &&
+        (canPlay || canBid || canChooseTrump) &&
+        !isGameEnded &&
+        !isDisconnecting && (
+          <div className="pointer-events-none fixed inset-x-3 top-0 z-100 flex h-[max(3.5rem,calc(100svh-min(88svh,46rem)))] items-center justify-center sm:hidden">
+            <button
+              type="button"
+              onClick={() => chatStore.getState().closeChat()}
+              className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 rounded-full border border-sky-400/70 bg-zinc-950/95 px-4 py-2 text-xs font-bold text-sky-200 shadow-[0_0_24px_rgba(56,189,248,0.3)] backdrop-blur-xl transition active:scale-95"
+            >
+              <span className="size-2 animate-pulse rounded-full bg-sky-400" />
+              <span>{chatI18n.yourTurnBanner}</span>
+              {turnTimerSeconds !== null && turnTimerSeconds !== undefined && (
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.5 font-mono text-[10px] font-black tabular-nums",
+                    turnTimerSeconds <= 5
+                      ? "bg-rose-500/25 text-rose-300"
+                      : "bg-sky-400/15 text-sky-300",
+                  )}
+                >
+                  {turnTimerSeconds}s
+                </span>
+              )}
+            </button>
+          </div>
+        )}
+
       {pauseError && (
         <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 p-2 rounded-xl border border-rose-700/60 bg-rose-950/90 text-rose-200 text-xs text-center shadow-xl backdrop-blur-md w-[90%] max-w-sm">
           <p className="font-semibold">⚠️ {pauseError}</p>
@@ -293,10 +327,25 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
             }`}
           >
             <MessageCircle className="size-4" />
+            {badgePulseNonce > 0 && (
+              <motion.span
+                key={`pulse-${badgePulseNonce}`}
+                initial={{ scale: 0.9, opacity: 0.85 }}
+                animate={{ scale: 1.9, opacity: 0 }}
+                transition={{ duration: 0.55, ease: "easeOut" }}
+                className="pointer-events-none absolute inset-0 rounded-full border-2 border-sky-400"
+              />
+            )}
             {unreadChatCount > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-sky-500 px-1 text-[8px] font-bold text-white shadow-sm ring-2 ring-zinc-950">
+              <motion.span
+                key={`badge-${unreadChatCount}-${badgePulseNonce}`}
+                initial={{ scale: 1.35 }}
+                animate={{ scale: 1 }}
+                transition={{ type: "spring", stiffness: 500, damping: 22 }}
+                className="absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-sky-500 px-1 text-[8px] font-bold text-white shadow-sm ring-2 ring-zinc-950"
+              >
                 {unreadChatCount > 9 ? "9+" : unreadChatCount}
-              </span>
+              </motion.span>
             )}
           </Button>
         </div>
@@ -481,11 +530,17 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
       <div
         className={`w-full relative z-20 pb-4 flex justify-center items-end transition-all duration-500 ${(!canPlay && !canBid) || !!revealedTrick || isDisconnecting ? "translate-y-24 sm:translate-y-32 lg:translate-y-42" : "translate-y-0 opacity-100"}`}
       >
-        {/* REVEALED TRICK OVERLAY, DISCONNECT BANNER & BIDDING CHIPS (ABOVE HAND) */}
+        {/* MOBILE CHAT BUBBLE SLOT + REVEALED TRICK, DISCONNECT BANNER & BIDDING CHIPS (ABOVE HAND) */}
         <div
-          className={`absolute bottom-full left-0 w-full flex justify-center z-40 pb-1 sm:pb-2 transition-all duration-500 ${!canPlay && !canBid && !revealedTrick && !isDisconnecting ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+          className={`pointer-events-none absolute bottom-full left-0 w-full flex flex-col items-center gap-2.5 z-40 transition-all duration-500 ${gameState.hand.length === 0 && !canPlay && !canBid ? "pb-9" : "pb-2"}`}
         >
-          <div className="w-full flex justify-center flex-col items-center gap-1.5 z-40">
+          <div
+            ref={setMobileBubbleSlot}
+            className="pointer-events-none mb-1 w-full max-w-sm px-1 sm:hidden"
+          />
+          <div
+            className={`w-full flex justify-center flex-col items-center gap-1.5 transition-all duration-500 ${!canPlay && !canBid && !revealedTrick && !isDisconnecting ? "opacity-0 pointer-events-none" : "opacity-100 pointer-events-auto"}`}
+          >
             {isDisconnecting && (
               <DisconnectOverlay
                 key={`${lobbyId}-${offlineNames}`}
@@ -681,7 +736,7 @@ export function GameBoard({ customPlayerId }: GameBoardProps) {
 
         {/* HINT MEDALLION BUTTON */}
         {canRequestHint && (
-          <div className="fixed right-4 sm:right-6 bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:bottom-6 z-50 flex flex-col items-end gap-1.5">
+          <div className="fixed left-4 sm:left-6 bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:bottom-6 z-50 flex flex-col items-start gap-1.5">
             {hintError && (
               <div className="text-[10px] font-semibold text-sky-200 bg-zinc-950/95 border border-sky-400/60 rounded-full px-3 py-1 shadow-lg backdrop-blur-md">
                 {hintError}

@@ -162,6 +162,9 @@ export const it = {
     left: "ha abbandonato la stanza.",
     fallbackPlayer: "Giocatore",
     botDmReadOnly: "I bot non leggono le risposte ai messaggi privati.",
+    scrollToLatest: "Ultimi messaggi",
+    closeAll: "Chiudi tutte",
+    yourTurnBanner: "Tocca a te!",
   },
   errors: {
     EMPTY_USERNAME: "Inserisci un nome utente per continuare.",
@@ -408,6 +411,9 @@ export const en = {
     left: "left the lobby.",
     fallbackPlayer: "Player",
     botDmReadOnly: "Bots do not read replies to direct messages.",
+    scrollToLatest: "Latest messages",
+    closeAll: "Dismiss all",
+    yourTurnBanner: "Your turn!",
   },
   errors: {
     EMPTY_USERNAME: "Enter a username to continue.",
