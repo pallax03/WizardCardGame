@@ -1,6 +1,6 @@
 "use client";
 
-import { SubmitEvent, useState } from "react";
+import { SubmitEvent, useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { t } from "@/ui/i18n/core";
 import { Button } from "@/ui/components/button";
@@ -11,19 +11,30 @@ const chatI18n = t("chat");
 interface ChatInputProps {
   activePrivateId: number | null;
   connectionState: string;
+  focusNonce?: number;
   onSendMessage: (text: string) => void;
 }
 
 export function ChatInput({
   activePrivateId,
   connectionState,
+  focusNonce = 0,
   onSendMessage,
 }: ChatInputProps) {
   const [input, setInput] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
   const placeholder =
     activePrivateId === null
       ? chatI18n.placeholder
       : chatI18n.privatePlaceholder;
+
+  useEffect(() => {
+    if (focusNonce <= 0) return;
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [focusNonce]);
 
   const handleSend = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -39,6 +50,7 @@ export function ChatInput({
       className="flex shrink-0 items-center gap-2 border-t border-white/8 bg-zinc-950 px-3 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))]"
     >
       <Input
+        ref={inputRef}
         value={input}
         onChange={(event) => setInput(event.target.value)}
         placeholder={placeholder}

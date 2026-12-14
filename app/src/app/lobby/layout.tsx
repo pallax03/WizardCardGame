@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 
+import { ChatBubbleOverlay } from "@/features/chat/components/ChatBubbleOverlay";
 import { ChatSheet } from "@/features/chat/components/ChatSheet";
 import { LobbySessionProvider } from "@/features/lobby-session";
 import { getDialogueTranslations } from "@/lib/dialogue/translations.server";
@@ -10,7 +11,12 @@ async function ChatSheetLoader() {
   const cookieStore = await cookies();
   const lang = cookieStore.get("wizard_lang")?.value === "en" ? "en" : "it";
   const translations = await getDialogueTranslations(lang);
-  return <ChatSheet translations={translations} />;
+  return (
+    <>
+      <ChatBubbleOverlay translations={translations} />
+      <ChatSheet translations={translations} />
+    </>
+  );
 }
 
 export default function LobbyLayout({

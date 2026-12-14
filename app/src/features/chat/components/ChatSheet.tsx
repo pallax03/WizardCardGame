@@ -10,6 +10,7 @@ import { Sheet, SheetContent } from "@/ui/components/sheet";
 import { Skeleton } from "@/ui/components/skeleton";
 
 import { selectPrivatePeers, selectVisibleItems } from "../model/selectors";
+import { useIsDesktop } from "../model/useIsDesktop";
 import { chatStore, useChatStore } from "../store";
 import { ChatHeader } from "./ChatHeader";
 import { ChatInput } from "./ChatInput";
@@ -27,6 +28,9 @@ export function ChatSheet({ translations = {} }: ChatSheetProps) {
   const activeChannel = useChatStore((s) => s.activeChannel);
   const items = useChatStore((s) => s.items);
   const unreadPrivate = useChatStore((s) => s.unreadPrivate);
+  const focusInputNonce = useChatStore((s) => s.focusInputNonce);
+
+  const isDesktop = useIsDesktop();
 
   const playersMap = useMemo(
     () =>
@@ -99,11 +103,17 @@ export function ChatSheet({ translations = {} }: ChatSheetProps) {
       reducedMotion="user"
       transition={{ type: "spring", stiffness: 420, damping: 34 }}
     >
-      <Sheet open={isOpen} onOpenChange={handleOpenChange}>
+      <Sheet
+        open={isOpen}
+        onOpenChange={handleOpenChange}
+        modal={!isDesktop}
+        disablePointerDismissal={isDesktop}
+      >
         <SheetContent
           side="bottom"
           showCloseButton={false}
-          className="inset-x-0 bottom-0 h-[min(88svh,46rem)]! max-h-[calc(100svh-env(safe-area-inset-top))] w-full origin-bottom overflow-hidden rounded-t-[1.75rem] border-white/10 bg-zinc-950/98 p-0 text-white shadow-2xl sm:right-6! sm:left-auto! sm:bottom-24 sm:h-[min(72svh,40rem)] sm:max-h-[calc(100svh-7rem)] sm:w-104 sm:origin-bottom-right sm:rounded-[1.75rem] sm:border sm:data-ending-style:translate-x-8 sm:data-ending-style:translate-y-0 sm:data-starting-style:translate-x-8 sm:data-starting-style:translate-y-0"
+          showOverlay={!isDesktop}
+          className="inset-x-0 bottom-0 h-[min(88svh,46rem)]! max-h-[calc(100svh-env(safe-area-inset-top))] w-full origin-bottom overflow-hidden rounded-t-[1.75rem] border-white/10 bg-zinc-950/98 p-0 text-white shadow-2xl sm:top-auto! sm:right-4! sm:bottom-4! sm:left-auto! sm:h-[min(68svh,36rem)]! sm:max-h-[calc(100svh-2rem)] sm:w-96 sm:max-w-96 sm:origin-bottom-right sm:rounded-2xl sm:border sm:border-white/12 sm:bg-zinc-950/92 sm:backdrop-blur-xl"
         >
           <ChatHeader
             activePrivateId={activePrivateId}
@@ -137,6 +147,7 @@ export function ChatSheet({ translations = {} }: ChatSheetProps) {
             <ChatInput
               activePrivateId={activePrivateId}
               connectionState={connectionState}
+              focusNonce={focusInputNonce}
               onSendMessage={(text) =>
                 sendMessage(text, activePrivateId ?? undefined)
               }

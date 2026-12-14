@@ -63,6 +63,7 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
   } = useLobby();
 
   const unreadChatCount = useChatStore(selectTotalUnread);
+  const badgePulseNonce = useChatStore((s) => s.badgePulseNonce);
 
   useEffect(() => {
     if (sessionError) removeSavedLobby(lobbyId);
@@ -146,7 +147,10 @@ export function LobbyView({ maxPlayers = 6 }: LobbyViewProps) {
         >
           <MessageCircle className="size-5" />
           {unreadChatCount > 0 && (
-            <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-500 px-1 text-[10px] font-bold text-white shadow-sm ring-2 ring-zinc-950">
+            <span
+              key={`lobby-badge-${unreadChatCount}-${badgePulseNonce}`}
+              className={`absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-500 px-1 text-[10px] font-bold text-white shadow-sm ring-2 ring-zinc-950 ${badgePulseNonce > 0 ? "animate-bounce" : ""}`}
+            >
               {unreadChatCount > 9 ? "9+" : unreadChatCount}
             </span>
           )}
