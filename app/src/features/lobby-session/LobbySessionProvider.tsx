@@ -183,9 +183,9 @@ export function LobbySessionProvider({ children }: PropsWithChildren) {
     wsAuth !== null && wsAuth.lobbyId === lobbyId ? wsAuth.secret : null;
 
   useEffect(() => {
+    chatStore.getState().hydrate(lobbyId);
     // TODO(#242|#271).
     if (state.lobbyId === lobbyId) return;
-    chatStore.getState().reset();
     queueMicrotask(() => dispatch({ type: "session/reset", lobbyId }));
   }, [lobbyId, state.lobbyId]);
 

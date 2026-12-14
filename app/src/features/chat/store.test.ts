@@ -32,17 +32,26 @@ const makeSystemEvent = (
 });
 
 describe("ChatStore", () => {
-  it("increments lobby unread when receiving a lobby message while closed", () => {
+  it("queues lobby toast when closed and promotes to unread only on expiry", () => {
     const store = createChatStore();
 
     store
       .getState()
       .receiveItem(makeChatMessage({ playerId: ALICE, text: "Ciao!" }), ctx);
 
-    const state = store.getState();
-    expect(state.items).toHaveLength(1);
-    expect(state.unreadLobby).toBe(1);
-    expect(selectTotalUnread(state)).toBe(1);
+    const queuedState = store.getState();
+    expect(queuedState.items).toHaveLength(1);
+    expect(queuedState.toasts).toHaveLength(1);
+    expect(queuedState.unreadLobby).toBe(0);
+    expect(selectTotalUnread(queuedState)).toBe(0);
+
+    store.getState().expireToast(queuedState.toasts[0].id);
+
+    const expiredState = store.getState();
+    expect(expiredState.toasts).toHaveLength(0);
+    expect(expiredState.unreadLobby).toBe(1);
+    expect(expiredState.badgePulseNonce).toBe(1);
+    expect(selectTotalUnread(expiredState)).toBe(1);
   });
 
   it("does not increment unread when receiving my own message", () => {
@@ -147,9 +156,9 @@ describe("ChatStore", () => {
     expect(selectVisibleItems(store.getState())).toHaveLength(2);
   });
 
-  it("handles public and DM BotMessage items and updates unread counters", () => {
+  it("handles public and DM BotMessage items and promotes unread on expiry", () => {
     const store = createChatStore();
-    const { receiveItem, openPrivateChat } = store.getState();
+    const { receiveItem, openPrivateChat, expireToast } = store.getState();
 
     receiveItem(
       {
@@ -162,6 +171,9 @@ describe("ChatStore", () => {
       },
       ctx,
     );
+    expect(store.getState().unreadLobby).toBe(0);
+    expect(store.getState().toasts).toHaveLength(1);
+    expireToast(store.getState().toasts[0].id);
     expect(store.getState().unreadLobby).toBe(1);
     expect(selectVisibleItems(store.getState())).toHaveLength(1);
 
@@ -177,6 +189,8 @@ describe("ChatStore", () => {
       },
       ctx,
     );
+    expect(store.getState().unreadPrivate[99]).toBeUndefined();
+    expireToast(store.getState().toasts[0].id);
     expect(store.getState().unreadPrivate[99]).toBe(1);
     expect(selectPrivatePeers(store.getState(), ME)).toEqual([99]);
 
@@ -185,17 +199,108 @@ describe("ChatStore", () => {
     expect(store.getState().unreadPrivate[99]).toBeUndefined();
   });
 
-  it("ignores non-presence system events such as config_updated", () => {
+  it("ignores non-presence and transient online/offline system events", () => {
     const store = createChatStore();
+    for (const action of ["config_updated", "online", "offline"] as const) {
+      store.getState().receiveItem(
+        {
+          type: "system",
+          playerId: ALICE,
+          action,
+          timestamp: "2026-12-08T10:00:00.000Z",
+        },
+        ctx,
+      );
+    }
+    expect(store.getState().items).toHaveLength(0);
+
+    store
+      .getState()
+      .receiveItem(makeSystemEvent({ playerId: ALICE, action: "left" }), ctx);
+    expect(store.getState().items).toHaveLength(1);
+  });
+
+  it("keeps FIFO queue up to 10 toasts, marks dismiss as read, and promotes other channels on open", () => {
+    const store = createChatStore();
+
+    store
+      .getState()
+      .receiveItem(makeChatMessage({ playerId: ME, text: "Mio" }), ctx);
+    store
+      .getState()
+      .receiveItem(makeSystemEvent({ playerId: ALICE, action: "joined" }), ctx);
+    expect(store.getState().toasts).toHaveLength(0);
+
+    for (let i = 1; i <= 11; i++) {
+      store
+        .getState()
+        .receiveItem(
+          makeChatMessage({ playerId: ALICE, text: `Msg ${i}` }),
+          ctx,
+        );
+    }
+
+    expect(store.getState().toasts).toHaveLength(10);
+    expect((store.getState().toasts[0].item as ChatMessage).text).toBe("Msg 2");
+    expect(store.getState().unreadLobby).toBe(1);
+
+    const secondToastId = store.getState().toasts[0].id;
+    store.getState().dismissToast(secondToastId);
+    expect(store.getState().toasts).toHaveLength(9);
+    expect(store.getState().unreadLobby).toBe(1);
+    expect(store.getState().badgePulseNonce).toBe(0);
+
     store.getState().receiveItem(
-      {
-        type: "system",
-        playerId: 99,
-        action: "config_updated",
-        timestamp: "2026-12-08T10:00:00.000Z",
-      },
+      makeChatMessage({
+        playerId: BOB,
+        destinationId: ME,
+        text: "DM mentre chiusa",
+      }),
       ctx,
     );
-    expect(store.getState().items).toHaveLength(0);
+    store.getState().openLobbyChat();
+    expect(store.getState().toasts).toHaveLength(0);
+    expect(store.getState().unreadLobby).toBe(0);
+    expect(store.getState().unreadPrivate[BOB]).toBe(1);
+    expect(store.getState().focusInputNonce).toBe(0);
+
+    store.getState().openPrivateChat(ALICE, { focusInput: true });
+    expect(store.getState().focusInputNonce).toBe(1);
+  });
+
+  it("persists items in sessionStorage and hydrates without replaying toasts", () => {
+    const storage = new Map<string, string>();
+    const originalWindow = globalThis.window;
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        sessionStorage: {
+          getItem: (k: string) => storage.get(k) ?? null,
+          setItem: (k: string, v: string) => void storage.set(k, v),
+        },
+      },
+      configurable: true,
+    });
+
+    try {
+      const storeA = createChatStore();
+      storeA.getState().hydrate("lobby-1");
+      storeA
+        .getState()
+        .receiveItem(
+          makeChatMessage({ playerId: ALICE, text: "Salvato" }),
+          ctx,
+        );
+      expect(storeA.getState().toasts).toHaveLength(1);
+
+      const storeB = createChatStore();
+      storeB.getState().hydrate("lobby-1");
+      expect(storeB.getState().items).toHaveLength(1);
+      expect(storeB.getState().toasts).toHaveLength(0);
+    } finally {
+      Object.defineProperty(globalThis, "window", {
+        value: originalWindow,
+        configurable: true,
+      });
+    }
   });
 });
