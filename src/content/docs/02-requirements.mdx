@@ -3,11 +3,16 @@ title: 2. Requirements
 description: Software Process Engineering functional user stories, quality attributes, and implementation constraints.
 ---
 
-import { CardGrid, LinkCard, TabItem, Tabs } from '@astrojs/starlight/components';
-import RequirementCard from '../../components/RequirementCard.astro';
+import {
+  CardGrid,
+  LinkCard,
+  TabItem,
+  Tabs,
+} from "@astrojs/starlight/components";
+import RequirementCard from "../../components/RequirementCard.astro";
 
 <LinkCard
-  title="SPE Requirements - Issue"
+  title="SPE Requirements - Kanban"
   href="https://github.com/pallax03/WizardCardGame/issues/views/MDQ6VmlldzM3MjM5"
 />
 
@@ -15,75 +20,75 @@ import RequirementCard from '../../components/RequirementCard.astro';
   <TabItem label="Functional (FR)">
 
 <CardGrid>
-  <RequirementCard id="FR-01" title="Per-Bot Tone" issues={[204, 205]}>
-    - **Story**: Any player can set each bot's tone (`Silent`, `Friendly`, `Toxic`) independently.
-    - **DoD**: Live updates apply immediately; muting allows one parting shot.
+  <RequirementCard id="FR-01" title="Bot Tone Presets">
+    - **Story**: Players configure bot tone presets controlling bot personalities.
+      > **edit**: Simplified from per-bot tones to Lobby Presets for faster setup.
+    - **DoD**: Persisted in `GameConfiguration`; live updates apply immediately.
   </RequirementCard>
-  <RequirementCard id="FR-02" title="Contextual Reactions" issues={[203, 204, 218, 238]}>
+  <RequirementCard id="FR-02" title="Contextual Reactions">
     - **Story**: Bots react to gameplay, timing, and connection events.
-    - **DoD**: Rules evaluate domain facts without coupling to core game logic.
+    - **DoD**: Evaluated from pure domain facts, decoupled from core game rules.
   </RequirementCard>
-  <RequirementCard id="FR-03" title="Pacing & Intensity Gating" issues={[203, 218, 238]}>
-    - **Story**: Keep bot chat sparse and non-repetitive even with 5 bots; high-intensity lines stay rare.
-    - **DoD**: Gating/cooldowns throttle bursts; anti-repetition spans rematches; 0 online humans mutes output.
+  <RequirementCard id="FR-03" title="Pacing & Escalation">
+    - **Story**: Keep bot chat lively yet non-spammy across lobby sizes; intensity escalates with match tension.
+    - **DoD**: Throttled banter, cross-rematch anti-repetition, stale-message drop, silent with zero online humans.
   </RequirementCard>
-  <RequirementCard id="FR-04" title="Public Chat, DMs, Chains & AFK" issues={[203, 205, 218, 238]}>
-    - **Story**: Support public banter, targeted DMs, short reply chains, and AFK-replacement bots.
-    - **DoD**: Enforces **no self-DM**; AFK bots speak publicly under the offline player's avatar.
+  <RequirementCard id="FR-04" title="Public Chat, DMs, Chains & AFK">
+    - **Story**: Support public banter, targeted DMs, short bot-to-bot replies, and AFK-replacement bots.
+    - **DoD**: No self-DM or public DM leaks; replies without loops; AFK bots speak under the offline avatar.
   </RequirementCard>
-  <RequirementCard id="FR-05" title="Per-Player Localization" issues={[203, 205]}>
-    - **Story**: Each player reads bot messages in their own client language (`it` / `en`).
-    - **DoD**: Backend stays locale-agnostic (emits message reference + params); client resolves localized text.
+  <RequirementCard id="FR-05" title="Per-Player Localization">
+    - **Story**: Each player reads bot messages in their own language (`it` / `en`).
+    - **DoD**: Locale-agnostic backend; client resolves localized text.
   </RequirementCard>
-  <RequirementCard id="FR-06" title="Decoupled Catalog" issues={[202, 218, 239]}>
-    - **Story**: Maintain rules and lines outside the engine and public repository.
-    - **DoD**: Inactive entries skipped; undeclared placeholders rejected; updates need zero engine deploys.
+  <RequirementCard id="FR-06" title="Decoupled Text Catalog">
+    - **Story**: Pair type-safe trigger logic with an external text/translation catalog.
+    - **DoD**: Live reload and validation with zero `wizardEngine` deploys.
   </RequirementCard>
-  <RequirementCard id="FR-07" title="Automated QA & Releases" issues={[248]} milestoneUrl="https://github.com/pallax03/WizardCardGame/milestone/5" milestoneLabel="M5">
-    - **Story**: Validate every PR across OSes and publish versioned releases automatically.
-    - **DoD**: Multi-OS CI green; `sbt check` and `npm run check` pass; SemVer releases via Bot App.
+  <RequirementCard id="FR-07" title="Automated QA & Releases">
+    - **Story**: Validate PRs and publish versioned releases automatically.
+    - **DoD**: Green CI gates and automated SemVer releases.
   </RequirementCard>
-  <RequirementCard id="FR-08" title="Licensing, FTO & AI Governance" issues={[126, 191]}>
+  <RequirementCard id="FR-08" title="Licensing & AI Governance">
     - **Story**: Document license choice, FTO boundaries, and GenAI usage.
-    - **DoD**: `LICENSE`, `AI-DECLARATION.md`, `AGENTS.md`, and `README.md` audited.
+    - **DoD**: `LICENSE`, `AI-DECLARATION.md`, `AGENTS.md` and `README.md`.
   </RequirementCard>
-    </CardGrid>
+</CardGrid>
   </TabItem>
 
   <TabItem label="Non-Functional (NFR)">
-
 <CardGrid>
-  <RequirementCard id="NFR-01" title="Fog of War & Security" issues={[202, 218]}>
-    - **Rule**: Zero access to private hands; least-privilege read-only catalog access.
+  <RequirementCard id="NFR-01" title="Fog of War & Security">
+    - **Rule**: Zero access to private hands; read-only DB role.
     - **DoD**: Public-only event feed and read-only DB role verified.
   </RequirementCard>
-  <RequirementCard id="NFR-02" title="Fault Isolation" issues={[218]}>
+  <RequirementCard id="NFR-02" title="Fault Isolation">
     - **Rule**: Zero turn latency added; matches continue if the dialogue worker stops.
-    - **DoD**: No synchronous engine calls; worker stop test leaves play unaffected.
+    - **DoD**: No synchronous engine calls; worker stop leaves play unaffected.
   </RequirementCard>
-  <RequirementCard id="NFR-03" title="Causal Consistency" issues={[218]}>
-    - **Rule**: Public bot messages render in consistent order with gameplay events.
-    - **DoD**: All bot messages broadcast via central Redis Pub/Sub.
+  <RequirementCard id="NFR-03" title="Causal Consistency">
+    - **Rule**: Public bot messages render in order with gameplay events.
+    - **DoD**: Broadcast via central Redis Pub/Sub.
   </RequirementCard>
-  <RequirementCard id="NFR-04" title="Contract Coherence" issues={[217]}>
-    - **Rule**: Single source of truth for shared public event schemas across TypeScript services.
-    - **DoD**: `@wizard/protocol` compiles and is consumed by client and worker.
+  <RequirementCard id="NFR-04" title="Contract Coherence">
+    - **Rule**: Shared source of truth for public event schemas across TypeScript services.
+    - **DoD**: `@wizard/protocol` consumed by client and worker.
   </RequirementCard>
-  <RequirementCard id="NFR-05" title="Resource Budget (<= 1 GB)" issues={[202, 218]}>
+  <RequirementCard id="NFR-05" title="Resource Budget (<= 1 GB)">
     - **Rule**: Backend stack fits `<= 1 GB RAM`; zero external HTTP calls during turns.
     - **DoD**: Memory caps in `compose.yml`; catalog cached in RAM.
   </RequirementCard>
-  <RequirementCard id="NFR-06" title="QA & Versioning (>= 75% Core)" issues={[247, 249, 250, 251, 252, 253]} milestoneUrl="https://github.com/pallax03/WizardCardGame/milestone/5" milestoneLabel="M5">
-    - **Rule**: Bisectable Conventional Commits, Test Pyramid, ArchUnit hexagonal fitness functions, static analysis, `/api/v1`.
-    - **DoD**: CI enforces `>= 75%` coverage, linters, ArchUnit layer rules, and OpenAPI `/api/v1` parity.
+  <RequirementCard id="NFR-06" title="QA & API Versioning">
+    - **Rule**: Bisectable Conventional Commits, ArchUnit rules, static analysis, and versioned `/api/v1` + `/ws/v1` contracts.
+    - **DoD**: Enforced in CI.
   </RequirementCard>
-    </CardGrid>
+</CardGrid>
   </TabItem>
 
   <TabItem label="Constraints (IR)">
 
 <CardGrid>
-  <RequirementCard id="IR-01" title="Act I-II Stack">
+  <RequirementCard id="IR-01" title="Existing Stack">
     - **Rule**: Interoperate with the existing **JVM (Scala 3 + tuProlog)** engine, **Redis**, and **TypeScript / Next.js** client.
   </RequirementCard>
   <RequirementCard id="IR-02" title="SPE Mandates">
@@ -92,6 +97,6 @@ import RequirementCard from '../../components/RequirementCard.astro';
   <RequirementCard id="IR-03" title="Hosting Budget">
     - **Rule**: Single **1 GB RAM Azure Student VM** and free-tier services.
   </RequirementCard>
-    </CardGrid>
+</CardGrid>
   </TabItem>
 </Tabs>

@@ -14,7 +14,7 @@ const hasRefs = issues.length > 0 || Boolean(milestoneUrl);
 
 <article class="req-card" data-kind={kind}>
   <header class="req-card__header not-content">
-    <h4 class="req-card__title">{title}</h4>
+    <h2 class="req-card__title">{title}</h2>
     <span class="req-card__id">{id}</span>
   </header>
   <div class="req-card__body">
@@ -45,6 +45,7 @@ const hasRefs = issues.length > 0 || Boolean(milestoneUrl);
 <style>
   .req-card {
     --req-accent: var(--sl-color-blue);
+    --req-text: var(--sl-color-blue-high);
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -56,9 +57,11 @@ const hasRefs = issues.length > 0 || Boolean(milestoneUrl);
   }
   .req-card[data-kind='NFR'] {
     --req-accent: var(--sl-color-orange);
+    --req-text: var(--sl-color-orange-high);
   }
   .req-card[data-kind='IR'] {
     --req-accent: var(--sl-color-purple);
+    --req-text: var(--sl-color-purple-high);
   }
   .req-card__header {
     display: flex;
@@ -80,7 +83,7 @@ const hasRefs = issues.length > 0 || Boolean(milestoneUrl);
     font-family: var(--sl-font-mono);
     font-size: 0.78rem;
     font-weight: 700;
-    color: var(--req-accent);
+    color: var(--req-text);
   }
   .req-card__body {
     flex: 1;
@@ -102,10 +105,15 @@ const hasRefs = issues.length > 0 || Boolean(milestoneUrl);
     font-size: 0.78rem;
   }
   .req-card__refs a {
-    color: var(--req-accent);
+    color: var(--req-text);
     text-decoration: none;
   }
   .req-card__refs a:hover {
     text-decoration: underline;
+  }
+  .req-card__refs a:focus-visible {
+    outline: 2px solid var(--req-text);
+    outline-offset: 2px;
+    border-radius: 0.2rem;
   }
 </style>
