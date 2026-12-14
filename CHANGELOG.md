@@ -1,3 +1,9 @@
+## [2.2.0](https://github.com/pallax03/WizardCardGame/compare/v2.1.0...v2.2.0) (2026-12-14)
+
+### Features
+
+* **ui:** in-game chat bubbles, swipe dismiss, and persistent desktop chat ([#289](https://github.com/pallax03/WizardCardGame/issues/289)) ([3ee8c96](https://github.com/pallax03/WizardCardGame/commit/3ee8c9631b139b40b22c32d844bd03d65c55c474)), closes [#288](https://github.com/pallax03/WizardCardGame/issues/288)
+
 ## [2.1.0](https://github.com/pallax03/WizardCardGame/compare/v2.0.0...v2.1.0) (2026-12-11)
 
 ### Features
