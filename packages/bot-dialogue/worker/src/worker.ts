@@ -1,7 +1,12 @@
-import type { DialogueDirector } from "@wizard/bot-dialogue";
+import type { DialogueDirector, ObjectiveFact } from "@wizard/bot-dialogue";
 import { asPublicWizardEvent, parseServerEvent } from "@wizard/protocol";
 
-import { isHandledEvent, translateWizardEvent } from "./acl/index.ts";
+import {
+  isHandledEvent,
+  isStrikeSystemAction,
+  translateSystemEvent,
+  translateWizardEvent,
+} from "./acl/index.ts";
 import type { LobbyDirectory } from "./adapters/httpLobbyDirectory.ts";
 import type { DialogueStore } from "./adapters/redisDialogueStore.ts";
 import { extractPublicLobbyId, outboundChannelFor } from "./channels.ts";
@@ -34,6 +39,22 @@ export function createDialogueWorker(deps: DialogueWorkerDeps): {
   const logger = deps.logger ?? console;
   const queue = createKeyedQueue();
 
+  const reactAndPublish = async (
+    lobbyId: string,
+    fact: ObjectiveFact,
+  ): Promise<void> => {
+    const lobby = await deps.lobbyDirectory.getLobby(lobbyId);
+    if (!lobby) return;
+
+    const reply = await deps.director.react(fact, lobby);
+    if (!reply) return;
+
+    await deps.publish(
+      outboundChannelFor(lobbyId, reply),
+      JSON.stringify(reply),
+    );
+  };
+
   const processLobbyMessage = async (
     lobbyId: string,
     channel: string,
@@ -50,8 +71,23 @@ export function createDialogueWorker(deps: DialogueWorkerDeps): {
       }
 
       if (parsed.type === "system") {
-        if (CACHE_INVALIDATING_ACTIONS.has(parsed.action)) {
+        const isStrike = isStrikeSystemAction(parsed.action);
+        if (CACHE_INVALIDATING_ACTIONS.has(parsed.action) || isStrike) {
           deps.lobbyDirectory.invalidate(lobbyId);
+        }
+        if (parsed.action === "afk_replaced" || isStrike) {
+          const lobby = await deps.lobbyDirectory.getLobby(lobbyId);
+          if (!lobby) return;
+          const fact = translateSystemEvent(lobbyId, parsed, lobby);
+          if (!fact) return;
+
+          const reply = await deps.director.react(fact, lobby);
+          if (!reply) return;
+
+          await deps.publish(
+            outboundChannelFor(lobbyId, reply),
+            JSON.stringify(reply),
+          );
         }
         return;
       }
@@ -84,16 +120,10 @@ export function createDialogueWorker(deps: DialogueWorkerDeps): {
           await deps.store.resetForNewMatch(lobbyId);
           return;
         case "fact": {
-          const lobby = await deps.lobbyDirectory.getLobby(lobbyId);
-          if (!lobby) return;
-
-          const reply = await deps.director.react(action.fact, lobby);
-          if (!reply) return;
-
-          await deps.publish(
-            outboundChannelFor(lobbyId, reply),
-            JSON.stringify(reply),
-          );
+          await reactAndPublish(lobbyId, action.fact);
+          if (nextState === null) {
+            deps.lobbyDirectory.invalidate(lobbyId);
+          }
           return;
         }
       }

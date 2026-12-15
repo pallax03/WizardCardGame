@@ -9,6 +9,7 @@ import {
   type LobbyMemoryPort,
   type LobbyMemoryState,
   trickEndedFact,
+  trumpRevealedFact,
 } from "../src/index.ts";
 
 class InMemoryLobbyMemory implements LobbyMemoryPort {
@@ -49,6 +50,8 @@ const trickFact = (targetId = 0) =>
   trickEndedFact.create({
     lobbyId: "banana",
     actorId: 1,
+    round: 3,
+    winnerTricksWon: 1,
     winningCard: { type: "Wizard", id: 1 },
     winningCardIsTrump: false,
     target: {
@@ -192,6 +195,8 @@ describe("DialogueDirector", () => {
     const jesterFact = trickEndedFact.create({
       lobbyId: "banana",
       actorId: 1,
+      round: 1,
+      winnerTricksWon: 1,
       winningCard: { type: "Jester", id: 1 },
       winningCardIsTrump: false,
     })!;
@@ -258,5 +263,92 @@ describe("DialogueDirector", () => {
       round: 4,
       total_bids_so_far: 5,
     });
+  });
+
+  it("prefers more specific rules over earlier generic rules and tie-breaks randomly", async () => {
+    const genericRule = DialogueRuleSchema.parse({
+      id: "aaa-generic-trick",
+      factType: "TRICK_ENDED",
+      where: { "self.role": "ACTOR" },
+      lines: [{ lineId: "generic_1", tone: "Toxic", delivery: "public" }],
+    });
+    const specificRuleA = DialogueRuleSchema.parse({
+      id: "zzz-wizard-over-high-a",
+      factType: "TRICK_ENDED",
+      where: {
+        "self.role": "ACTOR",
+        "winningCard.type": "Wizard",
+        "target.card.rank": { $gte: 12 },
+      },
+      lines: [{ lineId: "specific_a", tone: "Toxic", delivery: "dm" }],
+    });
+    const specificRuleB = DialogueRuleSchema.parse({
+      id: "zzz-wizard-over-high-b",
+      factType: "TRICK_ENDED",
+      where: {
+        "self.role": "ACTOR",
+        "winningCard.type": "Wizard",
+        "target.card.rank": { $gte: 12 },
+      },
+      lines: [{ lineId: "specific_b", tone: "Toxic", delivery: "dm" }],
+    });
+
+    const directorFirst = createDialogueDirector({
+      catalog: {
+        getRules: async () => [genericRule, specificRuleA, specificRuleB],
+      },
+      memory: new InMemoryLobbyMemory(),
+      clock: () => 5_000,
+      random: () => 0.1,
+    });
+    const firstRes = await directorFirst.react(
+      trickFact(),
+      makeLobby(basePlayers),
+    );
+    expect(firstRes?.lineId).toBe("specific_a");
+
+    const directorSecond = createDialogueDirector({
+      catalog: {
+        getRules: async () => [genericRule, specificRuleA, specificRuleB],
+      },
+      memory: new InMemoryLobbyMemory(),
+      clock: () => 5_000,
+      random: () => 0.9,
+    });
+    const secondRes = await directorSecond.react(
+      trickFact(),
+      makeLobby(basePlayers),
+    );
+    expect(secondRes?.lineId).toBe("specific_b");
+  });
+
+  it("allows spectator bots to react to actor-less NO_TRUMP TRUMP_REVEALED facts", async () => {
+    const noTrumpRule = DialogueRuleSchema.parse({
+      id: "no-trump",
+      factType: "TRUMP_REVEALED",
+      where: { kind: "NO_TRUMP" },
+      lines: [{ lineId: "no_trump_1", tone: "Friendly", delivery: "public" }],
+    });
+    const director = createDialogueDirector({
+      catalog: { getRules: async () => [noTrumpRule] },
+      memory: new InMemoryLobbyMemory(),
+      clock: () => 3_000,
+      random: () => 0,
+    });
+
+    const result = await director.react(
+      trumpRevealedFact.create({
+        lobbyId: "banana",
+        round: 4,
+        kind: "NO_TRUMP",
+      })!,
+      makeLobby([
+        { id: 0, name: "Alex", difficulty: null, isOnline: true },
+        { id: 1, name: "Bot-1", difficulty: "Normal", botTone: "Friendly" },
+      ]),
+    );
+    expect(result?.lineId).toBe("no_trump_1");
+    expect(result?.destinationId).toBeUndefined();
+    expect(result?.params).toEqual({ bot_name: "Bot-1", round: 4 });
   });
 });

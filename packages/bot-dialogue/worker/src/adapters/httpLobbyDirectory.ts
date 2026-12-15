@@ -61,6 +61,7 @@ export function createHttpLobbyDirectory(opts: {
         const context: LobbyContext = {
           lobbyId: parsed.data.lobbyId,
           players: parsed.data.players,
+          maxStrikes: parsed.data.configuration?.maxStrikes,
         };
         cache.set(lobbyId, context);
         return context;

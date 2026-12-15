@@ -102,14 +102,32 @@ function pickMatchingLine(
   recentLineIds: readonly string[],
   random: Random,
 ): DialogueLine | null {
+  const candidates: Array<{
+    specificity: number;
+    toneLines: readonly DialogueLine[];
+  }> = [];
+
   for (const rule of rules) {
     if (!matchesRule(rule, fact, speaker.bot.id)) continue;
     const toneLines = rule.lines.filter((line) => line.tone === speaker.tone);
     if (toneLines.length > 0) {
-      return pickUnusedLine(toneLines, recentLineIds, random);
+      candidates.push({
+        specificity: Object.keys(rule.where).length,
+        toneLines,
+      });
     }
   }
-  return null;
+
+  if (candidates.length === 0) return null;
+
+  const maxSpecificity = candidates.reduce(
+    (max, item) => Math.max(max, item.specificity),
+    0,
+  );
+  const best = candidates.filter((item) => item.specificity === maxSpecificity);
+  const pickedRule =
+    best[Math.min(Math.floor(random() * best.length), best.length - 1)];
+  return pickUnusedLine(pickedRule.toneLines, recentLineIds, random);
 }
 
 function pickUnusedLine(

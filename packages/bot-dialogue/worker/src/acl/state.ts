@@ -15,6 +15,8 @@ export const MatchStateSchema = z.object({
     total: z.number().int().min(0),
     max: z.number().int(),
   }),
+  bidsByPlayer: z.record(z.string(), z.number().int().min(0)).default({}),
+  lastLeaderId: z.number().nullable().default(null),
   trick: z.object({
     winner: PlayedLeaderSchema.nullable(),
     overtaken: PlayedLeaderSchema.nullable(),
@@ -27,6 +29,8 @@ export function createMatchState(playerCount?: number): MatchState {
     ...(playerCount !== undefined ? { playerCount } : {}),
     trumpColor: null,
     bidding: { count: 0, total: 0, max: -1 },
+    bidsByPlayer: {},
+    lastLeaderId: null,
     trick: { winner: null, overtaken: null },
   };
 }

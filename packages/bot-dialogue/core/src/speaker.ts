@@ -33,7 +33,7 @@ export function selectActiveSpeakers(
     ordered.push(p);
   };
 
-  pushIfBot(byId.get(fact.actorId));
+  if (fact.actorId !== undefined) pushIfBot(byId.get(fact.actorId));
   const targetId = getFactTargetId(fact);
   if (targetId !== undefined) pushIfBot(byId.get(targetId));
   for (const player of lobby.players) pushIfBot(player);
@@ -60,6 +60,7 @@ export function resolveDmTarget(
 
   const targetId = getFactTargetId(fact) ?? fact.actorId;
   if (
+    targetId !== undefined &&
     targetId !== botId &&
     players.some((p) => p.id === targetId && isOnlineHuman(p))
   ) {

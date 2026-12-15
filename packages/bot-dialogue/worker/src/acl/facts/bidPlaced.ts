@@ -28,7 +28,11 @@ export const bidPlacedHandlers: EventHandlerMap = {
     });
 
     return {
-      nextState: { ...state, bidding: { count, total, max } },
+      nextState: {
+        ...state,
+        bidding: { count, total, max },
+        bidsByPlayer: { ...state.bidsByPlayer, [String(event.playerId)]: bid },
+      },
       action: fact ? { kind: "fact", fact } : { kind: "ignore" },
     };
   },

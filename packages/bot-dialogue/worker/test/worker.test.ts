@@ -95,7 +95,7 @@ describe("DialogueWorker", () => {
       JSON.stringify({
         type: "system",
         playerId: 0,
-        action: "strikes_updated",
+        action: "paused",
       }),
     );
     expect(invalidate).toHaveBeenCalledTimes(1);
@@ -219,5 +219,128 @@ describe("DialogueWorker", () => {
     ]);
 
     expect(published).toHaveLength(1);
+  });
+
+  it("reacts to afk_replaced, strikes_N (via refreshed lobby), and GameEnded", async () => {
+    const store = new InMemoryDialogueStore();
+    const published: Array<{ channel: string; payload: string }> = [];
+    const invalidate = vi.fn();
+    let currentLobby: LobbyContext = {
+      lobbyId: "banana",
+      maxStrikes: 3,
+      players: [
+        { id: 0, name: "Alex", difficulty: null, isOnline: true, strikes: 2 },
+        { id: 1, name: "Bot-1", difficulty: "Hard", botTone: "Toxic" },
+      ],
+    };
+
+    const worker = createDialogueWorker({
+      director: createDialogueDirector({
+        catalog: {
+          getRules: async () => [
+            DialogueRuleSchema.parse({
+              id: "strike-warn",
+              factType: "STRIKE_RECEIVED",
+              where: { isLastWarning: true },
+              lines: [
+                { lineId: "strike_2", tone: "Toxic", delivery: "public" },
+              ],
+            }),
+            DialogueRuleSchema.parse({
+              id: "afk-takeover",
+              factType: "AFK_REPLACED",
+              where: { "self.role": "ACTOR" },
+              lines: [{ lineId: "afk_1", tone: "Toxic", delivery: "public" }],
+            }),
+            DialogueRuleSchema.parse({
+              id: "game-over",
+              factType: "GAME_ENDED",
+              where: { isCloseGame: true },
+              lines: [{ lineId: "gg_1", tone: "Toxic", delivery: "public" }],
+            }),
+          ],
+        },
+        memory: store,
+        cooldownMs: 0,
+        clock: () => 5_000,
+        random: () => 0,
+      }),
+      store,
+      lobbyDirectory: {
+        getLobby: async () => currentLobby,
+        invalidate,
+      },
+      publish: async (channel, payload) => {
+        published.push({ channel, payload });
+      },
+    });
+
+    await worker.handleMessage(
+      "channel:banana",
+      JSON.stringify({
+        type: "system",
+        playerId: 0,
+        action: "strikes_2",
+      }),
+    );
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(published).toHaveLength(1);
+    expect(JSON.parse(published[0].payload)).toMatchObject({
+      lineId: "strike_2",
+      params: { strikes: 2, max_strikes: 3 },
+    });
+
+    currentLobby = {
+      lobbyId: "banana",
+      maxStrikes: 3,
+      players: [
+        {
+          id: 0,
+          name: "Alex",
+          difficulty: "Normal",
+          isAfkReplacement: true,
+          botTone: "Toxic",
+        },
+        { id: 1, name: "Bot-1", difficulty: "Hard", botTone: "Toxic" },
+        { id: 2, name: "Elena", difficulty: null, isOnline: true },
+      ],
+    };
+
+    await worker.handleMessage(
+      "channel:banana",
+      JSON.stringify({
+        type: "system",
+        playerId: 0,
+        action: "afk_replaced",
+      }),
+    );
+    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(published).toHaveLength(2);
+    expect(JSON.parse(published[1].payload)).toMatchObject({
+      playerId: 0,
+      lineId: "afk_1",
+    });
+
+    currentLobby = lobby;
+    await worker.handleMessage(
+      "channel:banana",
+      wrapEvent({
+        type: "LifecycleEvent",
+        action: "GameEnded",
+        fields: {
+          playersIds: [0, 1],
+          finalScores: {
+            "0": [{ round: 1, bid: 1, score: 30 }],
+            "1": [{ round: 1, bid: 0, score: 15 }],
+          },
+        },
+      }),
+    );
+    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(published).toHaveLength(3);
+    expect(JSON.parse(published[2].payload)).toMatchObject({
+      lineId: "gg_1",
+      params: { margin: 15 },
+    });
   });
 });
