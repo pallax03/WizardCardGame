@@ -19,15 +19,11 @@
     "build:node": "npm run build --workspaces --if-present",
     "format": "npm run format --workspaces --if-present && (cd wizardEngine && sbt --batch format)",
     "lint:ci": "actionlint -ignore 'create-github-app-token@v3'",
-    "dev": "npm run dev:db && npm run dev:infra && concurrently -n dialogue,app -c cyan,magenta \"npm run dev:dialogue\" \"npm run dev:app\"",
-    "dev:db": "supabase start -x edge-runtime,logflare,imgproxy,inbucket,vector,realtime,storage-api,mailpit",
-    "dev:db:stop": "supabase stop",
-    "dev:db:reset": "supabase db reset",
-    "dev:infra": "docker compose up -d --build redis wizard-engine wizard-bot-worker",
-    "dev:dialogue": "npm -w @wizard/bot-dialogue-worker run dev",
-    "dev:app": "npm -w @wizard/app run dev",
-    "prod": "docker compose --profile frontend up --build --force-recreate --remove-orphans",
-    "docker:clean": "docker compose --profile frontend down -v --remove-orphans"
+    "dev": "supabase start && docker compose up -d --build redis wizard-engine wizard-bot-worker && concurrently -n dialogue,app -c cyan,magenta \"npm -w @wizard/bot-dialogue-worker run dev\" \"npm -w @wizard/app run dev\"",
+    "dev:stop": "docker compose stop && supabase stop",
+    "dev:clean": "docker compose --profile frontend down -v --remove-orphans && supabase stop --no-backup",
+    "db:reset": "supabase db reset",
+    "db:sync": "supabase db dump --remote --data-only --schema bot_dialogue -f supabase/seeds/prod.local.sql && supabase db reset"
   },
   "commitlint": {
     "extends": [

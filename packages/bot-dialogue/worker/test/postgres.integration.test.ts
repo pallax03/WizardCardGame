@@ -75,6 +75,7 @@ describe("PostgresCatalog & bot_dialogue_ro (Testcontainers)", () => {
       await adminPool.query(sql);
     }
     await adminPool.query(seedSql);
+    await adminPool.query("TRUNCATE bot_dialogue.rules CASCADE;");
     await adminPool.query(FIXTURE_SQL);
 
     roPool = createPgPool(

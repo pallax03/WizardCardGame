@@ -38,5 +38,5 @@ out/
 wizardEngine/logs
 
 ### Bot Dialogue Local Overrides ###
-supabase/seed.local.sql
+supabase/seeds/*.local.sql
 supabase/.temp/
