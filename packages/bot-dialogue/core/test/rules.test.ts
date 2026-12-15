@@ -23,6 +23,8 @@ describe("matchesRule (sift)", () => {
     const fact = trickEndedFact.create({
       lobbyId: "banana",
       actorId: 1,
+      round: 1,
+      winnerTricksWon: 1,
       winningCard: { type: "Wizard", id: 1 },
       winningCardIsTrump: false,
       target: {

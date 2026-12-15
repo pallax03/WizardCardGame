@@ -11,6 +11,7 @@ export type Random = () => number;
 export type LobbyContext = {
   lobbyId: string;
   players: readonly LobbyPlayer[];
+  maxStrikes?: number;
 };
 
 export type LobbyMemoryState = {

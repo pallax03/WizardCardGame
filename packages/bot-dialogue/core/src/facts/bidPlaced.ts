@@ -11,6 +11,7 @@ export const BidPlacedFactSchema = z.object({
   isLastBidder: z.boolean(),
   bidRatio: z.number().min(0).max(1),
   isHighestBidSoFar: z.boolean(),
+  isZeroBid: z.boolean(),
   overbidDelta: z.number().int(),
 });
 export type BidPlacedFact = z.infer<typeof BidPlacedFactSchema>;
@@ -56,6 +57,7 @@ export const bidPlacedFact = {
       type: "BID_PLACED",
       ...input,
       bidRatio: input.bid / input.round,
+      isZeroBid: input.bid === 0,
       overbidDelta: input.totalBidsSoFar - input.round,
     });
     return parsed.success ? parsed.data : null;
