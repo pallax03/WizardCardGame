@@ -20,8 +20,10 @@ type RuleLineRow = {
   rule_id: string;
   fact_type: string;
   where_clause: unknown;
+  priority: number;
   line_id: string;
   tone: string;
+  intensity: number;
   delivery: string;
 };
 
@@ -30,8 +32,10 @@ const LOAD_ACTIVE_RULES_SQL = `
     r.id AS rule_id,
     r.fact_type,
     r.where_clause,
+    r.priority,
     l.id AS line_id,
     l.tone,
+    l.intensity,
     l.delivery
   FROM bot_dialogue.rules r
   JOIN bot_dialogue.lines l ON l.rule_id = r.id
@@ -83,7 +87,13 @@ function groupRowsToRules(
       id: string;
       factType: string;
       where: unknown;
-      lines: Array<{ lineId: string; tone: string; delivery: string }>;
+      priority: number;
+      lines: Array<{
+        lineId: string;
+        tone: string;
+        intensity: number;
+        delivery: string;
+      }>;
     }
   >();
 
@@ -94,6 +104,7 @@ function groupRowsToRules(
         id: row.rule_id,
         factType: row.fact_type,
         where: row.where_clause,
+        priority: row.priority,
         lines: [],
       };
       grouped.set(row.rule_id, entry);
@@ -101,6 +112,7 @@ function groupRowsToRules(
     entry.lines.push({
       lineId: row.line_id,
       tone: row.tone,
+      intensity: row.intensity,
       delivery: row.delivery,
     });
   }

@@ -8,6 +8,7 @@ import {
   type LobbyContext,
   type LobbyMemoryPort,
   type LobbyMemoryState,
+  roundEndedFact,
   trickEndedFact,
   trumpRevealedFact,
 } from "../src/index.ts";
@@ -350,5 +351,210 @@ describe("DialogueDirector", () => {
     expect(result?.lineId).toBe("no_trump_1");
     expect(result?.destinationId).toBeUndefined();
     expect(result?.params).toEqual({ bot_name: "Bot-1", round: 4 });
+  });
+
+  it("allows high-priority reactions to break through silence curve while suppressing chatter", async () => {
+    let now = 10_000;
+    const lowRule = DialogueRuleSchema.parse({
+      id: "low-bid",
+      factType: "BID_PLACED",
+      priority: 40,
+      where: { "self.role": { $ne: "ACTOR" } },
+      lines: [{ lineId: "low_bid_1", tone: "Toxic", delivery: "public" }],
+    });
+    const epicRule = DialogueRuleSchema.parse({
+      id: "epic-steal",
+      factType: "TRICK_ENDED",
+      priority: 95,
+      where: { "self.role": "ACTOR", "winningCard.type": "Wizard" },
+      lines: [{ lineId: "epic_steal_1", tone: "Toxic", delivery: "public" }],
+    });
+
+    const director = createDialogueDirector({
+      catalog: { getRules: async () => [lowRule, epicRule] },
+      memory: new InMemoryLobbyMemory(),
+      cooldownMs: 15_000,
+      clock: () => now,
+      random: () => 0.5,
+    });
+
+    const bid = bidPlacedFact.create({
+      lobbyId: "banana",
+      actorId: 0,
+      bid: 2,
+      round: 3,
+      totalBidsSoFar: 2,
+      isLastBidder: false,
+      isHighestBidSoFar: true,
+    })!;
+
+    expect((await director.react(bid, makeLobby(basePlayers)))?.lineId).toBe(
+      "low_bid_1",
+    );
+
+    now = 11_000;
+    expect(await director.react(bid, makeLobby(basePlayers))).toBeNull();
+    expect(
+      (await director.react(trickFact(), makeLobby(basePlayers)))?.lineId,
+    ).toBe("epic_steal_1");
+
+    now = 45_000;
+    expect((await director.react(bid, makeLobby(basePlayers)))?.lineId).toBe(
+      "low_bid_1",
+    );
+  });
+
+  it("rotates speakers via JustSpokePenalty on table-wide facts", async () => {
+    let now = 10_000;
+    const roundRule = DialogueRuleSchema.parse({
+      id: "round-end",
+      factType: "ROUND_ENDED",
+      priority: 80,
+      where: {},
+      lines: [{ lineId: "round_1", tone: "Friendly", delivery: "public" }],
+    });
+    const twoBots: LobbyPlayer[] = [
+      { id: 0, name: "Alex", difficulty: null, isOnline: true },
+      { id: 1, name: "Bot-1", difficulty: "Hard", botTone: "Friendly" },
+      { id: 2, name: "Bot-2", difficulty: "Hard", botTone: "Friendly" },
+    ];
+    const roundFact = roundEndedFact.create({
+      lobbyId: "banana",
+      round: 2,
+      actorId: 0,
+      topGain: 30,
+      worstLoss: 0,
+      bustedCount: 0,
+      hitCount: 3,
+      allHit: true,
+      allBusted: false,
+      leadChanged: false,
+      leaderId: 0,
+      leaderScore: 50,
+      leaderMargin: 20,
+    })!;
+
+    const director = createDialogueDirector({
+      catalog: { getRules: async () => [roundRule] },
+      memory: new InMemoryLobbyMemory(),
+      cooldownMs: 5_000,
+      clock: () => now,
+      random: () => 0.5,
+    });
+
+    const first = await director.react(roundFact, makeLobby(twoBots));
+    expect(first?.playerId).toBe(1);
+
+    now = 30_000;
+    const second = await director.react(roundFact, makeLobby(twoBots));
+    expect(second?.playerId).toBe(2);
+  });
+
+  it("accumulates tilt & grudge silently, escalates intensity, relieves on exact hit, and resets on rematch", async () => {
+    let now = 10_000;
+    const memory = new InMemoryLobbyMemory();
+    const stealVictimRule = DialogueRuleSchema.parse({
+      id: "victim-steal",
+      factType: "TRICK_ENDED",
+      priority: 60,
+      where: { "self.role": "TARGET", isSteal: true },
+      lines: [
+        {
+          lineId: "steal_calm",
+          tone: "Toxic",
+          intensity: 1,
+          delivery: "public",
+        },
+        {
+          lineId: "steal_mad",
+          tone: "Toxic",
+          intensity: 2,
+          delivery: "public",
+        },
+        {
+          lineId: "steal_fury",
+          tone: "Toxic",
+          intensity: 3,
+          delivery: "public",
+        },
+      ],
+    });
+    const nemesisRule = DialogueRuleSchema.parse({
+      id: "nemesis-steal",
+      factType: "TRICK_ENDED",
+      priority: 70,
+      where: {
+        "self.role": "TARGET",
+        isSteal: true,
+        "self.grudgeOnActor": { $gte: 2 },
+      },
+      lines: [
+        {
+          lineId: "nemesis_1",
+          tone: "Toxic",
+          intensity: 1,
+          delivery: "public",
+        },
+      ],
+    });
+    const director = createDialogueDirector({
+      catalog: { getRules: async () => [stealVictimRule, nemesisRule] },
+      memory,
+      cooldownMs: 15_000,
+      clock: () => now,
+      random: () => 0.5,
+    });
+
+    const stolenFromBot = trickEndedFact.create({
+      lobbyId: "banana",
+      actorId: 0,
+      round: 5,
+      winnerTricksWon: 1,
+      winningCard: { type: "Wizard", id: 1 },
+      winningCardIsTrump: false,
+      target: {
+        playerId: 1,
+        card: { type: "Standard", rank: 13, color: "Red" },
+        isTrump: false,
+      },
+    })!;
+
+    // First steal succeeds at intensity 2 (tilt became 1), triggers silence curve.
+    const first = await director.react(stolenFromBot, makeLobby(basePlayers));
+    expect(first?.lineId).toBe("steal_mad");
+
+    // Second steal happens 1s later: suppressed by silence curve, but tilt (2) & grudge (2) persist!
+    now = 11_000;
+    expect(
+      await director.react(stolenFromBot, makeLobby(basePlayers)),
+    ).toBeNull();
+    expect((await memory.get("banana")).botTilt?.["1"]).toBe(2);
+    expect((await memory.get("banana")).botGrudge?.["1"]?.["0"]).toBe(2);
+
+    // Third steal after silence decays: nemesis rule (priority 95) fires with grudge_count = 3.
+    now = 60_000;
+    const third = await director.react(stolenFromBot, makeLobby(basePlayers));
+    expect(third?.lineId).toBe("nemesis_1");
+    expect(third?.params.grudge_count).toBe(3);
+
+    // Bot hits exact bid: tilt decreases by 1.
+    const exactHit = trickEndedFact.create({
+      lobbyId: "banana",
+      actorId: 1,
+      round: 5,
+      winnerBid: 2,
+      winnerTricksWon: 2,
+      winningCard: { type: "Standard", rank: 10, color: "Blue" },
+      winningCardIsTrump: false,
+    })!;
+    await director.react(exactHit, makeLobby(basePlayers));
+    expect((await memory.get("banana")).botTilt?.["1"]).toBe(2);
+
+    // Rematch clears tilt/grudge while keeping recentLineIds.
+    await memory.resetForNewMatch("banana");
+    const afterReset = await memory.get("banana");
+    expect(afterReset.botTilt).toBeUndefined();
+    expect(afterReset.botGrudge).toBeUndefined();
+    expect(afterReset.recentLineIds).toEqual(["steal_mad", "nemesis_1"]);
   });
 });

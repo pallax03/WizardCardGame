@@ -16,6 +16,9 @@ export type LobbyContext = {
 
 export type LobbyMemoryState = {
   lastSpokenAt?: number;
+  lastSpokenByBot?: Record<string, number>;
+  botTilt?: Record<string, number>;
+  botGrudge?: Record<string, Record<string, number>>;
   recentLineIds: readonly string[];
 };
 
