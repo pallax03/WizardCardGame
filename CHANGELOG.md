@@ -1,3 +1,9 @@
+## [2.3.0](https://github.com/pallax03/WizardCardGame/compare/v2.2.0...v2.3.0) (2026-12-15)
+
+### Features
+
+* **dialogue:** add gameplay and system facts with rule specificity ([#291](https://github.com/pallax03/WizardCardGame/issues/291)) ([89dc686](https://github.com/pallax03/WizardCardGame/commit/89dc68613c841de081c054fbb88686e471daed90)), closes [#290](https://github.com/pallax03/WizardCardGame/issues/290)
+
 ## [2.2.0](https://github.com/pallax03/WizardCardGame/compare/v2.1.0...v2.2.0) (2026-12-14)
 
 ### Features
