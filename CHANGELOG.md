@@ -1,3 +1,9 @@
+## [2.4.0](https://github.com/pallax03/WizardCardGame/compare/v2.3.0...v2.4.0) (2026-12-15)
+
+### Features
+
+* **dialogue:** add silence curve pacing, tilt/grudge escalation, and auto-UUID lines ([#292](https://github.com/pallax03/WizardCardGame/issues/292)) ([#293](https://github.com/pallax03/WizardCardGame/issues/293)) ([b5f15fd](https://github.com/pallax03/WizardCardGame/commit/b5f15fd236dde4dc5e2bcaa54245aa573f228d9e))
+
 ## [2.3.0](https://github.com/pallax03/WizardCardGame/compare/v2.2.0...v2.3.0) (2026-12-15)
 
 ### Features
