@@ -55,6 +55,9 @@ export const trickEndedHandlers: EventHandlerMap = {
     const fact = trickEndedFact.create({
       lobbyId,
       actorId: event.playerId,
+      round: state.round ?? 1,
+      winnerBid: state.bidsByPlayer[String(event.playerId)],
+      winnerTricksWon: event.fields.tricksWon,
       winningCard: winner.card,
       winningCardIsTrump: isTrumpCard(winner.card, state.trumpColor),
       ...(target ? { target } : {}),
