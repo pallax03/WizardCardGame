@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
@@ -18,14 +18,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../../../..");
 
 const FIXTURE_SQL = `
-  INSERT INTO bot_dialogue.rules (id, fact_type, where_clause) VALUES
-    ('rule-bid', 'BID_PLACED', '{"bid": {"$gte": 2}}'::jsonb),
-    ('rule-trick', 'TRICK_ENDED', '{"isSteal": true}'::jsonb);
+  INSERT INTO bot_dialogue.rules (id, fact_type, where_clause, priority) VALUES
+    ('rule-bid', 'BID_PLACED', '{"bid": {"$gte": 2}}'::jsonb, 40),
+    ('rule-trick', 'TRICK_ENDED', '{"isSteal": true}'::jsonb, 85);
 
-  INSERT INTO bot_dialogue.lines (id, rule_id, tone, delivery) VALUES
-    ('line_bid_1', 'rule-bid', 'Friendly', 'public'),
-    ('line_bid_2', 'rule-bid', 'Toxic', 'public'),
-    ('line_trick_1', 'rule-trick', 'Toxic', 'dm');
+  INSERT INTO bot_dialogue.lines (id, rule_id, tone, intensity, delivery) VALUES
+    ('line_bid_1', 'rule-bid', 'Friendly', 1, 'public'),
+    ('line_bid_2', 'rule-bid', 'Toxic', 2, 'public'),
+    ('line_trick_1', 'rule-trick', 'Toxic', 3, 'dm');
 
   INSERT INTO bot_dialogue.line_translations (line_id, lang, template) VALUES
     ('line_bid_1', 'it', 'it:{actor}:{bid}'),
@@ -61,19 +61,19 @@ describe("PostgresCatalog & bot_dialogue_ro (Testcontainers)", () => {
       max: 2,
     });
 
-    const migrationSql = await readFile(
-      path.join(
-        repoRoot,
-        "supabase/migrations/20260410000000_init_bot_dialogue.sql",
-      ),
-      "utf8",
-    );
+    const migrationsDir = path.join(repoRoot, "supabase/migrations");
+    const migrationFiles = (await readdir(migrationsDir))
+      .filter((name) => name.endsWith(".sql"))
+      .sort();
     const seedSql = await readFile(
       path.join(repoRoot, "supabase/seed.sql"),
       "utf8",
     );
 
-    await adminPool.query(migrationSql);
+    for (const file of migrationFiles) {
+      const sql = await readFile(path.join(migrationsDir, file), "utf8");
+      await adminPool.query(sql);
+    }
     await adminPool.query(seedSql);
     await adminPool.query(FIXTURE_SQL);
 
@@ -93,6 +93,23 @@ describe("PostgresCatalog & bot_dialogue_ro (Testcontainers)", () => {
 
     expect(rules).toHaveLength(2);
     expect(rules.flatMap((r) => r.lines)).toHaveLength(3);
+    const trickRule = rules.find((r) => r.id === "rule-trick");
+    expect(trickRule?.priority).toBe(85);
+    expect(trickRule?.lines[0]).toMatchObject({
+      lineId: "line_trick_1",
+      intensity: 3,
+      delivery: "dm",
+    });
+
+    const { rows: autoRows } = await adminPool.query<{ id: string }>(
+      "INSERT INTO bot_dialogue.lines (rule_id, tone, intensity, delivery) VALUES ('rule-bid', 'Friendly', 1, 'public') RETURNING id",
+    );
+    expect(autoRows[0]?.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+    await adminPool.query("DELETE FROM bot_dialogue.lines WHERE id = $1", [
+      autoRows[0]?.id,
+    ]);
 
     const { rows } = await roPool.query<{
       line_id: string;

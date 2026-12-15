@@ -16,6 +16,9 @@ export function dialogueKey(lobbyId: string): string {
 
 const LobbyMemoryStateSchema = z.object({
   lastSpokenAt: z.number().optional(),
+  lastSpokenByBot: z.record(z.string(), z.number()).optional(),
+  botTilt: z.record(z.string(), z.number()).optional(),
+  botGrudge: z.record(z.string(), z.record(z.string(), z.number())).optional(),
   recentLineIds: z.array(z.string()),
 });
 
@@ -53,6 +56,11 @@ export function createRedisDialogueStore(
       ...(state.lastSpokenAt !== undefined
         ? { lastSpokenAt: state.lastSpokenAt }
         : {}),
+      ...(state.lastSpokenByBot !== undefined
+        ? { lastSpokenByBot: state.lastSpokenByBot }
+        : {}),
+      ...(state.botTilt !== undefined ? { botTilt: state.botTilt } : {}),
+      ...(state.botGrudge !== undefined ? { botGrudge: state.botGrudge } : {}),
       recentLineIds: [...state.recentLineIds],
     };
     await redis.hset(key, "memory", JSON.stringify(payload));

@@ -39,6 +39,17 @@ describe("RedisDialogueStore & DialogueWorker (Testcontainers)", () => {
     const store = createRedisDialogueStore(cmdClient);
     await store.save("lobby-ttl", {
       lastSpokenAt: 12_345,
+      lastSpokenByBot: { "1": 12_345 },
+      botTilt: { "1": 2 },
+      botGrudge: { "1": { "0": 3 } },
+      recentLineIds: ["line_1", "line_2"],
+    });
+
+    expect(await store.get("lobby-ttl")).toEqual({
+      lastSpokenAt: 12_345,
+      lastSpokenByBot: { "1": 12_345 },
+      botTilt: { "1": 2 },
+      botGrudge: { "1": { "0": 3 } },
       recentLineIds: ["line_1", "line_2"],
     });
 

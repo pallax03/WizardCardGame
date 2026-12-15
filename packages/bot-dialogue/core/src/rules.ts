@@ -17,6 +17,7 @@ export type ActiveTone = z.infer<typeof ActiveToneSchema>;
 export const DialogueLineSchema = z.object({
   lineId: z.string().min(1),
   tone: ActiveToneSchema,
+  intensity: z.number().int().min(1).max(3).default(1),
   delivery: DeliverySchema.default("public"),
 });
 export type DialogueLine = z.infer<typeof DialogueLineSchema>;
@@ -28,9 +29,15 @@ export const DialogueRuleSchema = z.object({
   id: z.string().min(1),
   factType: ObjectiveFactTypeSchema,
   where: z.record(z.string(), z.unknown()).default({}),
+  priority: z.number().int().min(1).max(100).default(50),
   lines: z.array(DialogueLineSchema).min(1),
 });
 export type DialogueRule = z.infer<typeof DialogueRuleSchema>;
+
+export type BotEmotionSnapshot = {
+  tilt: number;
+  grudgeOnActor: number;
+};
 
 const compiledPredicates = new WeakMap<
   DialogueRule,
@@ -51,10 +58,15 @@ export function matchesRule(
   rule: DialogueRule,
   fact: ObjectiveFact,
   botId: number,
+  emotion?: BotEmotionSnapshot,
 ): boolean {
   if (rule.factType !== fact.type) return false;
   return getPredicate(rule)({
     ...fact,
-    self: { role: resolveBotRole(fact, botId) },
+    self: {
+      role: resolveBotRole(fact, botId),
+      tilt: emotion?.tilt ?? 0,
+      grudgeOnActor: emotion?.grudgeOnActor ?? 0,
+    },
   });
 }
