@@ -1,285 +1,131 @@
-import { CardSchema } from "@wizard/protocol";
+import type { LobbyPlayer } from "@wizard/protocol";
 import { describe, expect, it } from "vitest";
 
 import {
-  afkReplacedFact,
-  bidPlacedFact,
   extractFactParams,
-  gameEndedFact,
-  roundEndedFact,
-  strikeReceivedFact,
-  trickEndedFact,
-  trumpRevealedFact,
+  getFactTargetId,
+  isBuzzerRuinTarget,
+  isHighCardTarget,
+  type ObjectiveFact,
+  resolveBotRole,
 } from "../src/index.ts";
 
-describe("ObjectiveFact invariants", () => {
-  it("validates CardSchema shapes", () => {
-    expect(CardSchema.safeParse({ type: "Wizard", id: 1 }).success).toBe(true);
-    expect(CardSchema.safeParse({ type: "Standard", rank: 13 }).success).toBe(
-      false,
-    );
+const players: LobbyPlayer[] = [
+  { id: 0, name: "Alex", difficulty: null, isOnline: true },
+  { id: 1, name: "Bot-1", difficulty: "Hard", botTone: "Friendly" },
+  { id: 2, name: "Bot-2", difficulty: "Dumb", botTone: "Toxic" },
+];
+const bot1 = players[1];
+
+describe("ObjectiveFact helpers and parameter extraction", () => {
+  it("resolves bot perspective roles (ACTOR, TARGET, SPECTATOR)", () => {
+    const trick: ObjectiveFact = {
+      type: "TRICK_ENDED",
+      actorId: 1,
+      round: 3,
+      winnerTricksWon: 1,
+      winningCard: { type: "Wizard", id: 1 },
+      winningCardIsTrump: false,
+      wonOnLastCard: false,
+      othersStillNeedTricks: false,
+      otherBustedCount: 0,
+      target: {
+        playerId: 2,
+        card: { type: "Standard", rank: 13, color: "Red" },
+        isTrump: false,
+      },
+    };
+    expect(resolveBotRole(trick, 1)).toBe("ACTOR");
+    expect(resolveBotRole(trick, 2)).toBe("TARGET");
+    expect(resolveBotRole(trick, 99)).toBe("SPECTATOR");
+    expect(getFactTargetId(trick)).toBe(2);
   });
 
-  it("rejects BID_PLACED when bid exceeds round or totalBidsSoFar and tracks isZeroBid", () => {
-    expect(
-      bidPlacedFact.create({
-        lobbyId: "banana",
-        actorId: 0,
-        bid: 3,
-        round: 2,
-        totalBidsSoFar: 3,
-        isLastBidder: false,
-        isHighestBidSoFar: true,
-      }),
-    ).toBeNull();
-
-    expect(
-      bidPlacedFact.create({
-        lobbyId: "banana",
-        actorId: 0,
-        bid: 2,
-        round: 3,
-        totalBidsSoFar: 1,
-        isLastBidder: false,
-        isHighestBidSoFar: true,
-      }),
-    ).toBeNull();
-
-    const zeroBid = bidPlacedFact.create({
-      lobbyId: "banana",
-      actorId: 0,
-      bid: 0,
+  it("extracts BID_PLACED params including forbidden_bid and overbid_delta", () => {
+    const bid: ObjectiveFact = {
+      type: "BID_PLACED",
+      actorId: 2,
+      bid: 3,
       round: 4,
-      totalBidsSoFar: 2,
-      isLastBidder: false,
-      isHighestBidSoFar: false,
+      bidsBefore: 4,
+      totalBidsSoFar: 7,
+      forbiddenBid: 0,
+      isLastBidder: true,
+      isHighestBidSoFar: true,
+      bidsByPlayer: { "0": 1, "1": 0, "2": 3 },
+    };
+    expect(extractFactParams(bid, bot1, players)).toEqual({
+      bot_name: "Bot-1",
+      actor: "Bot-2",
+      bid: 3,
+      round: 4,
+      total_bids_so_far: 7,
+      overbid_delta: 3,
+      forbidden_bid: 0,
     });
-    expect(zeroBid?.isZeroBid).toBe(true);
   });
 
-  it("validates TRICK_ENDED and computes bust/hit/allJesters flags and params", () => {
-    expect(
-      trickEndedFact.create({
-        lobbyId: "banana",
-        actorId: 1,
-        round: 2,
-        winnerTricksWon: 1,
-        winningCard: { type: "Wizard", id: 1 },
-        winningCardIsTrump: false,
-        target: {
-          playerId: 1,
-          card: { type: "Standard", rank: 13, color: "Red" },
-          isTrump: false,
-        },
-      }),
-    ).toBeNull();
+  it("extracts CARD_PLAYED and TRICK_ENDED params with target card details", () => {
+    const played: ObjectiveFact = {
+      type: "CARD_PLAYED",
+      actorId: 1,
+      round: 4,
+      trickNumber: 2,
+      isLastCard: false,
+      card: { type: "Wizard", id: 2 },
+      isWinningCard: true,
+      wizardCount: 1,
+      actorWizardsWon: 2,
+      actorBid: 2,
+      actorTricksWon: 1,
+      target: {
+        playerId: 0,
+        card: { type: "Standard", rank: 12, color: "Red" },
+        isTrump: false,
+      },
+    };
+    expect(extractFactParams(played, bot1, players)).toMatchObject({
+      round: 4,
+      target: "Alex",
+      winning_card_kind: "WIZARD",
+      target_card_rank: 12,
+      target_card_color: "Red",
+      winner_wizards_won: 2,
+    });
 
-    const busted = trickEndedFact.create({
-      lobbyId: "banana",
+    const trick: ObjectiveFact = {
+      type: "TRICK_ENDED",
       actorId: 0,
       round: 3,
       winnerBid: 1,
       winnerTricksWon: 2,
-      winningCard: { type: "Jester", id: 1 },
-      winningCardIsTrump: false,
-    });
-    expect(busted).toMatchObject({
-      winnerJustBusted: true,
-      winnerHitBid: false,
-      allJesters: true,
-    });
-
-    const params = extractFactParams(busted!, { id: 1, name: "Bot-1" }, [
-      { id: 0, name: "Alex" },
-      { id: 1, name: "Bot-1" },
-    ]);
-    expect(params).toMatchObject({
+      winningCard: { type: "Standard", rank: 11, color: "Blue" },
+      winningCardIsTrump: true,
+      wonOnLastCard: true,
+      othersStillNeedTricks: true,
+      otherBustedCount: 0,
+    };
+    expect(extractFactParams(trick, bot1, players)).toMatchObject({
+      actor: "Alex",
       round: 3,
       winner_bid: 1,
       winner_tricks_won: 2,
-    });
-
-    const hit = trickEndedFact.create({
-      lobbyId: "banana",
-      actorId: 0,
-      round: 3,
-      winnerBid: 2,
-      winnerTricksWon: 2,
-      winningCard: { type: "Standard", rank: 10, color: "Blue" },
-      winningCardIsTrump: true,
-    });
-    expect(hit).toMatchObject({
-      winnerJustBusted: false,
-      winnerHitBid: true,
-      allJesters: false,
+      winning_card_rank: 11,
+      winning_card_color: "Blue",
     });
   });
 
-  it("extracts overbid_delta in BID_PLACED params", () => {
-    const fact = bidPlacedFact.create({
-      lobbyId: "banana",
-      actorId: 0,
-      bid: 2,
-      round: 2,
-      totalBidsSoFar: 4,
-      isLastBidder: true,
-      isHighestBidSoFar: true,
-    });
-    expect(fact).not.toBeNull();
-    const params = extractFactParams(fact!, { id: 0, name: "Bot-1" }, [
-      { id: 0, name: "Bot-1" },
-    ]);
-    expect(params.overbid_delta).toBe(2);
-  });
-
-  it("validates TRUMP_REVEALED for WIZARD_CHOSEN and NO_TRUMP", () => {
-    expect(
-      trumpRevealedFact.create({
-        lobbyId: "banana",
-        round: 2,
-        kind: "WIZARD_CHOSEN",
-      }),
-    ).toBeNull();
-
-    const noTrump = trumpRevealedFact.create({
-      lobbyId: "banana",
-      round: 3,
-      kind: "NO_TRUMP",
-    });
-    expect(noTrump).not.toBeNull();
-    const noTrumpParams = extractFactParams(
-      noTrump!,
-      { id: 1, name: "Bot-1" },
-      [{ id: 1, name: "Bot-1" }],
-    );
-    expect(noTrumpParams).toEqual({ bot_name: "Bot-1", round: 3 });
-
-    const chosen = trumpRevealedFact.create({
-      lobbyId: "banana",
-      round: 3,
-      kind: "WIZARD_CHOSEN",
-      actorId: 0,
-      color: "Red",
-    });
-    expect(
-      extractFactParams(chosen!, { id: 1, name: "Bot-1" }, [
-        { id: 0, name: "Alex" },
-        { id: 1, name: "Bot-1" },
-      ]),
-    ).toMatchObject({
-      actor: "Alex",
-      round: 3,
-      trump_color: "Red",
-    });
-  });
-
-  it("validates ROUND_ENDED and GAME_ENDED invariants and params", () => {
-    expect(
-      roundEndedFact.create({
-        lobbyId: "banana",
-        round: 2,
-        actorId: 0,
-        targetId: 0,
-        topGain: 30,
-        worstLoss: -10,
-        bustedCount: 1,
-        hitCount: 1,
-        allHit: false,
-        allBusted: false,
-        leadChanged: true,
-        leaderId: 0,
-        leaderScore: 50,
-        leaderMargin: 20,
-      }),
-    ).toBeNull();
-
-    const roundFact = roundEndedFact.create({
-      lobbyId: "banana",
-      round: 2,
-      actorId: 0,
-      targetId: 1,
-      topGain: 30,
-      worstLoss: -20,
-      bustedCount: 1,
-      hitCount: 1,
-      allHit: false,
-      allBusted: false,
-      leadChanged: true,
-      leaderId: 0,
-      leaderScore: 60,
-      leaderMargin: 30,
-    });
-    expect(
-      extractFactParams(roundFact!, { id: 1, name: "Bot-1" }, [
-        { id: 0, name: "Alex" },
-        { id: 1, name: "Bot-1" },
-      ]),
-    ).toMatchObject({
-      round: 2,
-      actor: "Alex",
-      target: "Bot-1",
-      top_gain: 30,
-      worst_loss: -20,
-      leader: "Alex",
-      leader_score: 60,
-      leader_margin: 30,
-    });
-
-    const closeGame = gameEndedFact.create({
-      lobbyId: "banana",
-      actorId: 0,
-      targetId: 1,
-      winnerScore: 120,
-      secondScore: 110,
-      lastScore: 40,
-      margin: 10,
-    });
-    expect(closeGame).toMatchObject({
-      isCloseGame: true,
-      isLandslide: false,
-      isTie: false,
-    });
-    expect(
-      extractFactParams(closeGame!, { id: 1, name: "Bot-1" }, [
-        { id: 0, name: "Alex" },
-        { id: 1, name: "Bot-1" },
-      ]),
-    ).toMatchObject({
-      actor: "Alex",
-      target: "Bot-1",
-      winner_score: 120,
-      margin: 10,
-    });
-  });
-
-  it("validates AFK_REPLACED and STRIKE_RECEIVED facts", () => {
-    const afk = afkReplacedFact.create({ lobbyId: "banana", actorId: 2 });
-    expect(afk).toEqual({
-      type: "AFK_REPLACED",
-      lobbyId: "banana",
-      actorId: 2,
-    });
-
-    expect(
-      strikeReceivedFact.create({ lobbyId: "banana", actorId: 0, strikes: 0 }),
-    ).toBeNull();
-
-    const strike = strikeReceivedFact.create({
-      lobbyId: "banana",
-      actorId: 0,
-      strikes: 2,
-      maxStrikes: 3,
-    });
-    expect(strike?.isLastWarning).toBe(true);
-    expect(
-      extractFactParams(strike!, { id: 1, name: "Bot-1" }, [
-        { id: 0, name: "Alex" },
-        { id: 1, name: "Bot-1" },
-      ]),
-    ).toMatchObject({
-      actor: "Alex",
-      strikes: 2,
-      max_strikes: 3,
-    });
+  it("evaluates shared high-card and buzzer-ruin predicates", () => {
+    const target = {
+      playerId: 1,
+      card: { type: "Standard" as const, rank: 12, color: "Red" as const },
+      isTrump: false,
+      bid: 1,
+      tricksWon: 0,
+    };
+    expect(isHighCardTarget(1, target)).toBe(false);
+    expect(isHighCardTarget(2, target)).toBe(true);
+    expect(isBuzzerRuinTarget(3, true, true, target)).toBe(true);
+    expect(isBuzzerRuinTarget(3, false, true, target)).toBe(false);
   });
 });

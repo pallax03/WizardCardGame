@@ -1,6 +1,7 @@
 import {
   createDialogueDirector,
-  DialogueRuleSchema,
+  defineScenario,
+  DialogueLineSchema,
   type LobbyContext,
 } from "@wizard/bot-dialogue";
 import { Redis } from "ioredis";
@@ -39,7 +40,8 @@ describe("RedisDialogueStore & DialogueWorker (Testcontainers)", () => {
     const store = createRedisDialogueStore(cmdClient);
     await store.save("lobby-ttl", {
       lastSpokenAt: 12_345,
-      lastSpokenByBot: { "1": 12_345 },
+      lastSpeakerBotId: 1,
+      tricksSinceLastSpoke: 2,
       botTilt: { "1": 2 },
       botGrudge: { "1": { "0": 3 } },
       recentLineIds: ["line_1", "line_2"],
@@ -47,7 +49,8 @@ describe("RedisDialogueStore & DialogueWorker (Testcontainers)", () => {
 
     expect(await store.get("lobby-ttl")).toEqual({
       lastSpokenAt: 12_345,
-      lastSpokenByBot: { "1": 12_345 },
+      lastSpeakerBotId: 1,
+      tricksSinceLastSpoke: 2,
       botTilt: { "1": 2 },
       botGrudge: { "1": { "0": 3 } },
       recentLineIds: ["line_1", "line_2"],
@@ -73,23 +76,26 @@ describe("RedisDialogueStore & DialogueWorker (Testcontainers)", () => {
       ],
     };
 
+    const highBidScenario = defineScenario({
+      id: "high-bid",
+      factType: "BID_PLACED",
+      tier: "NOTABLE",
+      voice: "NOT_ACTOR",
+      match: (f) => f.bid >= 3,
+    });
+
     const makeWorker = () => {
       const store = createRedisDialogueStore(cmdClient);
       return createDialogueWorker({
         director: createDialogueDirector({
+          scenarios: [highBidScenario],
           catalog: {
-            getRules: async () => [
-              DialogueRuleSchema.parse({
-                id: "high-bid",
-                factType: "BID_PLACED",
-                where: { "self.role": { $ne: "ACTOR" }, bid: { $gte: 3 } },
-                lines: [
-                  {
-                    lineId: "high_bid_friendly_1",
-                    tone: "Friendly",
-                    delivery: "public",
-                  },
-                ],
+            getLines: async () => [
+              DialogueLineSchema.parse({
+                lineId: "high_bid_friendly_1",
+                scenarioId: "high-bid",
+                tone: "Friendly",
+                delivery: "public",
               }),
             ],
           },

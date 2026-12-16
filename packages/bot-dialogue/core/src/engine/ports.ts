@@ -1,6 +1,6 @@
 import type { LobbyPlayer } from "@wizard/protocol";
 
-import type { DialogueRule } from "./rules.ts";
+import type { DialogueLine } from "../scenarios/types.ts";
 
 /** Injectable time source (epoch ms) for deterministic tests. */
 export type Clock = () => number;
@@ -16,15 +16,16 @@ export type LobbyContext = {
 
 export type LobbyMemoryState = {
   lastSpokenAt?: number;
-  lastSpokenByBot?: Record<string, number>;
+  lastSpeakerBotId?: number;
+  tricksSinceLastSpoke?: number;
   botTilt?: Record<string, number>;
   botGrudge?: Record<string, Record<string, number>>;
   recentLineIds: readonly string[];
 };
 
-/** Read-only port for loading dialogue rules (local JSON in MVP, Supabase in #202). */
+/** Read-only port for loading active dialogue lines from PostgreSQL. */
 export interface DialogueCatalogPort {
-  getRules(): Promise<readonly DialogueRule[]>;
+  getLines(): Promise<readonly DialogueLine[]>;
 }
 
 /** Ephemeral per-lobby memory port (in-memory in tests, Redis `dialogue:*` in worker). */

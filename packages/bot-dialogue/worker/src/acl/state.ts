@@ -16,13 +16,26 @@ export const MatchStateSchema = z.object({
     max: z.number().int(),
   }),
   bidsByPlayer: z.record(z.string(), z.number().int().min(0)).default({}),
-  lastLeaderId: z.number().nullable().default(null),
+  tricksWonByPlayer: z.record(z.string(), z.number().int().min(0)).default({}),
+  wizardsWonByPlayer: z.record(z.string(), z.number().int().min(0)).default({}),
+  tricksCompletedInRound: z.number().int().min(0).default(0),
   trick: z.object({
     winner: PlayedLeaderSchema.nullable(),
     overtaken: PlayedLeaderSchema.nullable(),
+    cardsPlayed: z.number().int().min(0).default(0),
+    wizardsInTrick: z.number().int().min(0).default(0),
+    overtookAtCard: z.number().int().min(0).nullable().default(null),
   }),
 });
 export type MatchState = z.infer<typeof MatchStateSchema>;
+
+export const EMPTY_TRICK: MatchState["trick"] = {
+  winner: null,
+  overtaken: null,
+  cardsPlayed: 0,
+  wizardsInTrick: 0,
+  overtookAtCard: null,
+};
 
 export function createMatchState(playerCount?: number): MatchState {
   return {
@@ -30,7 +43,9 @@ export function createMatchState(playerCount?: number): MatchState {
     trumpColor: null,
     bidding: { count: 0, total: 0, max: -1 },
     bidsByPlayer: {},
-    lastLeaderId: null,
-    trick: { winner: null, overtaken: null },
+    tricksWonByPlayer: {},
+    wizardsWonByPlayer: {},
+    tricksCompletedInRound: 0,
+    trick: { ...EMPTY_TRICK },
   };
 }

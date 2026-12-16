@@ -1,8 +1,8 @@
 import type { BotTone, LobbyPlayer } from "@wizard/protocol";
 
-import { getFactTargetId, type ObjectiveFact } from "./facts/index.ts";
+import { getFactTargetId, type ObjectiveFact } from "../facts/index.ts";
+import type { ActiveTone, DialogueLine } from "../scenarios/types.ts";
 import type { LobbyContext } from "./ports.ts";
-import type { ActiveTone, DialogueLine } from "./rules.ts";
 
 export type Speaker = {
   bot: LobbyPlayer;

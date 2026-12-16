@@ -7,31 +7,25 @@ import {
 } from "../src/adapters/postgresCatalog.ts";
 
 describe("PostgresCatalogAdapter", () => {
-  it("returns empty rules when no db client is configured", async () => {
+  it("returns empty lines when no db client is configured", async () => {
     const catalog = createPostgresCatalog();
-    expect(await catalog.getRules()).toEqual([]);
+    expect(await catalog.getLines()).toEqual([]);
   });
 
-  it("groups joined SQL rows into DialogueRule objects and caches until reloadIntervalMs", async () => {
+  it("loads active lines with scenario_ids and caches until reloadIntervalMs", async () => {
     let now = 1_000;
     const query = vi.fn<PgQueryClient["query"]>().mockResolvedValue({
       rows: [
         {
-          rule_id: "high-bid",
-          fact_type: "BID_PLACED",
-          where_clause: { bid: { $gte: 3 } },
-          priority: 65,
           line_id: "high_bid_friendly_1",
+          scenario_id: "ep-kamikaze-bid",
           tone: "Friendly",
           intensity: 1,
           delivery: "public",
         },
         {
-          rule_id: "high-bid",
-          fact_type: "BID_PLACED",
-          where_clause: { bid: { $gte: 3 } },
-          priority: 65,
-          line_id: "high_bid_toxic_1",
+          line_id: "shared_snipe_toxic_1",
+          scenario_id: "ep-king-sniped-bot",
           tone: "Toxic",
           intensity: 2,
           delivery: "dm",
@@ -45,40 +39,34 @@ describe("PostgresCatalogAdapter", () => {
       clock: () => now,
     });
 
-    const first = await catalog.getRules();
-    expect(first).toHaveLength(1);
-    expect(first[0]?.lines).toHaveLength(2);
+    const first = await catalog.getLines();
+    expect(first).toHaveLength(2);
+    expect(first[1]?.scenarioId).toBe("ep-king-sniped-bot");
     expect(query).toHaveBeenCalledTimes(1);
 
     now += 30_000;
-    await catalog.getRules();
+    await catalog.getLines();
     expect(query).toHaveBeenCalledTimes(1);
 
     now += 30_000;
-    await catalog.getRules();
+    await catalog.getLines();
     expect(query).toHaveBeenCalledTimes(2);
   });
 
-  it("skips malformed rows while retaining valid rules", async () => {
+  it("skips malformed rows while retaining valid lines", async () => {
     const warn = vi.fn();
     const query = vi.fn<PgQueryClient["query"]>().mockResolvedValue({
       rows: [
         {
-          rule_id: "broken-rule",
-          fact_type: "UNKNOWN_FACT",
-          where_clause: {},
-          priority: 50,
           line_id: "bad_1",
+          scenario_id: "",
           tone: "Friendly",
           intensity: 1,
           delivery: "public",
         },
         {
-          rule_id: "valid-rule",
-          fact_type: "BID_PLACED",
-          where_clause: { bid: { $gte: 2 } },
-          priority: 50,
           line_id: "good_1",
+          scenario_id: "ep-game-standard",
           tone: "Toxic",
           intensity: 1,
           delivery: "public",
@@ -91,8 +79,8 @@ describe("PostgresCatalogAdapter", () => {
       logger: { warn },
     });
 
-    const rules = await catalog.getRules();
-    expect(rules.map((r) => r.id)).toEqual(["valid-rule"]);
+    const lines = await catalog.getLines();
+    expect(lines.map((l) => l.lineId)).toEqual(["good_1"]);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -103,11 +91,8 @@ describe("PostgresCatalogAdapter", () => {
       .mockResolvedValueOnce({
         rows: [
           {
-            rule_id: "high-bid",
-            fact_type: "BID_PLACED",
-            where_clause: { bid: { $gte: 3 } },
-            priority: 50,
             line_id: "high_bid_1",
+            scenario_id: "ep-kamikaze-bid",
             tone: "Friendly",
             intensity: 1,
             delivery: "public",
@@ -121,11 +106,11 @@ describe("PostgresCatalogAdapter", () => {
       logger: { warn },
     });
 
-    expect(await catalog.getRules()).toHaveLength(1);
+    expect(await catalog.getLines()).toHaveLength(1);
 
     await catalog.reload();
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(await catalog.getRules()).toHaveLength(1);
+    expect(await catalog.getLines()).toHaveLength(1);
   });
 });
 

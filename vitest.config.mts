@@ -15,7 +15,7 @@ export default defineConfig({
       exclude: [
         "packages/protocol/src/index.ts",
         "packages/bot-dialogue/*/src/index.ts",
-        "packages/bot-dialogue/core/src/ports.ts",
+        "packages/bot-dialogue/core/src/engine/ports.ts",
       ],
     },
     exclude: [
