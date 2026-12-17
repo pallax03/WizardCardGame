@@ -57,6 +57,9 @@ export async function getDialogueTranslations(
   }
 
   try {
+    if (process.env.NODE_ENV === "development") {
+      return await fetchTranslationsFromSupabase(url, secretKey, lang);
+    }
     return await getCachedTranslations(url, secretKey, lang);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
