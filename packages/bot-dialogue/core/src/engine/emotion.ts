@@ -63,7 +63,7 @@ export function updateEmotionalState(
     case "CARD_PLAYED": {
       if (
         fact.isWinningCard &&
-        isHighCardTarget(fact.round, fact.target) &&
+        isHighCardTarget(fact.round, fact.trickNumber, fact.target) &&
         fact.target
       ) {
         addTilt(fact.target.playerId, 1);

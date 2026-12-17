@@ -1,15 +1,24 @@
 import type { TrickEndedFact, TrickTarget } from "./types.ts";
 
-/** True when `target` played a high standard/trump card while still needing tricks (Round 2+). */
+/**
+ * True when `target` played a high standard/trump card while still needing tricks (Round 2+),
+ * and its bid was still reachable before this trick: a steal that changes nothing stays silent.
+ */
 export function isHighCardTarget(
   round: number,
+  trickNumber: number | undefined,
   target: TrickTarget | undefined,
   minRank = 12,
   minTrumpRank = 10,
 ): boolean {
+  const bidStillReachable =
+    trickNumber === undefined ||
+    target?.bid === undefined ||
+    target.bid - (target.tricksWon ?? 0) <= round - trickNumber + 1;
   return Boolean(
     round >= 2 &&
     target &&
+    bidStillReachable &&
     (target.bid === undefined || (target.tricksWon ?? 0) < target.bid) &&
     target.card.type === "Standard" &&
     (target.card.rank >= minRank ||
@@ -42,7 +51,7 @@ export function isLastTrick(f: TrickEndedFact): boolean {
 
 export function isHighCardSteal(f: TrickEndedFact): boolean {
   return (
-    isHighCardTarget(f.round, f.target) ||
+    isHighCardTarget(f.round, f.trickNumber, f.target) ||
     isBuzzerRuinTarget(f.round, isLastTrick(f), f.wonOnLastCard, f.target)
   );
 }

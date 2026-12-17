@@ -62,7 +62,7 @@ export const CARD_SCENARIOS: readonly ScenarioDef<"CARD_PLAYED">[] = [
     match: (f, ctx) =>
       f.isWinningCard &&
       !isCardBuzzer(f) &&
-      isHighCardTarget(f.round, f.target) &&
+      isHighCardTarget(f.round, f.trickNumber, f.target) &&
       ctx.actorIsHuman &&
       ctx.grudgeOnActor >= 2,
   }),
@@ -75,7 +75,7 @@ export const CARD_SCENARIOS: readonly ScenarioDef<"CARD_PLAYED">[] = [
     match: (f, ctx) =>
       f.isWinningCard &&
       !isCardBuzzer(f) &&
-      isHighCardTarget(f.round, f.target, 11, 8) &&
+      isHighCardTarget(f.round, f.trickNumber, f.target, 11, 8) &&
       ctx.targetIsHuman,
   }),
   // Human snipes a bot's high card (rank >= 12 or trump >= 10) with a Wizard (1st-person complaint).
@@ -87,7 +87,7 @@ export const CARD_SCENARIOS: readonly ScenarioDef<"CARD_PLAYED">[] = [
     match: (f, ctx) =>
       f.isWinningCard &&
       !isCardBuzzer(f) &&
-      isHighCardTarget(f.round, f.target) &&
+      isHighCardTarget(f.round, f.trickNumber, f.target) &&
       ctx.actorIsHuman,
   }),
 ];

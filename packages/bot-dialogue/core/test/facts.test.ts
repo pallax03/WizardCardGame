@@ -123,9 +123,23 @@ describe("ObjectiveFact helpers and parameter extraction", () => {
       bid: 1,
       tricksWon: 0,
     };
-    expect(isHighCardTarget(1, target)).toBe(false);
-    expect(isHighCardTarget(2, target)).toBe(true);
+    expect(isHighCardTarget(1, undefined, target)).toBe(false);
+    expect(isHighCardTarget(2, undefined, target)).toBe(true);
     expect(isBuzzerRuinTarget(3, true, true, target)).toBe(true);
     expect(isBuzzerRuinTarget(3, false, true, target)).toBe(false);
+  });
+
+  it("ignores high-card steals once the victim's bid is unreachable", () => {
+    const needsTwo = {
+      playerId: 1,
+      card: { type: "Standard" as const, rank: 13, color: "Red" as const },
+      isTrump: false,
+      bid: 2,
+      tricksWon: 0,
+    };
+    // Round 4, trick 3: 2 tricks left including this one, bid still reachable.
+    expect(isHighCardTarget(4, 3, needsTwo)).toBe(true);
+    // Round 4, trick 4: only 1 trick left, bid of 2 is already dead.
+    expect(isHighCardTarget(4, 4, needsTwo)).toBe(false);
   });
 });
