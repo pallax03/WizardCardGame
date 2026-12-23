@@ -2,15 +2,23 @@ import type { LobbyPlayer } from "@wizard/protocol";
 import { describe, expect, it } from "vitest";
 
 import {
-  bidPlacedFact,
+  type ActiveTone,
+  type AnyScenarioDef,
+  type BidPlacedFact,
+  type CardPlayedFact,
   createDialogueDirector,
-  DialogueRuleSchema,
+  defineScenario,
+  type Delivery,
+  type DialogueLine,
+  DialogueLineSchema,
+  type GameEndedFact,
   type LobbyContext,
   type LobbyMemoryPort,
   type LobbyMemoryState,
-  roundEndedFact,
-  trickEndedFact,
-  trumpRevealedFact,
+  resolveMaxIntensity,
+  type RoundEndedFact,
+  type StrikeReceivedFact,
+  type TrickEndedFact,
 } from "../src/index.ts";
 
 class InMemoryLobbyMemory implements LobbyMemoryPort {
@@ -27,53 +35,99 @@ class InMemoryLobbyMemory implements LobbyMemoryPort {
   }
 }
 
+const line = (
+  lineId: string,
+  scenarioId: string,
+  tone: ActiveTone = "Toxic",
+  intensity = 1,
+  delivery: Delivery = "public",
+): DialogueLine =>
+  DialogueLineSchema.parse({ lineId, scenarioId, tone, intensity, delivery });
+
 const makeLobby = (players: LobbyPlayer[]): LobbyContext => ({
   lobbyId: "banana",
   players,
 });
-
-const trickRule = DialogueRuleSchema.parse({
-  id: "wizard-over-high-card",
-  factType: "TRICK_ENDED",
-  where: {
-    "self.role": "ACTOR",
-    "winningCard.type": "Wizard",
-    "target.card.rank": { $gte: 12 },
-  },
-  lines: [
-    { lineId: "wizard_toxic_1", tone: "Toxic", delivery: "dm" },
-    { lineId: "wizard_toxic_2", tone: "Toxic", delivery: "dm" },
-    { lineId: "wizard_friendly_1", tone: "Friendly", delivery: "public" },
-  ],
-});
-
-const trickFact = (targetId = 0) =>
-  trickEndedFact.create({
-    lobbyId: "banana",
-    actorId: 1,
-    round: 3,
-    winnerTricksWon: 1,
-    winningCard: { type: "Wizard", id: 1 },
-    winningCardIsTrump: false,
-    target: {
-      playerId: targetId,
-      card: { type: "Standard", rank: 13, color: "Red" },
-      isTrump: false,
-    },
-  })!;
 
 const basePlayers: LobbyPlayer[] = [
   { id: 0, name: "Alex", difficulty: null, isOnline: true },
   { id: 1, name: "Bot-1", difficulty: "Hard", botTone: "Toxic" },
 ];
 
+const makeDirector = (opts: {
+  lines: DialogueLine[];
+  scenarios?: readonly AnyScenarioDef[];
+  memory?: InMemoryLobbyMemory;
+  cooldownMs?: number;
+  conceptCooldownMs?: number;
+  clock?: () => number;
+  random?: () => number;
+}) =>
+  createDialogueDirector({
+    catalog: { getLines: async () => opts.lines },
+    memory: opts.memory ?? new InMemoryLobbyMemory(),
+    ...(opts.scenarios ? { scenarios: opts.scenarios } : {}),
+    ...(opts.cooldownMs !== undefined ? { cooldownMs: opts.cooldownMs } : {}),
+    ...(opts.conceptCooldownMs !== undefined
+      ? { conceptCooldownMs: opts.conceptCooldownMs }
+      : {}),
+    clock: opts.clock ?? (() => 10_000),
+    random: opts.random ?? (() => 0),
+  });
+
+const trickScenario = defineScenario({
+  id: "wizard-over-high-card",
+  factType: "TRICK_ENDED",
+  lane: "BANTER",
+  voice: "ACTOR",
+  match: (f) =>
+    f.winningCard.type === "Wizard" &&
+    f.target?.card.type === "Standard" &&
+    f.target.card.rank >= 12,
+});
+
+const trickLines: DialogueLine[] = [
+  line("wizard_toxic_1", "wizard-over-high-card", "Toxic", 1, "dm"),
+  line("wizard_toxic_2", "wizard-over-high-card", "Toxic", 1, "dm"),
+  line("wizard_friendly_1", "wizard-over-high-card", "Friendly", 1, "public"),
+];
+
+const trickFact = (targetId = 0, round = 3): TrickEndedFact => ({
+  type: "TRICK_ENDED",
+  actorId: 1,
+  round,
+  winnerTricksWon: 1,
+  winningCard: { type: "Wizard", id: 1 },
+  winningCardIsTrump: false,
+  target: {
+    playerId: targetId,
+    card: { type: "Standard", rank: 13, color: "Red" },
+    isTrump: false,
+  },
+});
+
+const wizardSteal = (round: number): CardPlayedFact => ({
+  type: "CARD_PLAYED",
+  actorId: 0,
+  round,
+  trickNumber: 1,
+  card: { type: "Wizard", id: 1 },
+  isWinningCard: true,
+  wizardCount: 1,
+  target: {
+    playerId: 1,
+    card: { type: "Standard", rank: 13, color: "Red" },
+    isTrump: false,
+    bid: 2,
+    tricksWon: 0,
+  },
+});
+
 describe("DialogueDirector", () => {
   it("short-circuits when 0 humans are online or bot is Silent", async () => {
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [trickRule] },
-      memory: new InMemoryLobbyMemory(),
-      clock: () => 1_000,
-      random: () => 0,
+    const director = makeDirector({
+      scenarios: [trickScenario],
+      lines: trickLines,
     });
 
     expect(
@@ -85,7 +139,6 @@ describe("DialogueDirector", () => {
         ]),
       ),
     ).toBeNull();
-
     expect(
       await director.react(
         trickFact(),
@@ -97,15 +150,15 @@ describe("DialogueDirector", () => {
     ).toBeNull();
   });
 
-  it("enforces global cooldown and rematch-aware anti-repetition", async () => {
+  it("enforces global anti-collision cooldown and rematch-aware Shuffle Bag anti-repetition", async () => {
     let now = 10_000;
     const memory = new InMemoryLobbyMemory();
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [trickRule] },
+    const director = makeDirector({
+      scenarios: [trickScenario],
+      lines: trickLines,
       memory,
-      cooldownMs: 5_000,
+      cooldownMs: 3_500,
       clock: () => now,
-      random: () => 0,
     });
 
     const first = await director.react(trickFact(), makeLobby(basePlayers));
@@ -129,78 +182,76 @@ describe("DialogueDirector", () => {
     ).toBeNull();
 
     await memory.resetForNewMatch("banana");
-    const second = await director.react(trickFact(), makeLobby(basePlayers));
-    expect(second?.lineId).toBe("wizard_toxic_2");
+    expect(
+      (await director.react(trickFact(), makeLobby(basePlayers)))?.lineId,
+    ).toBe("wizard_toxic_2");
   });
 
-  it("falls back to public when DM target is offline", async () => {
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [trickRule] },
-      memory: new InMemoryLobbyMemory(),
-      clock: () => 1_000,
-      random: () => 0,
-    });
+  it("blocks DM lines from leaking to public chat when target is offline or a bot", async () => {
+    const offlineLobby = makeLobby([
+      ...basePlayers,
+      { id: 2, name: "Marco", difficulty: null, isOnline: false },
+    ]);
 
-    const offline = await director.react(
-      trickFact(2),
-      makeLobby([
-        ...basePlayers,
-        { id: 2, name: "Marco", difficulty: null, isOnline: false },
-      ]),
-    );
-    expect(offline?.destinationId).toBeUndefined();
+    const withFallback = makeDirector({
+      scenarios: [trickScenario],
+      lines: [
+        ...trickLines,
+        line("wizard_toxic_public", "wizard-over-high-card"),
+      ],
+    });
+    const res = await withFallback.react(trickFact(2), offlineLobby);
+    expect(res?.lineId).toBe("wizard_toxic_public");
+    expect(res?.destinationId).toBeUndefined();
+
+    const dmOnly = makeDirector({
+      scenarios: [trickScenario],
+      lines: trickLines,
+    });
+    expect(await dmOnly.react(trickFact(2), offlineLobby)).toBeNull();
   });
 
   it("falls back to another active bot when the actor bot is Silent", async () => {
-    const opponentRule = DialogueRuleSchema.parse({
+    const opponentScenario = defineScenario({
       id: "opponent-steal",
       factType: "TRICK_ENDED",
-      where: { "self.role": { $ne: "ACTOR" }, isSteal: true },
-      lines: [{ lineId: "steal_1", tone: "Friendly", delivery: "public" }],
+      lane: "BANTER",
+      voice: "NOT_ACTOR",
+      match: (f) => Boolean(f.target),
     });
-
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [opponentRule] },
-      memory: new InMemoryLobbyMemory(),
-      clock: () => 1_000,
-      random: () => 0,
+    const director = makeDirector({
+      scenarios: [opponentScenario],
+      lines: [line("steal_1", "opponent-steal", "Friendly")],
     });
 
     const result = await director.react(
       trickFact(),
       makeLobby([
         { id: 0, name: "Alex", difficulty: null, isOnline: true },
-        {
-          id: 1,
-          name: "SilentActorBot",
-          difficulty: "Hard",
-          botTone: "Silent",
-        },
+        { id: 1, name: "SilentBot", difficulty: "Hard", botTone: "Silent" },
         { id: 2, name: "Bot-2", difficulty: "Hard", botTone: "Friendly" },
       ]),
     );
-    expect(result?.playerId).toBe(2);
-    expect(result?.lineId).toBe("steal_1");
+    expect(result).toMatchObject({ playerId: 2, lineId: "steal_1" });
   });
 
-  it("does not consume cooldown when no rule matches", async () => {
+  it("does not consume cooldown when no scenario matches", async () => {
     const memory = new InMemoryLobbyMemory();
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [trickRule] },
+    const director = makeDirector({
+      scenarios: [trickScenario],
+      lines: trickLines,
       memory,
-      cooldownMs: 5_000,
-      clock: () => 10_000,
-      random: () => 0,
+      cooldownMs: 3_500,
     });
 
-    const jesterFact = trickEndedFact.create({
-      lobbyId: "banana",
+    const jesterFact: TrickEndedFact = {
+      type: "TRICK_ENDED",
       actorId: 1,
       round: 1,
       winnerTricksWon: 1,
       winningCard: { type: "Jester", id: 1 },
       winningCardIsTrump: false,
-    })!;
+    };
     expect(await director.react(jesterFact, makeLobby(basePlayers))).toBeNull();
     expect((await memory.get("banana")).lastSpokenAt).toBeUndefined();
   });
@@ -210,11 +261,10 @@ describe("DialogueDirector", () => {
     await memory.save("banana", {
       recentLineIds: ["wizard_toxic_1", "wizard_toxic_2"],
     });
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [trickRule] },
+    const director = makeDirector({
+      scenarios: [trickScenario],
+      lines: trickLines,
       memory,
-      clock: () => 1_000,
-      random: () => 0,
     });
 
     const result = await director.react(
@@ -224,337 +274,517 @@ describe("DialogueDirector", () => {
         { id: 1, name: "AFK-Bot", difficulty: "Hard", isAfkReplacement: true },
       ]),
     );
-    expect(result?.tone).toBe("Toxic");
-    expect(result?.lineId).toBe("wizard_toxic_1");
+    expect(result).toMatchObject({ tone: "Toxic", lineId: "wizard_toxic_1" });
   });
 
-  it("populates BID_PLACED params for client rendering", async () => {
-    const bidRule = DialogueRuleSchema.parse({
-      id: "high-bid",
-      factType: "BID_PLACED",
-      where: { "self.role": { $ne: "ACTOR" }, bidRatio: { $gte: 0.6 } },
-      lines: [{ lineId: "high_bid_1", tone: "Friendly", delivery: "public" }],
-    });
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [bidRule] },
-      memory: new InMemoryLobbyMemory(),
-      clock: () => 2_000,
-      random: () => 0,
+  it("enforces CLIMAX lane precedence over BANTER even with repeatPenalty", async () => {
+    const memory = new InMemoryLobbyMemory();
+    await memory.save("banana", { lastSpeakerBotId: 1, recentLineIds: [] });
+
+    const director = makeDirector({
+      scenarios: [
+        defineScenario({
+          id: "banter-target",
+          factType: "TRICK_ENDED",
+          lane: "BANTER",
+          voice: "TARGET",
+          match: () => true,
+        }),
+        defineScenario({
+          id: "climax-spec",
+          factType: "TRICK_ENDED",
+          lane: "CLIMAX",
+          voice: "NOT_TARGET",
+          match: () => true,
+        }),
+      ],
+      lines: [
+        line("banter_1", "banter-target"),
+        line("climax_1", "climax-spec"),
+      ],
+      memory,
     });
 
-    const result = await director.react(
-      bidPlacedFact.create({
-        lobbyId: "banana",
-        actorId: 0,
-        bid: 4,
-        round: 4,
-        totalBidsSoFar: 5,
-        isLastBidder: true,
-        isHighestBidSoFar: true,
-      })!,
+    const res = await director.react(
+      trickFact(2),
       makeLobby([
-        { id: 0, name: "Alex", difficulty: null, isOnline: true },
-        { id: 2, name: "Bot-2", difficulty: "Hard", botTone: "Friendly" },
+        ...basePlayers,
+        { id: 2, name: "Bot-2", difficulty: "Hard", botTone: "Toxic" },
       ]),
     );
-    expect(result?.params).toMatchObject({
-      bot_name: "Bot-2",
-      actor: "Alex",
-      bid: 4,
-      round: 4,
-      total_bids_so_far: 5,
-    });
+    expect(res).toMatchObject({ lineId: "climax_1", playerId: 1 });
   });
 
-  it("prefers more specific rules over earlier generic rules and tie-breaks randomly", async () => {
-    const genericRule = DialogueRuleSchema.parse({
-      id: "aaa-generic-trick",
-      factType: "TRICK_ENDED",
-      where: { "self.role": "ACTOR" },
-      lines: [{ lineId: "generic_1", tone: "Toxic", delivery: "public" }],
-    });
-    const specificRuleA = DialogueRuleSchema.parse({
-      id: "zzz-wizard-over-high-a",
-      factType: "TRICK_ENDED",
-      where: {
-        "self.role": "ACTOR",
-        "winningCard.type": "Wizard",
-        "target.card.rank": { $gte: 12 },
-      },
-      lines: [{ lineId: "specific_a", tone: "Toxic", delivery: "dm" }],
-    });
-    const specificRuleB = DialogueRuleSchema.parse({
-      id: "zzz-wizard-over-high-b",
-      factType: "TRICK_ENDED",
-      where: {
-        "self.role": "ACTOR",
-        "winningCard.type": "Wizard",
-        "target.card.rank": { $gte: 12 },
-      },
-      lines: [{ lineId: "specific_b", tone: "Toxic", delivery: "dm" }],
-    });
-
-    const directorFirst = createDialogueDirector({
-      catalog: {
-        getRules: async () => [genericRule, specificRuleA, specificRuleB],
-      },
-      memory: new InMemoryLobbyMemory(),
-      clock: () => 5_000,
-      random: () => 0.1,
-    });
-    const firstRes = await directorFirst.react(
-      trickFact(),
-      makeLobby(basePlayers),
-    );
-    expect(firstRes?.lineId).toBe("specific_a");
-
-    const directorSecond = createDialogueDirector({
-      catalog: {
-        getRules: async () => [genericRule, specificRuleA, specificRuleB],
-      },
-      memory: new InMemoryLobbyMemory(),
-      clock: () => 5_000,
-      random: () => 0.9,
-    });
-    const secondRes = await directorSecond.react(
-      trickFact(),
-      makeLobby(basePlayers),
-    );
-    expect(secondRes?.lineId).toBe("specific_b");
-  });
-
-  it("allows spectator bots to react to actor-less NO_TRUMP TRUMP_REVEALED facts", async () => {
-    const noTrumpRule = DialogueRuleSchema.parse({
-      id: "no-trump",
-      factType: "TRUMP_REVEALED",
-      where: { kind: "NO_TRUMP" },
-      lines: [{ lineId: "no_trump_1", tone: "Friendly", delivery: "public" }],
-    });
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [noTrumpRule] },
-      memory: new InMemoryLobbyMemory(),
-      clock: () => 3_000,
-      random: () => 0,
-    });
-
-    const result = await director.react(
-      trumpRevealedFact.create({
-        lobbyId: "banana",
-        round: 4,
-        kind: "NO_TRUMP",
-      })!,
-      makeLobby([
-        { id: 0, name: "Alex", difficulty: null, isOnline: true },
-        { id: 1, name: "Bot-1", difficulty: "Normal", botTone: "Friendly" },
-      ]),
-    );
-    expect(result?.lineId).toBe("no_trump_1");
-    expect(result?.destinationId).toBeUndefined();
-    expect(result?.params).toEqual({ bot_name: "Bot-1", round: 4 });
-  });
-
-  it("allows high-priority reactions to break through silence curve while suppressing chatter", async () => {
+  it("enforces independent per-concept cooldowns without blocking other concepts", async () => {
     let now = 10_000;
-    const lowRule = DialogueRuleSchema.parse({
-      id: "low-bid",
-      factType: "BID_PLACED",
-      priority: 40,
-      where: { "self.role": { $ne: "ACTOR" } },
-      lines: [{ lineId: "low_bid_1", tone: "Toxic", delivery: "public" }],
-    });
-    const epicRule = DialogueRuleSchema.parse({
-      id: "epic-steal",
-      factType: "TRICK_ENDED",
-      priority: 95,
-      where: { "self.role": "ACTOR", "winningCard.type": "Wizard" },
-      lines: [{ lineId: "epic_steal_1", tone: "Toxic", delivery: "public" }],
-    });
-
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [lowRule, epicRule] },
-      memory: new InMemoryLobbyMemory(),
-      cooldownMs: 15_000,
+    const director = makeDirector({
+      scenarios: [
+        defineScenario({
+          id: "concept-a",
+          factType: "TRICK_ENDED",
+          lane: "BANTER",
+          voice: "ACTOR",
+          match: (f) => f.winningCard.type === "Wizard",
+        }),
+        defineScenario({
+          id: "concept-b",
+          factType: "BID_PLACED",
+          lane: "BANTER",
+          voice: "NOT_ACTOR",
+          match: () => true,
+        }),
+      ],
+      lines: [line("a_1", "concept-a"), line("b_1", "concept-b")],
+      cooldownMs: 3_500,
+      conceptCooldownMs: 25_000,
       clock: () => now,
-      random: () => 0.5,
     });
-
-    const bid = bidPlacedFact.create({
-      lobbyId: "banana",
+    const bid: BidPlacedFact = {
+      type: "BID_PLACED",
       actorId: 0,
-      bid: 2,
+      bid: 3,
       round: 3,
-      totalBidsSoFar: 2,
-      isLastBidder: false,
-      isHighestBidSoFar: true,
-    })!;
+    };
 
-    expect((await director.react(bid, makeLobby(basePlayers)))?.lineId).toBe(
-      "low_bid_1",
-    );
-
-    now = 11_000;
-    expect(await director.react(bid, makeLobby(basePlayers))).toBeNull();
     expect(
       (await director.react(trickFact(), makeLobby(basePlayers)))?.lineId,
-    ).toBe("epic_steal_1");
-
-    now = 45_000;
+    ).toBe("a_1");
+    now = 14_000;
+    expect(
+      await director.react(trickFact(), makeLobby(basePlayers)),
+    ).toBeNull();
     expect((await director.react(bid, makeLobby(basePlayers)))?.lineId).toBe(
-      "low_bid_1",
+      "b_1",
     );
+    now = 36_000;
+    expect(
+      (await director.react(trickFact(0, 4), makeLobby(basePlayers)))?.lineId,
+    ).toBe("a_1");
   });
 
-  it("rotates speakers via JustSpokePenalty on table-wide facts", async () => {
+  it("enforces Bidding (1) and Playing (2) banter budgets, resets per round, and guarantees CLIMAX/ROUND_ENDED/GAME_ENDED", async () => {
     let now = 10_000;
-    const roundRule = DialogueRuleSchema.parse({
-      id: "round-end",
-      factType: "ROUND_ENDED",
-      priority: 80,
-      where: {},
-      lines: [{ lineId: "round_1", tone: "Friendly", delivery: "public" }],
+    const director = makeDirector({
+      scenarios: [
+        defineScenario({
+          id: "bid-banter",
+          factType: "BID_PLACED",
+          lane: "BANTER",
+          voice: "NOT_ACTOR",
+          match: () => true,
+        }),
+        defineScenario({
+          id: "play-1",
+          factType: "TRICK_ENDED",
+          lane: "BANTER",
+          voice: "ACTOR",
+          match: (f) => f.winningCard.type === "Wizard",
+        }),
+        defineScenario({
+          id: "play-2",
+          factType: "TRICK_ENDED",
+          lane: "BANTER",
+          voice: "ACTOR",
+          match: (f) => f.winningCard.type === "Standard",
+        }),
+        defineScenario({
+          id: "play-3",
+          factType: "TRICK_ENDED",
+          lane: "BANTER",
+          voice: "ACTOR",
+          match: (f) => f.winningCard.type === "Jester",
+        }),
+        defineScenario({
+          id: "play-climax",
+          factType: "TRICK_ENDED",
+          lane: "CLIMAX",
+          voice: "ACTOR",
+          match: (f) => f.winnerTricksWon === 9,
+        }),
+        defineScenario({
+          id: "round-end",
+          factType: "ROUND_ENDED",
+          lane: "CLIMAX",
+          voice: "NOT_ACTOR",
+          match: () => true,
+        }),
+        defineScenario({
+          id: "game-end",
+          factType: "GAME_ENDED",
+          lane: "CLIMAX",
+          voice: "SPECTATOR",
+          match: () => true,
+        }),
+      ],
+      lines: [
+        line("bid_1", "bid-banter"),
+        line("play_1", "play-1"),
+        line("play_2", "play-2"),
+        line("play_3", "play-3"),
+        line("climax_1", "play-climax"),
+        line("round_1", "round-end"),
+        line("game_1", "game-end"),
+      ],
+      cooldownMs: 3_500,
+      conceptCooldownMs: 0,
+      clock: () => now,
     });
-    const twoBots: LobbyPlayer[] = [
+
+    const lobby = makeLobby(basePlayers);
+    const bid = (round: number): BidPlacedFact => ({
+      type: "BID_PLACED",
+      actorId: 0,
+      bid: round,
+      round,
+    });
+    const mkTrick = (
+      winningCard: TrickEndedFact["winningCard"],
+      winnerTricksWon = 1,
+    ): TrickEndedFact => ({
+      type: "TRICK_ENDED",
+      actorId: 1,
+      round: 3,
+      winnerTricksWon,
+      winningCard,
+      winningCardIsTrump: false,
+    });
+
+    expect((await director.react(bid(3), lobby))?.lineId).toBe("bid_1");
+    now += 4_000;
+    expect(await director.react(bid(3), lobby)).toBeNull();
+
+    expect((await director.react(trickFact(0, 3), lobby))?.lineId).toBe(
+      "play_1",
+    );
+    now += 4_000;
+    expect(
+      (
+        await director.react(
+          mkTrick({ type: "Standard", rank: 10, color: "Red" }),
+          lobby,
+        )
+      )?.lineId,
+    ).toBe("play_2");
+    now += 4_000;
+    expect(
+      await director.react(mkTrick({ type: "Jester", id: 1 }), lobby),
+    ).toBeNull();
+    expect(
+      (await director.react(mkTrick({ type: "Jester", id: 1 }, 9), lobby))
+        ?.lineId,
+    ).toBe("climax_1");
+
+    // ROUND_ENDED bypasses global cooldownMs even +100ms after last line.
+    now += 100;
+    const roundFact: RoundEndedFact = {
+      type: "ROUND_ENDED",
+      round: 3,
+      actorId: 0,
+      topGain: 30,
+      worstLoss: -20,
+      bustedCount: 1,
+      hitCount: 2,
+    };
+    expect((await director.react(roundFact, lobby))?.lineId).toBe("round_1");
+
+    // Round 4 auto-resets budgets; GAME_ENDED bypasses cooldownMs too.
+    now += 4_000;
+    expect((await director.react(bid(4), lobby))?.lineId).toBe("bid_1");
+    now += 100;
+    const gameEnd: GameEndedFact = {
+      type: "GAME_ENDED",
+      actorId: 0,
+      targetId: 2,
+      winnerScore: 100,
+      margin: 25,
+    };
+    expect((await director.react(gameEnd, lobby))?.lineId).toBe("game_1");
+  });
+
+  it("rotates speakers via lastSpeakerBotId on table-wide facts", async () => {
+    const director = makeDirector({
+      scenarios: [
+        defineScenario({
+          id: "round-end",
+          factType: "ROUND_ENDED",
+          lane: "CLIMAX",
+          voice: "NOT_ACTOR",
+          match: () => true,
+        }),
+      ],
+      lines: [line("round_1", "round-end", "Friendly")],
+      random: () => 0.5,
+    });
+    const twoBots = makeLobby([
       { id: 0, name: "Alex", difficulty: null, isOnline: true },
       { id: 1, name: "Bot-1", difficulty: "Hard", botTone: "Friendly" },
       { id: 2, name: "Bot-2", difficulty: "Hard", botTone: "Friendly" },
-    ];
-    const roundFact = roundEndedFact.create({
-      lobbyId: "banana",
+    ]);
+    const roundFact: RoundEndedFact = {
+      type: "ROUND_ENDED",
       round: 2,
       actorId: 0,
       topGain: 30,
       worstLoss: 0,
       bustedCount: 0,
       hitCount: 3,
-      allHit: true,
-      allBusted: false,
-      leadChanged: false,
-      leaderId: 0,
-      leaderScore: 50,
-      leaderMargin: 20,
-    })!;
+    };
 
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [roundRule] },
-      memory: new InMemoryLobbyMemory(),
-      cooldownMs: 5_000,
-      clock: () => now,
-      random: () => 0.5,
-    });
-
-    const first = await director.react(roundFact, makeLobby(twoBots));
-    expect(first?.playerId).toBe(1);
-
-    now = 30_000;
-    const second = await director.react(roundFact, makeLobby(twoBots));
-    expect(second?.playerId).toBe(2);
+    expect((await director.react(roundFact, twoBots))?.playerId).toBe(1);
+    expect((await director.react(roundFact, twoBots))?.playerId).toBe(2);
   });
 
-  it("accumulates tilt & grudge silently, escalates intensity, relieves on exact hit, and resets on rematch", async () => {
+  it("accumulates tilt & grudge silently when gated and resets pacing/emotion on rematch", async () => {
     let now = 10_000;
     const memory = new InMemoryLobbyMemory();
-    const stealVictimRule = DialogueRuleSchema.parse({
-      id: "victim-steal",
-      factType: "TRICK_ENDED",
-      priority: 60,
-      where: { "self.role": "TARGET", isSteal: true },
-      lines: [
-        {
-          lineId: "steal_calm",
-          tone: "Toxic",
-          intensity: 1,
-          delivery: "public",
-        },
-        {
-          lineId: "steal_mad",
-          tone: "Toxic",
-          intensity: 2,
-          delivery: "public",
-        },
-        {
-          lineId: "steal_fury",
-          tone: "Toxic",
-          intensity: 3,
-          delivery: "public",
-        },
+    const director = makeDirector({
+      scenarios: [
+        defineScenario({
+          id: "victim-steal",
+          factType: "TRICK_ENDED",
+          lane: "BANTER",
+          voice: "TARGET",
+          match: (f) => Boolean(f.target),
+        }),
       ],
-    });
-    const nemesisRule = DialogueRuleSchema.parse({
-      id: "nemesis-steal",
-      factType: "TRICK_ENDED",
-      priority: 70,
-      where: {
-        "self.role": "TARGET",
-        isSteal: true,
-        "self.grudgeOnActor": { $gte: 2 },
-      },
       lines: [
-        {
-          lineId: "nemesis_1",
-          tone: "Toxic",
-          intensity: 1,
-          delivery: "public",
-        },
+        line("steal_calm", "victim-steal", "Toxic", 1),
+        line("steal_mad", "victim-steal", "Toxic", 2),
+        line("steal_fury", "victim-steal", "Toxic", 3),
       ],
-    });
-    const director = createDialogueDirector({
-      catalog: { getRules: async () => [stealVictimRule, nemesisRule] },
       memory,
-      cooldownMs: 15_000,
+      cooldownMs: 3_500,
+      conceptCooldownMs: 25_000,
       clock: () => now,
       random: () => 0.5,
     });
-
-    const stolenFromBot = trickEndedFact.create({
-      lobbyId: "banana",
+    const stolen: TrickEndedFact = {
+      type: "TRICK_ENDED",
       actorId: 0,
       round: 5,
+      trickNumber: 1,
       winnerTricksWon: 1,
-      winningCard: { type: "Wizard", id: 1 },
-      winningCardIsTrump: false,
+      winningCard: { type: "Standard", rank: 13, color: "Blue" },
+      winningCardIsTrump: true,
       target: {
         playerId: 1,
         card: { type: "Standard", rank: 13, color: "Red" },
         isTrump: false,
       },
-    })!;
+    };
 
-    // First steal succeeds at intensity 2 (tilt became 1), triggers silence curve.
-    const first = await director.react(stolenFromBot, makeLobby(basePlayers));
-    expect(first?.lineId).toBe("steal_mad");
-
-    // Second steal happens 1s later: suppressed by silence curve, but tilt (2) & grudge (2) persist!
+    expect((await director.react(stolen, makeLobby(basePlayers)))?.lineId).toBe(
+      "steal_calm",
+    );
     now = 11_000;
-    expect(
-      await director.react(stolenFromBot, makeLobby(basePlayers)),
-    ).toBeNull();
+    expect(await director.react(stolen, makeLobby(basePlayers))).toBeNull();
     expect((await memory.get("banana")).botTilt?.["1"]).toBe(2);
     expect((await memory.get("banana")).botGrudge?.["1"]?.["0"]).toBe(2);
 
-    // Third steal after silence decays: nemesis rule (priority 95) fires with grudge_count = 3.
-    now = 60_000;
-    const third = await director.react(stolenFromBot, makeLobby(basePlayers));
-    expect(third?.lineId).toBe("nemesis_1");
-    expect(third?.params.grudge_count).toBe(3);
+    now = 40_000;
+    const third = await director.react(stolen, makeLobby(basePlayers));
+    expect(third).toMatchObject({
+      lineId: "steal_fury",
+      params: { grudge_count: 3 },
+    });
 
-    // Bot hits exact bid: tilt decreases by 1.
-    const exactHit = trickEndedFact.create({
-      lobbyId: "banana",
-      actorId: 1,
-      round: 5,
-      winnerBid: 2,
-      winnerTricksWon: 2,
+    await memory.resetForNewMatch("banana");
+    expect(await memory.get("banana")).toEqual({
+      recentLineIds: ["steal_calm", "steal_fury"],
+    });
+  });
+
+  it("separates intensity axes: bot-robbed uses grudgeOnActor, strike-warning uses strikes, others use tilt", async () => {
+    const memory = new InMemoryLobbyMemory();
+    await memory.save("banana", {
+      botTilt: { "1": 3 },
+      botGrudge: { "1": { "0": 1 } },
+      recentLineIds: [],
+    });
+    const tiltFact: TrickEndedFact = {
+      type: "TRICK_ENDED",
+      actorId: 0,
+      round: 4,
+      trickNumber: 1,
+      winnerTricksWon: 1,
       winningCard: { type: "Standard", rank: 10, color: "Blue" },
       winningCardIsTrump: false,
-    })!;
-    await director.react(exactHit, makeLobby(basePlayers));
-    expect((await memory.get("banana")).botTilt?.["1"]).toBe(2);
+    };
+    const strikeFact: StrikeReceivedFact = {
+      type: "STRIKE_RECEIVED",
+      actorId: 0,
+      strikes: 2,
+      maxStrikes: 3,
+    };
 
-    // Rematch clears tilt/grudge while keeping recentLineIds.
-    await memory.resetForNewMatch("banana");
-    const afterReset = await memory.get("banana");
-    expect(afterReset.botTilt).toBeUndefined();
-    expect(afterReset.botGrudge).toBeUndefined();
-    expect(afterReset.recentLineIds).toEqual(["steal_mad", "nemesis_1"]);
+    expect(
+      resolveMaxIntensity("bot-robbed", tiltFact, {
+        tilt: 3,
+        grudgeOnActor: 1,
+      }),
+    ).toBe(1);
+    expect(
+      resolveMaxIntensity("human-busted", tiltFact, {
+        tilt: 1,
+        grudgeOnActor: 3,
+      }),
+    ).toBe(1);
+    expect(
+      resolveMaxIntensity("strike-warning", strikeFact, {
+        tilt: 0,
+        grudgeOnActor: 0,
+      }),
+    ).toBe(2);
+
+    const director = makeDirector({
+      lines: [
+        line("rob_1", "bot-robbed", "Toxic", 1),
+        line("rob_3", "bot-robbed", "Toxic", 3),
+      ],
+      memory,
+    });
+    const nonWizRob: TrickEndedFact = {
+      ...tiltFact,
+      winningCard: { type: "Standard", rank: 13, color: "Red" },
+      target: {
+        playerId: 1,
+        card: { type: "Standard", rank: 12, color: "Red" },
+        isTrump: false,
+        bid: 2,
+        tricksWon: 0,
+      },
+    };
+    expect(
+      (await director.react(nonWizRob, makeLobby(basePlayers)))?.lineId,
+    ).toBe("rob_1");
+  });
+
+  it("escalates strike warnings by strike count (1 -> 2)", async () => {
+    const director = makeDirector({
+      lines: [
+        line("strike_1", "strike-warning", "Toxic", 1),
+        line("strike_2", "strike-warning", "Toxic", 2),
+      ],
+    });
+    const lobby = makeLobby(basePlayers);
+    const strike = (strikes: number): StrikeReceivedFact => ({
+      type: "STRIKE_RECEIVED",
+      actorId: 0,
+      strikes,
+      maxStrikes: 3,
+    });
+
+    expect((await director.react(strike(1), lobby))?.lineId).toBe("strike_1");
+    expect((await director.react(strike(2), lobby))?.lineId).toBe("strike_2");
+  });
+
+  it("escalates bot-robbed intensity 1 -> 2 -> 3 across repeated Wizard steals without double-counting TrickWon", async () => {
+    let now = 10_000;
+    const memory = new InMemoryLobbyMemory();
+    const director = makeDirector({
+      lines: [
+        line("rob_1", "bot-robbed", "Toxic", 1),
+        line("rob_2", "bot-robbed", "Toxic", 2),
+        line("rob_3", "bot-robbed", "Toxic", 3),
+      ],
+      memory,
+      cooldownMs: 3_500,
+      conceptCooldownMs: 25_000,
+      clock: () => now,
+    });
+    const lobby = makeLobby(basePlayers);
+
+    expect((await director.react(wizardSteal(4), lobby))?.lineId).toBe("rob_1");
+    await director.react(
+      {
+        type: "TRICK_ENDED",
+        actorId: 0,
+        round: 4,
+        trickNumber: 1,
+        winnerTricksWon: 1,
+        winningCard: { type: "Wizard", id: 1 },
+        winningCardIsTrump: false,
+        target: wizardSteal(4).target,
+      },
+      lobby,
+    );
+    expect(await memory.get("banana")).toMatchObject({
+      botTilt: { "1": 1 },
+      botGrudge: { "1": { "0": 1 } },
+      roundBudget: { round: 4, biddingBanter: 0, playingBanter: 1 },
+    });
+
+    now += 30_000;
+    expect((await director.react(wizardSteal(5), lobby))?.lineId).toBe("rob_2");
+    now += 30_000;
+    const third = await director.react(wizardSteal(6), lobby);
+    expect(third).toMatchObject({
+      lineId: "rob_3",
+      params: { grudge_count: 3 },
+    });
+  });
+
+  it("prefers fresh primary scenario lines over sharedPool (Valve specificity) and falls back when exhausted", async () => {
+    let now = 10_000;
+    const memory = new InMemoryLobbyMemory();
+    const director = makeDirector({
+      lines: [
+        line("shared_rage_1", "shared-rage"),
+        line("specific_rob_1", "bot-robbed"),
+      ],
+      memory,
+      cooldownMs: 3_500,
+      conceptCooldownMs: 25_000,
+      clock: () => now,
+    });
+    const lobby = makeLobby(basePlayers);
+
+    expect((await director.react(wizardSteal(4), lobby))?.lineId).toBe(
+      "specific_rob_1",
+    );
+    now += 30_000;
+    expect((await director.react(wizardSteal(5), lobby))?.lineId).toBe(
+      "shared_rage_1",
+    );
+    expect((await memory.get("banana")).recentLineIds).toEqual([
+      "specific_rob_1",
+      "shared_rage_1",
+    ]);
+  });
+
+  it("resolves overlapping scenarios deterministically via first-match order without negative guards", async () => {
+    const director = makeDirector({
+      lines: [
+        line("poison_1", "poisoned-zero"),
+        line("busted_1", "human-busted"),
+        line("close_1", "game-close"),
+        line("standard_1", "game-standard"),
+      ],
+      random: () => 0.99,
+    });
+    const lobby = makeLobby(basePlayers);
+
+    const poisonedZero: TrickEndedFact = {
+      type: "TRICK_ENDED",
+      actorId: 0,
+      round: 4,
+      trickNumber: 2,
+      winnerBid: 0,
+      winnerTricksWon: 1,
+      winningCard: { type: "Standard", rank: 4, color: "Blue" },
+      winningCardIsTrump: false,
+    };
+    expect((await director.react(poisonedZero, lobby))?.lineId).toBe(
+      "poison_1",
+    );
+
+    const closeGame: GameEndedFact = {
+      type: "GAME_ENDED",
+      actorId: 0,
+      targetId: 2,
+      winnerScore: 100,
+      margin: 10,
+    };
+    expect((await director.react(closeGame, lobby))?.lineId).toBe("close_1");
   });
 });

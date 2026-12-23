@@ -1,7 +1,7 @@
 import {
   type DialogueCatalogPort,
-  type DialogueRule,
-  DialogueRuleSchema,
+  type DialogueLine,
+  DialogueLineSchema,
 } from "@wizard/bot-dialogue";
 import { Pool, type PoolConfig } from "pg";
 
@@ -16,31 +16,24 @@ export type PostgresCatalog = DialogueCatalogPort & {
   reload(): Promise<void>;
 };
 
-type RuleLineRow = {
-  rule_id: string;
-  fact_type: string;
-  where_clause: unknown;
-  priority: number;
+type LineRow = {
   line_id: string;
+  scenario_id: string;
   tone: string;
   intensity: number;
   delivery: string;
 };
 
-const LOAD_ACTIVE_RULES_SQL = `
+const LOAD_ACTIVE_LINES_SQL = `
   SELECT
-    r.id AS rule_id,
-    r.fact_type,
-    r.where_clause,
-    r.priority,
-    l.id AS line_id,
-    l.tone,
-    l.intensity,
-    l.delivery
-  FROM bot_dialogue.rules r
-  JOIN bot_dialogue.lines l ON l.rule_id = r.id
-  WHERE r.active = true AND l.active = true
-  ORDER BY r.id, l.id
+    id AS line_id,
+    scenario_id,
+    tone,
+    intensity,
+    delivery
+  FROM bot_dialogue.lines
+  WHERE active = true
+  ORDER BY id
 `;
 
 export function resolvePoolConfig(connectionString: string): PoolConfig {
@@ -77,58 +70,28 @@ export function createPgPool(connectionString: string): Pool {
   return new Pool(resolvePoolConfig(connectionString));
 }
 
-function groupRowsToRules(
-  rows: readonly RuleLineRow[],
+function parseLines(
+  rows: readonly LineRow[],
   logger: Pick<Console, "warn">,
-): readonly DialogueRule[] {
-  const grouped = new Map<
-    string,
-    {
-      id: string;
-      factType: string;
-      where: unknown;
-      priority: number;
-      lines: Array<{
-        lineId: string;
-        tone: string;
-        intensity: number;
-        delivery: string;
-      }>;
-    }
-  >();
-
+): readonly DialogueLine[] {
+  const validLines: DialogueLine[] = [];
   for (const row of rows) {
-    let entry = grouped.get(row.rule_id);
-    if (!entry) {
-      entry = {
-        id: row.rule_id,
-        factType: row.fact_type,
-        where: row.where_clause,
-        priority: row.priority,
-        lines: [],
-      };
-      grouped.set(row.rule_id, entry);
-    }
-    entry.lines.push({
+    const parsed = DialogueLineSchema.safeParse({
       lineId: row.line_id,
+      scenarioId: row.scenario_id,
       tone: row.tone,
       intensity: row.intensity,
       delivery: row.delivery,
     });
-  }
-
-  const validRules: DialogueRule[] = [];
-  for (const candidate of grouped.values()) {
-    const parsed = DialogueRuleSchema.safeParse(candidate);
     if (parsed.success) {
-      validRules.push(parsed.data);
+      validLines.push(parsed.data);
     } else {
       logger.warn(
-        `[dialogue-catalog] Skipping invalid rule "${candidate.id}" from DB.`,
+        `[dialogue-catalog] Skipping invalid line "${String(row.line_id)}" from DB.`,
       );
     }
   }
-  return validRules;
+  return validLines;
 }
 
 /**
@@ -145,37 +108,37 @@ export function createPostgresCatalog(
   const logger = opts.logger ?? console;
   const reloadIntervalMs = opts.reloadIntervalMs ?? DEFAULT_RELOAD_INTERVAL_MS;
   const clock = opts.clock ?? (() => Date.now());
-  let rules: readonly DialogueRule[] = [];
+  let lines: readonly DialogueLine[] = [];
   let lastLoadedAt: number | undefined;
 
   const reload = async (): Promise<void> => {
     lastLoadedAt = clock();
     if (!opts.db) {
-      rules = [];
+      lines = [];
       return;
     }
 
     try {
-      const { rows } = await opts.db.query(LOAD_ACTIVE_RULES_SQL);
-      rules = groupRowsToRules(rows as RuleLineRow[], logger);
+      const { rows } = await opts.db.query(LOAD_ACTIVE_LINES_SQL);
+      lines = parseLines(rows as LineRow[], logger);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       logger.warn(
-        `[dialogue-catalog] Failed to load rules from PostgreSQL (${message}); keeping previous snapshot.`,
+        `[dialogue-catalog] Failed to load lines from PostgreSQL (${message}); keeping previous snapshot.`,
       );
     }
   };
 
   return {
     reload,
-    async getRules() {
+    async getLines() {
       if (
         lastLoadedAt === undefined ||
         clock() - lastLoadedAt >= reloadIntervalMs
       ) {
         await reload();
       }
-      return rules;
+      return lines;
     },
   };
 }

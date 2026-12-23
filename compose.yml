@@ -62,7 +62,7 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - ENGINE_INTERNAL_URL=http://wizard-engine:${HTTP_PORT:-5001}
       - DIALOGUE_DB_URL=${DIALOGUE_DB_URL:-}
-      - DIALOGUE_COOLDOWN_MS=${DIALOGUE_COOLDOWN_MS:-15000}
+      - DIALOGUE_COOLDOWN_MS=${DIALOGUE_COOLDOWN_MS:-3500}
     depends_on:
       - redis
       - wizard-engine

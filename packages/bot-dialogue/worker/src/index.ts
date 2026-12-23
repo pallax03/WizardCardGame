@@ -15,7 +15,7 @@ const REDIS_PASSWORD = process.env.REDIS_PASSWORD || undefined;
 const ENGINE_INTERNAL_URL =
   process.env.ENGINE_INTERNAL_URL ?? "http://localhost:5001";
 const DIALOGUE_DB_URL = process.env.DIALOGUE_DB_URL;
-const DIALOGUE_COOLDOWN_MS = Number(process.env.DIALOGUE_COOLDOWN_MS ?? 15_000);
+const DIALOGUE_COOLDOWN_MS = Number(process.env.DIALOGUE_COOLDOWN_MS ?? 3_500);
 
 if (!DIALOGUE_DB_URL) {
   console.error("[dialogue-worker] Missing required DIALOGUE_DB_URL. Exiting.");
