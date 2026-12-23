@@ -76,8 +76,13 @@ export function reduceRoundScored(
       ? worstPlayer.playerId
       : undefined;
 
+  const scoresByPlayer: Record<string, number> = { ...state.scoresByPlayer };
+  for (const s of summaries) {
+    scoresByPlayer[String(s.playerId)] = s.currScore;
+  }
+
   return {
-    nextState: state,
+    nextState: { ...state, scoresByPlayer },
     action: {
       kind: "fact",
       fact: {

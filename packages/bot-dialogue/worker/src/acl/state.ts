@@ -11,6 +11,7 @@ export const MatchStateSchema = z.object({
   trumpColor: CardColorSchema.nullable(),
   bidsByPlayer: z.record(z.string(), z.number().int().min(0)).default({}),
   tricksWonByPlayer: z.record(z.string(), z.number().int().min(0)).default({}),
+  scoresByPlayer: z.record(z.string(), z.number()).default({}),
   tricksCompletedInRound: z.number().int().min(0).default(0),
   trick: z.object({
     winner: PlayedLeaderSchema.nullable(),
@@ -31,6 +32,7 @@ export function createMatchState(): MatchState {
     trumpColor: null,
     bidsByPlayer: {},
     tricksWonByPlayer: {},
+    scoresByPlayer: {},
     tricksCompletedInRound: 0,
     trick: { ...EMPTY_TRICK },
   };

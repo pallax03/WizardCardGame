@@ -220,6 +220,7 @@ describe("WizardPubSubAcl (pure reducer)", () => {
         hitCount: 1,
       },
     });
+    expect(scored.nextState?.scoresByPlayer).toEqual({ "0": -10, "1": 30 });
     state = scored.nextState!;
 
     const ended = reduce(state, {
