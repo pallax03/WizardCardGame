@@ -1,3 +1,14 @@
+## [2.5.0](https://github.com/pallax03/WizardCardGame/compare/v2.4.0...v2.5.0) (2026-12-23)
+
+### Features
+
+* **dialogue-core:** add score-aware BOT_SPOKE chains and deferred decision commit ([453ded9](https://github.com/pallax03/WizardCardGame/commit/453ded9a423390df0463c90a1ee13a4114e04902))
+* **dialogue-worker:** add human-like delay, 3-epoch staleness, and score-aware 1-hop replies ([8ce28a4](https://github.com/pallax03/WizardCardGame/commit/8ce28a4c4a7ec52de28def847835b8470fd9cf47))
+
+### Bug Fixes
+
+* **app:** bypass translation cache in local dev ([#305](https://github.com/pallax03/WizardCardGame/issues/305)) ([0b8d269](https://github.com/pallax03/WizardCardGame/commit/0b8d2695400bdc22a16653d45197679d42891232)), closes [#304](https://github.com/pallax03/WizardCardGame/issues/304)
+
 ## [2.4.0](https://github.com/pallax03/WizardCardGame/compare/v2.3.0...v2.4.0) (2026-12-15)
 
 ### Features
