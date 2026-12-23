@@ -5,6 +5,7 @@ import {
   type ActiveTone,
   type AnyScenarioDef,
   type BidPlacedFact,
+  type BotSpokeFact,
   type CardPlayedFact,
   createDialogueDirector,
   defineScenario,
@@ -786,5 +787,71 @@ describe("DialogueDirector", () => {
       margin: 10,
     };
     expect((await director.react(closeGame, lobby))?.lineId).toBe("close_1");
+  });
+
+  it("supports score-aware BOT_SPOKE bypass (bot-rank-roast) and updates lastSpokenAt + timestamp on commit", async () => {
+    let now = 10_000;
+    const memory = new InMemoryLobbyMemory();
+    await memory.save("banana", {
+      lastSpokenAt: 10_000,
+      roundBudget: { round: 4, biddingBanter: 1, playingBanter: 2 },
+      recentLineIds: [],
+    });
+    const catalog = {
+      getLines: async () => [
+        DialogueLineSchema.parse({
+          lineId: "roast_1",
+          scenarioId: "bot-rank-roast",
+          tone: "Friendly",
+          delivery: "public",
+        }),
+      ],
+    };
+    const threePlayers: LobbyPlayer[] = [
+      { id: 0, name: "Alex", difficulty: null, isOnline: true },
+      { id: 1, name: "Bot-1", difficulty: "Hard", botTone: "Friendly" },
+      { id: 3, name: "Bot-3", difficulty: "Hard", botTone: "Toxic" },
+    ];
+    const trailingTaunt: BotSpokeFact = {
+      type: "BOT_SPOKE",
+      actorId: 3,
+      tone: "Toxic",
+      tilt: 2,
+      scenarioId: "human-busted",
+      lane: "BANTER",
+      actorScore: 80,
+      actorIsTrailing: true,
+    };
+
+    const director = createDialogueDirector({
+      catalog,
+      memory,
+      cooldownMs: 3_500,
+      clock: () => now,
+      random: () => 0.1,
+    });
+    // Even +100ms after lastSpokenAt and with full phase budget, BOT_SPOKE bypasses both!
+    now = 10_100;
+    const decision = await director.reactWithDecision(
+      trailingTaunt,
+      makeLobby(threePlayers),
+    );
+    expect(decision?.scenarioId).toBe("bot-rank-roast");
+    expect(decision?.message.playerId).toBe(1);
+    expect(decision?.message.params).toMatchObject({
+      actor: "Bot-3",
+      actor_score: 80,
+    });
+
+    // Advance clock before commit() to verify timestamp and lastSpokenAt reflect actual publish time!
+    now = 11_700;
+    await decision!.commit();
+    expect(decision?.message.timestamp).toBe(new Date(11_700).toISOString());
+    expect((await memory.get("banana")).lastSpokenAt).toBe(11_700);
+    expect((await memory.get("banana")).roundBudget).toEqual({
+      round: 4,
+      biddingBanter: 1,
+      playingBanter: 2,
+    });
   });
 });
