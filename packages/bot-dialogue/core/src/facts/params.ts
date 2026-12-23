@@ -82,6 +82,13 @@ export function extractFactParams(
       };
     case "AFK_REPLACED":
       return base;
+    case "BOT_SPOKE":
+      return {
+        ...base,
+        ...(fact.actorScore !== undefined
+          ? { actor_score: fact.actorScore }
+          : {}),
+      };
     case "STRIKE_RECEIVED":
       return {
         ...base,

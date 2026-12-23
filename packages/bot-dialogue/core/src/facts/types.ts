@@ -1,5 +1,7 @@
 import type { Card } from "@wizard/protocol";
 
+import type { ScenarioLane } from "../scenarios/types.ts";
+
 export type TrickTarget = {
   playerId: number;
   card: Card;
@@ -69,6 +71,20 @@ export type StrikeReceivedFact = {
   maxStrikes?: number;
 };
 
+/** In-memory fact emitted by the worker after a depth-0 public bot utterance to trigger a 1-hop reply. */
+export type BotSpokeFact = {
+  type: "BOT_SPOKE";
+  actorId: number;
+  tone: "Friendly" | "Toxic";
+  tilt: number;
+  scenarioId: string;
+  lane: ScenarioLane;
+  /** Public total score of the bot that just spoke (from RoundScored), when available. */
+  actorScore?: number;
+  /** True when the speaker bot is trailing at the bottom of the public scoreboard (gap >= 20). */
+  actorIsTrailing?: boolean;
+};
+
 export type ObjectiveFact =
   | BidPlacedFact
   | CardPlayedFact
@@ -76,7 +92,8 @@ export type ObjectiveFact =
   | RoundEndedFact
   | GameEndedFact
   | AfkReplacedFact
-  | StrikeReceivedFact;
+  | StrikeReceivedFact
+  | BotSpokeFact;
 
 export type ObjectiveFactType = ObjectiveFact["type"];
 export type BotPerspectiveRole = "ACTOR" | "TARGET" | "SPECTATOR";

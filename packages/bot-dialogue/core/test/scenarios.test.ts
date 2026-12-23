@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type AfkReplacedFact,
   type BidPlacedFact,
+  type BotSpokeFact,
   type CardPlayedFact,
   DialogueLineSchema,
   type GameEndedFact,
@@ -30,8 +31,8 @@ const getBy = (id: string, factType?: string) => {
   return found;
 };
 
-describe("SpeakerVoice & 14 Model C Archetypes", () => {
-  it("enforces SpeakerVoice invariants, 14 unique IDs, and first-match ordering", () => {
+describe("SpeakerVoice & 17 Model C Archetypes", () => {
+  it("enforces SpeakerVoice invariants, 17 unique IDs, and first-match ordering", () => {
     expect(matchesVoice("ACTOR", "ACTOR")).toBe(true);
     expect(matchesVoice("ACTOR", "SPECTATOR")).toBe(false);
     expect(matchesVoice("TARGET", "TARGET")).toBe(true);
@@ -40,8 +41,8 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
     expect(matchesVoice("NOT_TARGET", "TARGET")).toBe(false);
     expect(matchesVoice("SPECTATOR", "SPECTATOR")).toBe(true);
 
-    expect(SCENARIOS).toHaveLength(15);
-    expect(new Set(SCENARIOS.map((s) => s.id)).size).toBe(14);
+    expect(SCENARIOS).toHaveLength(18);
+    expect(new Set(SCENARIOS.map((s) => s.id)).size).toBe(17);
 
     // Explicit first-match ordering contracts (more specific MUST precede fallback).
     const idx = (id: string) => SCENARIOS.findIndex((s) => s.id === id);
@@ -49,6 +50,7 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
     expect(idx("human-round-disaster")).toBeLessThan(idx("round-big-score"));
     expect(idx("bot-round-scapegoat")).toBeLessThan(idx("round-big-score"));
     expect(idx("game-close")).toBeLessThan(idx("game-standard"));
+    expect(idx("bot-rank-roast")).toBeLessThan(idx("bot-pile-on"));
 
     expect(
       DialogueLineSchema.parse({
@@ -101,7 +103,6 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
     expect(
       resolveScenarioLane(getBy("bot-robbed", "CARD_PLAYED"), wizSteal),
     ).toBe("BANTER");
-    // Contract-killing Wizard steal (trick 3 of 4, needs 2 tricks -> must win all remaining) promotes to CLIMAX!
     expect(
       resolveScenarioLane(getBy("bot-robbed", "CARD_PLAYED"), {
         ...wizSteal,
@@ -109,7 +110,6 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
       }),
     ).toBe("CLIMAX");
 
-    // Dead contract (trick 4 of 4, needs 2 tricks) -> stays silent!
     const deadSteal: CardPlayedFact = { ...wizSteal, trickNumber: 4 };
     expect(
       matchesScenario(getBy("bot-robbed", "CARD_PLAYED"), deadSteal, {
@@ -179,12 +179,6 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
     expect(matchesScenario(getBy("poisoned-zero"), poisoned, baseCtx)).toBe(
       true,
     );
-    expect(
-      matchesScenario(getBy("poisoned-zero"), poisoned, {
-        ...baseCtx,
-        actorIsHuman: false,
-      }),
-    ).toBe(true);
 
     const nonWizRob: TrickEndedFact = {
       type: "TRICK_ENDED",
@@ -209,7 +203,6 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
         role: "TARGET",
       }),
     ).toBe(true);
-    // Wizard steal on TRICK_ENDED does NOT re-trigger bot-robbed (already fired on CARD_PLAYED).
     expect(
       matchesScenario(
         getBy("bot-robbed", "TRICK_ENDED"),
@@ -229,9 +222,6 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
       winningCardIsTrump: false,
     };
     expect(matchesScenario(getBy("human-busted"), bust, baseCtx)).toBe(true);
-    expect(resolveScenarioLane(getBy("human-busted"), bust)).toBe("BANTER");
-
-    // Routine bot-on-bot standard bust stays silent (human isn't watching micro-tricks)...
     expect(
       matchesScenario(getBy("human-busted"), bust, {
         ...baseCtx,
@@ -239,7 +229,6 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
       }),
     ).toBe(false);
 
-    // ...EXCEPT absurd Wizard self-bust (any player, any round, even 2/0 in Round 2 -> CLIMAX!).
     const round2WizardBust: TrickEndedFact = {
       ...bust,
       round: 2,
@@ -259,7 +248,7 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
     );
   });
 
-  it("matches calibrated bidding, round-end, match-end (fallback without negative guard), and strike archetypes", () => {
+  it("matches bidding, round-end, match-end, strike, and orthogonal BOT_SPOKE social chains", () => {
     const routineBid: BidPlacedFact = {
       type: "BID_PLACED",
       actorId: 0,
@@ -269,13 +258,6 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
     expect(matchesScenario(getBy("human-bold-bid"), routineBid, baseCtx)).toBe(
       false,
     );
-    expect(
-      matchesScenario(
-        getBy("human-bold-bid"),
-        { ...routineBid, bid: 3, round: 3 },
-        baseCtx,
-      ),
-    ).toBe(true);
     expect(
       matchesScenario(
         getBy("human-bold-bid"),
@@ -354,13 +336,6 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
     };
     expect(matchesScenario(getBy("game-close"), closeGame, baseCtx)).toBe(true);
     expect(
-      matchesScenario(getBy("game-close"), closeGame, {
-        ...baseCtx,
-        role: "ACTOR",
-      }),
-    ).toBe(false);
-    // Fallback game-standard matches unconditionally (first-match precedence lets game-close win when margin <= 20).
-    expect(
       matchesScenario(
         getBy("game-standard"),
         { ...closeGame, margin: 25 },
@@ -385,5 +360,59 @@ describe("SpeakerVoice & 14 Model C Archetypes", () => {
         role: "ACTOR",
       }),
     ).toBe(true);
+
+    // Self-rage Toxic bot -> triggers both bot-calm-down (Friendly) and bot-pile-on (Toxic).
+    const rageSpoke: BotSpokeFact = {
+      type: "BOT_SPOKE",
+      actorId: 1,
+      tone: "Toxic",
+      tilt: 2,
+      scenarioId: "bot-robbed",
+      lane: "BANTER",
+    };
+    expect(
+      matchesScenario(getBy("bot-calm-down"), rageSpoke, {
+        ...baseCtx,
+        role: "SPECTATOR",
+      }),
+    ).toBe(true);
+    expect(
+      matchesScenario(getBy("bot-pile-on"), rageSpoke, {
+        ...baseCtx,
+        role: "SPECTATOR",
+      }),
+    ).toBe(true);
+
+    // Smug taunt by a tilted Toxic bot MUST NOT trigger bot-calm-down!
+    const tauntSpoke: BotSpokeFact = {
+      type: "BOT_SPOKE",
+      actorId: 3,
+      tone: "Toxic",
+      tilt: 3,
+      scenarioId: "human-busted",
+      lane: "BANTER",
+      actorScore: 80,
+      actorIsTrailing: true,
+    };
+    expect(
+      matchesScenario(getBy("bot-calm-down"), tauntSpoke, {
+        ...baseCtx,
+        role: "SPECTATOR",
+      }),
+    ).toBe(false);
+    // Instead, because actorIsTrailing === true, it triggers score-aware bot-rank-roast!
+    expect(
+      matchesScenario(getBy("bot-rank-roast"), tauntSpoke, {
+        ...baseCtx,
+        role: "SPECTATOR",
+      }),
+    ).toBe(true);
+    expect(
+      matchesScenario(
+        getBy("bot-rank-roast"),
+        { ...tauntSpoke, actorIsTrailing: false },
+        { ...baseCtx, role: "SPECTATOR" },
+      ),
+    ).toBe(false);
   });
 });

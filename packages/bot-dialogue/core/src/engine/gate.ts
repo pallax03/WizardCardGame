@@ -1,16 +1,18 @@
 import type { ObjectiveFact, ObjectiveFactType } from "../facts/index.ts";
 import type { ScenarioLane } from "../scenarios/types.ts";
-import type { LobbyMemoryState, RoundBudgetState } from "./ports.ts";
+import type { LobbyMemoryState, Random, RoundBudgetState } from "./ports.ts";
 
 export const DEFAULT_CONCEPT_COOLDOWN_MS = 25_000;
 export const MAX_BIDDING_BANTER = 1;
 export const MAX_PLAYING_BANTER = 2;
+export const BOT_SPOKE_REPLY_PROBABILITY = 0.35;
 
 export type GateCheckInput = {
   factType: ObjectiveFactType;
   lastSpokenAt: number | undefined;
   nowMs: number;
   cooldownMs: number;
+  random: Random;
 };
 
 export function resolveActiveRoundBudget(
@@ -65,11 +67,15 @@ export function isConceptOnCooldown(
 /**
  * Global anti-overlap gate:
  * - `GAME_ENDED` and `ROUND_ENDED` always pass regardless of `cooldownMs`.
+ * - `BOT_SPOKE` (1-hop bot reply) bypasses `cooldownMs` and gates at 35% probability.
  * - Other facts enforce `cooldownMs` since `lastSpokenAt`.
  */
 export function canSpeakNow(input: GateCheckInput): boolean {
   if (input.factType === "GAME_ENDED" || input.factType === "ROUND_ENDED") {
     return true;
+  }
+  if (input.factType === "BOT_SPOKE") {
+    return input.random() < BOT_SPOKE_REPLY_PROBABILITY;
   }
   if (
     input.cooldownMs > 0 &&
