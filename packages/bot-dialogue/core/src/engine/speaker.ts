@@ -1,8 +1,8 @@
 import type { BotTone, LobbyPlayer } from "@wizard/protocol";
 
-import { getFactTargetId, type ObjectiveFact } from "./facts/index.ts";
+import { getFactTargetId, type ObjectiveFact } from "../facts/index.ts";
+import type { ActiveTone, DialogueLine } from "../scenarios/types.ts";
 import type { LobbyContext } from "./ports.ts";
-import type { ActiveTone, DialogueLine } from "./rules.ts";
 
 export type Speaker = {
   bot: LobbyPlayer;
@@ -33,7 +33,7 @@ export function selectActiveSpeakers(
     ordered.push(p);
   };
 
-  if (fact.actorId !== undefined) pushIfBot(byId.get(fact.actorId));
+  pushIfBot(byId.get(fact.actorId));
   const targetId = getFactTargetId(fact);
   if (targetId !== undefined) pushIfBot(byId.get(targetId));
   for (const player of lobby.players) pushIfBot(player);

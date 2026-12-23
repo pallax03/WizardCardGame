@@ -1,6 +1,7 @@
 import {
   createDialogueDirector,
-  DialogueRuleSchema,
+  defineScenario,
+  DialogueLineSchema,
   type LobbyContext,
   type LobbyMemoryState,
 } from "@wizard/bot-dialogue";
@@ -49,12 +50,22 @@ describe("DialogueWorker", () => {
     ],
   };
 
-  const rules = [
-    DialogueRuleSchema.parse({
+  const scenarios = [
+    defineScenario({
       id: "wizard-overtake",
       factType: "TRICK_ENDED",
-      where: { "self.role": "ACTOR", "winningCard.type": "Wizard" },
-      lines: [{ lineId: "wiz_dm_1", tone: "Toxic", delivery: "dm" }],
+      lane: "CLIMAX",
+      voice: "ACTOR",
+      match: (f) => f.winningCard.type === "Wizard",
+    }),
+  ];
+
+  const lines = [
+    DialogueLineSchema.parse({
+      lineId: "wiz_dm_1",
+      scenarioId: "wizard-overtake",
+      tone: "Toxic",
+      delivery: "dm",
     }),
   ];
 
@@ -65,7 +76,8 @@ describe("DialogueWorker", () => {
 
     const worker = createDialogueWorker({
       director: createDialogueDirector({
-        catalog: { getRules: async () => rules },
+        scenarios,
+        catalog: { getLines: async () => lines },
         memory: store,
         clock: () => 5_000,
         random: () => 0,
@@ -176,13 +188,22 @@ describe("DialogueWorker", () => {
     const published: string[] = [];
     const worker = createDialogueWorker({
       director: createDialogueDirector({
+        scenarios: [
+          defineScenario({
+            id: "any-bid",
+            factType: "BID_PLACED",
+            lane: "BANTER",
+            voice: "NOT_ACTOR",
+            match: () => true,
+          }),
+        ],
         catalog: {
-          getRules: async () => [
-            DialogueRuleSchema.parse({
-              id: "any-bid",
-              factType: "BID_PLACED",
-              where: { "self.role": { $ne: "ACTOR" } },
-              lines: [{ lineId: "bid_1", tone: "Toxic", delivery: "public" }],
+          getLines: async () => [
+            DialogueLineSchema.parse({
+              lineId: "bid_1",
+              scenarioId: "any-bid",
+              tone: "Toxic",
+              delivery: "public",
             }),
           ],
         },
@@ -236,27 +257,48 @@ describe("DialogueWorker", () => {
 
     const worker = createDialogueWorker({
       director: createDialogueDirector({
+        scenarios: [
+          defineScenario({
+            id: "strike-warn",
+            factType: "STRIKE_RECEIVED",
+            lane: "CLIMAX",
+            voice: "NOT_ACTOR",
+            match: (f) => f.strikes >= 2,
+          }),
+          defineScenario({
+            id: "afk-takeover",
+            factType: "AFK_REPLACED",
+            lane: "CLIMAX",
+            voice: "ACTOR",
+            match: () => true,
+          }),
+          defineScenario({
+            id: "game-over",
+            factType: "GAME_ENDED",
+            lane: "CLIMAX",
+            voice: "NOT_ACTOR",
+            match: (f) => f.margin <= 20,
+          }),
+        ],
         catalog: {
-          getRules: async () => [
-            DialogueRuleSchema.parse({
-              id: "strike-warn",
-              factType: "STRIKE_RECEIVED",
-              where: { isLastWarning: true },
-              lines: [
-                { lineId: "strike_2", tone: "Toxic", delivery: "public" },
-              ],
+          getLines: async () => [
+            DialogueLineSchema.parse({
+              lineId: "strike_2",
+              scenarioId: "strike-warn",
+              tone: "Toxic",
+              delivery: "public",
             }),
-            DialogueRuleSchema.parse({
-              id: "afk-takeover",
-              factType: "AFK_REPLACED",
-              where: { "self.role": "ACTOR" },
-              lines: [{ lineId: "afk_1", tone: "Toxic", delivery: "public" }],
+            DialogueLineSchema.parse({
+              lineId: "afk_1",
+              scenarioId: "afk-takeover",
+              tone: "Toxic",
+              delivery: "public",
             }),
-            DialogueRuleSchema.parse({
-              id: "game-over",
-              factType: "GAME_ENDED",
-              where: { isCloseGame: true },
-              lines: [{ lineId: "gg_1", tone: "Toxic", delivery: "public" }],
+            DialogueLineSchema.parse({
+              lineId: "gg_1",
+              scenarioId: "game-over",
+              tone: "Toxic",
+              delivery: "public",
             }),
           ],
         },

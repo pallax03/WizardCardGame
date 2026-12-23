@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "DIALOGUE_COOLDOWN_MS=3000 node --env-file=../../../.env.example --env-file-if-exists=../../../.env --watch ./src/index.ts",
+    "dev": "node --env-file=../../../.env.example --env-file-if-exists=../../../.env --watch ./src/index.ts",
     "start": "node --max-old-space-size=64 ./src/index.ts",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write --ignore-path ../../../.gitignore .",

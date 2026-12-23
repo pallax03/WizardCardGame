@@ -14,9 +14,17 @@ export function dialogueKey(lobbyId: string): string {
   return `dialogue:${lobbyId}`;
 }
 
+const RoundBudgetStateSchema = z.object({
+  round: z.number().int().min(0),
+  biddingBanter: z.number().int().min(0),
+  playingBanter: z.number().int().min(0),
+});
+
 const LobbyMemoryStateSchema = z.object({
   lastSpokenAt: z.number().optional(),
-  lastSpokenByBot: z.record(z.string(), z.number()).optional(),
+  lastSpeakerBotId: z.number().optional(),
+  conceptLastSpokenAt: z.record(z.string(), z.number()).optional(),
+  roundBudget: RoundBudgetStateSchema.optional(),
   botTilt: z.record(z.string(), z.number()).optional(),
   botGrudge: z.record(z.string(), z.record(z.string(), z.number())).optional(),
   recentLineIds: z.array(z.string()),
@@ -30,7 +38,7 @@ export type DialogueStore = LobbyMemoryPort & {
 
 /**
  * Ephemeral Redis Hash store isolated under `dialogue:<lobbyId>` (24h TTL),
- * holding both `memory` (cooldown + `recentLineIds`) and `match` (ACL round/trick state).
+ * holding both `memory` (pacing + anti-repetition) and `match` (ACL round/trick state).
  */
 export function createRedisDialogueStore(
   redis: Pick<Redis, "hget" | "hset" | "hdel" | "expire">,
@@ -52,18 +60,7 @@ export function createRedisDialogueStore(
     state: LobbyMemoryState,
   ): Promise<void> => {
     const key = dialogueKey(lobbyId);
-    const payload: LobbyMemoryState = {
-      ...(state.lastSpokenAt !== undefined
-        ? { lastSpokenAt: state.lastSpokenAt }
-        : {}),
-      ...(state.lastSpokenByBot !== undefined
-        ? { lastSpokenByBot: state.lastSpokenByBot }
-        : {}),
-      ...(state.botTilt !== undefined ? { botTilt: state.botTilt } : {}),
-      ...(state.botGrudge !== undefined ? { botGrudge: state.botGrudge } : {}),
-      recentLineIds: [...state.recentLineIds],
-    };
-    await redis.hset(key, "memory", JSON.stringify(payload));
+    await redis.hset(key, "memory", JSON.stringify(state));
     await redis.expire(key, ttlSeconds);
   };
 

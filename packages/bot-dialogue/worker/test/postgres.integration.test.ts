@@ -17,26 +17,28 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../../../..");
 
-const FIXTURE_SQL = `
-  INSERT INTO bot_dialogue.rules (id, fact_type, where_clause, priority) VALUES
-    ('rule-bid', 'BID_PLACED', '{"bid": {"$gte": 2}}'::jsonb, 40),
-    ('rule-trick', 'TRICK_ENDED', '{"isSteal": true}'::jsonb, 85);
+const PRE_SIMPLIFY_FIXTURE_SQL = `
+  INSERT INTO bot_dialogue.rules (id, fact_type, where_clause, priority, active) VALUES
+    ('ep-kamikaze-bid', 'BID_PLACED', '{}'::jsonb, 74, true),
+    ('ep-king-sniped-bot', 'TRICK_ENDED', '{}'::jsonb, 82, true),
+    ('stale-rule', 'BID_PLACED', '{}'::jsonb, 10, false);
 
-  INSERT INTO bot_dialogue.lines (id, rule_id, tone, intensity, delivery) VALUES
-    ('line_bid_1', 'rule-bid', 'Friendly', 1, 'public'),
-    ('line_bid_2', 'rule-bid', 'Toxic', 2, 'public'),
-    ('line_trick_1', 'rule-trick', 'Toxic', 3, 'dm');
+  INSERT INTO bot_dialogue.lines (id, rule_id, tone, intensity, delivery, active) VALUES
+    ('line_bid_1', 'ep-kamikaze-bid', 'Friendly', 1, 'public', true),
+    ('line_trick_1', 'ep-king-sniped-bot', 'Toxic', 3, 'dm', true),
+    ('line_dead_rule', 'stale-rule', 'Toxic', 1, 'public', true),
+    ('line_inactive', 'ep-kamikaze-bid', 'Toxic', 1, 'public', false);
 
   INSERT INTO bot_dialogue.line_translations (line_id, lang, template) VALUES
     ('line_bid_1', 'it', 'it:{actor}:{bid}'),
     ('line_bid_1', 'en', 'en:{actor}:{bid}'),
-    ('line_bid_2', 'it', 'it:toxic:{bid}'),
-    ('line_bid_2', 'en', 'en:toxic:{bid}'),
     ('line_trick_1', 'it', 'it:dm:{target}'),
-    ('line_trick_1', 'en', 'en:dm:{target}');
+    ('line_trick_1', 'en', 'en:dm:{target}'),
+    ('line_dead_rule', 'it', 'dead'),
+    ('line_inactive', 'it', 'inactive');
 `;
 
-describe("PostgresCatalog & bot_dialogue_ro (Testcontainers)", () => {
+describe("PostgresCatalog & 2-table migration (Testcontainers)", () => {
   let container: StartedTestContainer;
   let adminPool: Pool;
   let roPool: Pool;
@@ -70,13 +72,22 @@ describe("PostgresCatalog & bot_dialogue_ro (Testcontainers)", () => {
       "utf8",
     );
 
-    for (const file of migrationFiles) {
+    // Apply pre-20260416 migrations, seed legacy 3-table rows, then apply 20260416 migration.
+    const preSimplify = migrationFiles.filter((f) => !f.startsWith("20260416"));
+    const simplify = migrationFiles.filter((f) => f.startsWith("20260416"));
+
+    for (const file of preSimplify) {
       const sql = await readFile(path.join(migrationsDir, file), "utf8");
       await adminPool.query(sql);
     }
     await adminPool.query(seedSql);
     await adminPool.query("TRUNCATE bot_dialogue.rules CASCADE;");
-    await adminPool.query(FIXTURE_SQL);
+    await adminPool.query(PRE_SIMPLIFY_FIXTURE_SQL);
+
+    for (const file of simplify) {
+      const sql = await readFile(path.join(migrationsDir, file), "utf8");
+      await adminPool.query(sql);
+    }
 
     roPool = createPgPool(
       `postgresql://bot_dialogue_ro:bot_dialogue_ro_local@${host}:${port}/postgres`,
@@ -88,22 +99,33 @@ describe("PostgresCatalog & bot_dialogue_ro (Testcontainers)", () => {
     await container?.stop();
   });
 
-  it("loads active rules, lines, and it/en translations as bot_dialogue_ro", async () => {
-    const catalog = createPostgresCatalog({ db: roPool });
-    const rules = await catalog.getRules();
+  it("migrates active lines to scenario_ids, purges inactive rows, and drops rules table", async () => {
+    const { rows: tableRows } = await adminPool.query<{ exists: boolean }>(
+      "SELECT to_regclass('bot_dialogue.rules') IS NOT NULL AS exists",
+    );
+    expect(tableRows[0]?.exists).toBe(false);
 
-    expect(rules).toHaveLength(2);
-    expect(rules.flatMap((r) => r.lines)).toHaveLength(3);
-    const trickRule = rules.find((r) => r.id === "rule-trick");
-    expect(trickRule?.priority).toBe(85);
-    expect(trickRule?.lines[0]).toMatchObject({
-      lineId: "line_trick_1",
-      intensity: 3,
-      delivery: "dm",
-    });
+    const catalog = createPostgresCatalog({ db: roPool });
+    const lines = await catalog.getLines();
+    expect(lines).toEqual([
+      {
+        lineId: "line_bid_1",
+        scenarioId: "ep-kamikaze-bid",
+        tone: "Friendly",
+        intensity: 1,
+        delivery: "public",
+      },
+      {
+        lineId: "line_trick_1",
+        scenarioId: "ep-king-sniped-bot",
+        tone: "Toxic",
+        intensity: 3,
+        delivery: "dm",
+      },
+    ]);
 
     const { rows: autoRows } = await adminPool.query<{ id: string }>(
-      "INSERT INTO bot_dialogue.lines (rule_id, tone, intensity, delivery) VALUES ('rule-bid', 'Friendly', 1, 'public') RETURNING id",
+      "INSERT INTO bot_dialogue.lines (scenario_id, tone, intensity, delivery) VALUES ('bot-robbed', 'Friendly', 1, 'public') RETURNING id",
     );
     expect(autoRows[0]?.id).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
@@ -112,35 +134,28 @@ describe("PostgresCatalog & bot_dialogue_ro (Testcontainers)", () => {
       autoRows[0]?.id,
     ]);
 
-    const { rows } = await roPool.query<{
-      line_id: string;
-      lang: string;
-      template: string;
-    }>("SELECT line_id, lang, template FROM bot_dialogue.line_translations");
-    expect(rows).toHaveLength(6);
+    const { rows } = await roPool.query<{ line_id: string }>(
+      "SELECT line_id FROM bot_dialogue.line_translations",
+    );
+    expect(rows).toHaveLength(4);
   });
 
-  it("excludes deactivated rules and lines on reload without code changes (FR-06)", async () => {
+  it("excludes deactivated lines on reload without code changes (FR-06)", async () => {
     const catalog = createPostgresCatalog({ db: roPool });
-    expect(await catalog.getRules()).toHaveLength(2);
+    expect(await catalog.getLines()).toHaveLength(2);
 
     await adminPool.query(
-      "UPDATE bot_dialogue.rules SET active = false WHERE id = 'rule-trick'",
-    );
-    await adminPool.query(
-      "UPDATE bot_dialogue.lines SET active = false WHERE id = 'line_bid_2'",
+      "UPDATE bot_dialogue.lines SET active = false WHERE id = 'line_trick_1'",
     );
 
     await catalog.reload();
-    const updated = await catalog.getRules();
-
-    expect(updated.map((r) => r.id)).toEqual(["rule-bid"]);
-    expect(updated[0]?.lines.map((l) => l.lineId)).toEqual(["line_bid_1"]);
+    const updated = await catalog.getLines();
+    expect(updated.map((l) => l.lineId)).toEqual(["line_bid_1"]);
   });
 
   it("denies INSERT, UPDATE, and DELETE for bot_dialogue_ro with 42501 (NFR-01)", async () => {
     const mutations = [
-      "INSERT INTO bot_dialogue.rules (id, fact_type) VALUES ('evil', 'BID_PLACED')",
+      "INSERT INTO bot_dialogue.lines (id, scenario_id, tone) VALUES ('evil', 'game-standard', 'Toxic')",
       "UPDATE bot_dialogue.lines SET active = false WHERE id = 'line_bid_1'",
       "DELETE FROM bot_dialogue.line_translations WHERE line_id = 'line_bid_1'",
     ];

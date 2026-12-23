@@ -5,26 +5,18 @@ import {
 } from "@wizard/protocol";
 import { describe, expect, it } from "vitest";
 
-import {
-  createMatchState,
-  isHandledEvent,
-  type MatchState,
-  translateWizardEvent,
-} from "../src/acl/index.ts";
+import { isHandledEvent, reduceWizardEvent } from "../src/acl/reduce.ts";
+import { createMatchState, type MatchState } from "../src/acl/state.ts";
 import { extractPublicLobbyId } from "../src/channels.ts";
 
-const reduce = (
-  state: MatchState,
-  lobbyId: string,
-  event: Record<string, unknown>,
-) => {
+const reduce = (state: MatchState, event: Record<string, unknown>) => {
   const parsed = parseServerEvent(JSON.stringify({ event }));
   if (!parsed || parsed.type !== "event") {
     return { nextState: state, action: { kind: "ignore" as const } };
   }
   const publicEvent = asPublicWizardEvent(parsed.event);
   return publicEvent
-    ? translateWizardEvent(lobbyId, state, publicEvent)
+    ? reduceWizardEvent(state, publicEvent)
     : { nextState: state, action: { kind: "ignore" as const } };
 };
 
@@ -58,139 +50,137 @@ describe("WizardPubSubAcl (pure reducer)", () => {
     expect(isHandledEvent("TurnOf")).toBe(false);
   });
 
-  it("translates RoundStarted + BidPlaced into BID_PLACED facts with relative metrics", () => {
+  it("translates RoundStarted + BidPlaced into lean BID_PLACED facts", () => {
     let state = createMatchState();
 
-    const start = reduce(state, "banana", {
+    const start = reduce(state, {
       type: "LifecycleEvent",
       action: "GameStarted",
       fields: { playersIds: [0, 1, 2] },
     });
-    expect(start.action).toEqual({ kind: "match_started", lobbyId: "banana" });
+    expect(start.action).toEqual({ kind: "match_started" });
     state = start.nextState!;
 
-    const rStart = reduce(state, "banana", roundStarted(3, { type: "Absent" }));
-    expect(rStart.action).toEqual({ kind: "ignore" });
-    state = rStart.nextState!;
+    state = reduce(state, roundStarted(3, { type: "Absent" })).nextState!;
 
-    const first = reduce(state, "banana", bidPlaced(0, 1));
+    const first = reduce(state, bidPlaced(0, 1));
     expect(first.action).toEqual({
       kind: "fact",
       fact: {
         type: "BID_PLACED",
-        lobbyId: "banana",
         actorId: 0,
         bid: 1,
         round: 3,
-        totalBidsSoFar: 1,
-        isLastBidder: false,
-        bidRatio: 1 / 3,
-        isHighestBidSoFar: false,
-        isZeroBid: false,
-        overbidDelta: -2,
       },
     });
     state = first.nextState!;
-
-    const second = reduce(state, "banana", bidPlaced(1, 2));
-    expect(second.action).toMatchObject({
-      kind: "fact",
-      fact: { isHighestBidSoFar: true, totalBidsSoFar: 3, isZeroBid: false },
-    });
-    state = second.nextState!;
-
-    const last = reduce(state, "banana", bidPlaced(2, 0));
-    expect(last.action).toEqual({
-      kind: "fact",
-      fact: {
-        type: "BID_PLACED",
-        lobbyId: "banana",
-        actorId: 2,
-        bid: 0,
-        round: 3,
-        totalBidsSoFar: 3,
-        isLastBidder: true,
-        bidRatio: 0,
-        isHighestBidSoFar: false,
-        isZeroBid: true,
-        overbidDelta: 0,
-      },
-    });
+    expect(state.bidsByPlayer["0"]).toBe(1);
   });
 
-  it("tracks trump and overtakes across CardPlayed -> TrickWon", () => {
+  it("emits instant CARD_PLAYED facts for Wizards (including Round 1 clash) and tracks trickNumber + target bid/tricksWon", () => {
     let state = createMatchState();
     state = reduce(
       state,
-      "banana",
       roundStarted(2, {
         type: "WizardUnresolved",
         card: { type: "Wizard", id: 1 },
       }),
     ).nextState!;
-    const resolved = reduce(state, "banana", {
+    state = reduce(state, {
       type: "ActionEvent",
       action: "TrumpColorResolved",
       playerId: 0,
       fields: { color: "Red" },
-    });
-    expect(resolved.action).toEqual({
-      kind: "fact",
-      fact: {
-        type: "TRUMP_REVEALED",
-        lobbyId: "banana",
-        round: 2,
-        kind: "WIZARD_CHOSEN",
-        actorId: 0,
-        color: "Red",
-      },
-    });
-    state = resolved.nextState!;
+    }).nextState!;
 
-    state = reduce(state, "banana", bidPlaced(1, 1)).nextState!;
+    state = reduce(state, bidPlaced(0, 2)).nextState!;
+    state = reduce(state, bidPlaced(1, 1)).nextState!;
 
     const redThirteen: Card = { type: "Standard", color: "Red", rank: 13 };
-    const wizard: Card = { type: "Wizard", id: 2 };
+    const wiz1: Card = { type: "Wizard", id: 1 };
+    const wiz2: Card = { type: "Wizard", id: 2 };
 
-    state = reduce(
-      state,
-      "banana",
-      cardPlayed(0, redThirteen, redThirteen),
-    ).nextState!;
-    state = reduce(state, "banana", cardPlayed(1, wizard, wizard)).nextState!;
+    // Normal card does not emit CARD_PLAYED.
+    const normal = reduce(state, cardPlayed(0, redThirteen, redThirteen));
+    expect(normal.action).toEqual({ kind: "ignore" });
+    state = normal.nextState!;
 
-    const trick = reduce(state, "banana", {
+    // Winning Wizard emits instant CARD_PLAYED with victim's bid & tricksWon.
+    const firstWiz = reduce(state, cardPlayed(1, wiz1, wiz1));
+    expect(firstWiz.action).toEqual({
+      kind: "fact",
+      fact: {
+        type: "CARD_PLAYED",
+        actorId: 1,
+        round: 2,
+        trickNumber: 1,
+        card: wiz1,
+        isWinningCard: true,
+        wizardCount: 1,
+        target: {
+          playerId: 0,
+          card: redThirteen,
+          isTrump: true,
+          bid: 2,
+          tricksWon: 0,
+        },
+      },
+    });
+    state = firstWiz.nextState!;
+
+    // Second Wizard in same trick emits clash CARD_PLAYED with wizardCount = 2.
+    const secondWiz = reduce(state, cardPlayed(2, wiz2, wiz1));
+    expect(secondWiz.action).toEqual({
+      kind: "fact",
+      fact: {
+        type: "CARD_PLAYED",
+        actorId: 1,
+        round: 2,
+        trickNumber: 1,
+        card: wiz2,
+        isWinningCard: false,
+        wizardCount: 2,
+        target: { playerId: 2, card: wiz2, isTrump: false },
+      },
+    });
+    state = secondWiz.nextState!;
+
+    const trick = reduce(state, {
       type: "ProgressEvent",
       action: "TrickWon",
       playerId: 1,
-      fields: { tricksWon: 1, trickedCards: [redThirteen, wizard] },
+      fields: { tricksWon: 1, trickedCards: [redThirteen, wiz1, wiz2] },
     });
     expect(trick.action).toEqual({
       kind: "fact",
       fact: {
         type: "TRICK_ENDED",
-        lobbyId: "banana",
         actorId: 1,
         round: 2,
+        trickNumber: 1,
         winnerBid: 1,
         winnerTricksWon: 1,
-        winnerJustBusted: false,
-        winnerHitBid: true,
-        allJesters: false,
-        winningCard: wizard,
+        winningCard: wiz1,
         winningCardIsTrump: false,
-        target: { playerId: 0, card: redThirteen, isTrump: true },
-        isSteal: true,
+        target: {
+          playerId: 0,
+          card: redThirteen,
+          isTrump: true,
+          bid: 2,
+          tricksWon: 0,
+        },
       },
     });
+    expect(trick.nextState?.tricksCompletedInRound).toBe(1);
+    expect(trick.nextState?.tricksWonByPlayer["1"]).toBe(1);
   });
 
   it("ignores TrickWon when winnerId does not match tracked currentWinner", () => {
     let state = createMatchState();
     const redTen: Card = { type: "Standard", color: "Red", rank: 10 };
 
-    state = reduce(state, "banana", cardPlayed(0, redTen, redTen)).nextState!;
-    const trick = reduce(state, "banana", {
+    state = reduce(state, cardPlayed(0, redTen, redTen)).nextState!;
+    const trick = reduce(state, {
       type: "ProgressEvent",
       action: "TrickWon",
       playerId: 1,
@@ -200,92 +190,39 @@ describe("WizardPubSubAcl (pure reducer)", () => {
     expect(trick.nextState?.trick.winner).toBeNull();
   });
 
-  it("emits NO_TRUMP on Jester round, ROUND_ENDED on RoundScored, and GAME_ENDED on GameEnded", () => {
-    let state = createMatchState(2);
-    const noTrump = reduce(
-      state,
-      "banana",
-      roundStarted(2, { type: "Jester", card: { type: "Jester", id: 1 } }),
-    );
-    expect(noTrump.action).toEqual({
-      kind: "fact",
-      fact: {
-        type: "TRUMP_REVEALED",
-        lobbyId: "banana",
-        round: 2,
-        kind: "NO_TRUMP",
-      },
-    });
-    state = noTrump.nextState!;
+  it("emits ROUND_ENDED on RoundScored and GAME_ENDED on GameEnded", () => {
+    let state = createMatchState();
+    state = reduce(state, roundStarted(4, { type: "Absent" })).nextState!;
+    state = reduce(state, bidPlaced(0, 4)).nextState!;
+    state = reduce(state, bidPlaced(1, 1)).nextState!;
 
-    const scored1 = reduce(state, "banana", {
+    const scored = reduce(state, {
       type: "ProgressEvent",
       action: "RoundScored",
       fields: {
         playersIds: [0, 1],
         scoreboard: {
-          "0": [{ round: 1, bid: 1, score: 30 }],
-          "1": [{ round: 1, bid: 0, score: -10 }],
+          "0": [{ round: 4, bid: 4, score: -10 }],
+          "1": [{ round: 4, bid: 1, score: 30 }],
         },
       },
     });
-    expect(scored1.action).toEqual({
+    expect(scored.action).toEqual({
       kind: "fact",
       fact: {
         type: "ROUND_ENDED",
-        lobbyId: "banana",
-        round: 1,
-        actorId: 0,
-        targetId: 1,
+        round: 4,
+        actorId: 1,
+        targetId: 0,
         topGain: 30,
         worstLoss: -10,
         bustedCount: 1,
         hitCount: 1,
-        allHit: false,
-        allBusted: false,
-        leadChanged: false,
-        leaderId: 0,
-        leaderScore: 30,
-        leaderMargin: 40,
       },
     });
-    state = scored1.nextState!;
+    state = scored.nextState!;
 
-    const scored2 = reduce(state, "banana", {
-      type: "ProgressEvent",
-      action: "RoundScored",
-      fields: {
-        playersIds: [0, 1],
-        scoreboard: {
-          "0": [
-            { round: 1, bid: 1, score: 30 },
-            { round: 2, bid: 2, score: 10 },
-          ],
-          "1": [
-            { round: 1, bid: 0, score: -10 },
-            { round: 2, bid: 2, score: 30 },
-          ],
-        },
-      },
-    });
-    expect(scored2.action).toMatchObject({
-      kind: "fact",
-      fact: {
-        type: "ROUND_ENDED",
-        round: 2,
-        actorId: 1,
-        targetId: 0,
-        topGain: 40,
-        worstLoss: -20,
-        leadChanged: true,
-        leaderId: 1,
-        leaderScore: 30,
-        leaderMargin: 20,
-      },
-    });
-    state = scored2.nextState!;
-
-    const ended = reduce(state, "banana", {
+    const ended = reduce(state, {
       type: "LifecycleEvent",
       action: "GameEnded",
       fields: {
@@ -307,16 +244,10 @@ describe("WizardPubSubAcl (pure reducer)", () => {
       kind: "fact",
       fact: {
         type: "GAME_ENDED",
-        lobbyId: "banana",
         actorId: 1,
         targetId: 0,
         winnerScore: 30,
-        secondScore: 10,
-        lastScore: 10,
         margin: 20,
-        isCloseGame: true,
-        isLandslide: false,
-        isTie: false,
       },
     });
   });

@@ -1,6 +1,10 @@
-import type { ObjectiveFact } from "./facts/index.ts";
+import {
+  isHighCardTarget,
+  isWinnerJustBusted,
+  type ObjectiveFact,
+} from "../facts/index.ts";
+import type { BotEmotionSnapshot } from "../scenarios/types.ts";
 import type { LobbyMemoryState } from "./ports.ts";
-import type { BotEmotionSnapshot } from "./rules.ts";
 
 export const MAX_TILT = 3;
 
@@ -9,17 +13,6 @@ export type EmotionalStateUpdate = {
   botGrudge: Record<string, Record<string, number>>;
   changed: boolean;
 };
-
-function cloneGrudge(
-  source: Record<string, Record<string, number>> | undefined,
-): Record<string, Record<string, number>> {
-  const copy: Record<string, Record<string, number>> = {};
-  if (!source) return copy;
-  for (const [botId, opponents] of Object.entries(source)) {
-    copy[botId] = { ...opponents };
-  }
-  return copy;
-}
 
 /**
  * Purely updates per-bot `tilt` (0..3) and `grudge[opponent]` counters from gameplay facts.
@@ -30,7 +23,7 @@ export function updateEmotionalState(
   memory: Pick<LobbyMemoryState, "botTilt" | "botGrudge">,
 ): EmotionalStateUpdate {
   const botTilt: Record<string, number> = { ...memory.botTilt };
-  const botGrudge = cloneGrudge(memory.botGrudge);
+  const botGrudge = structuredClone(memory.botGrudge ?? {});
   const activeSet = new Set(activeBotIds);
   let changed = false;
 
@@ -66,15 +59,28 @@ export function updateEmotionalState(
   };
 
   switch (fact.type) {
-    case "TRICK_ENDED": {
-      if (fact.isSteal && fact.target) {
+    case "CARD_PLAYED": {
+      if (
+        fact.isWinningCard &&
+        isHighCardTarget(fact.round, fact.trickNumber, fact.target) &&
+        fact.target
+      ) {
         addTilt(fact.target.playerId, 1);
         addGrudge(fact.target.playerId, fact.actorId);
       }
-      if (fact.winnerJustBusted) {
-        addTilt(fact.actorId, 2);
-      } else if (fact.winnerHitBid) {
-        addTilt(fact.actorId, -1);
+      break;
+    }
+    case "TRICK_ENDED": {
+      if (
+        fact.winningCard.type !== "Wizard" &&
+        isHighCardTarget(fact.round, fact.trickNumber, fact.target) &&
+        fact.target
+      ) {
+        addTilt(fact.target.playerId, 1);
+        addGrudge(fact.target.playerId, fact.actorId);
+      }
+      if (isWinnerJustBusted(fact) && fact.round >= 2) {
+        addTilt(fact.actorId, 1);
       }
       break;
     }
@@ -85,16 +91,10 @@ export function updateEmotionalState(
       if (fact.topGain > 0) {
         addTilt(fact.actorId, -1);
       }
-      for (const botId of activeBotIds) {
-        if (botId === fact.targetId || botId === fact.actorId) continue;
-        if ((botTilt[String(botId)] ?? 0) >= 2) {
-          addTilt(botId, -1);
-        }
-      }
       break;
     }
     case "STRIKE_RECEIVED": {
-      if (fact.isLastWarning) {
+      if (fact.strikes >= 1) {
         for (const botId of activeBotIds) {
           if (botId !== fact.actorId) addTilt(botId, 1);
         }

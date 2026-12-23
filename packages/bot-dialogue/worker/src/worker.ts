@@ -4,9 +4,9 @@ import { asPublicWizardEvent, parseServerEvent } from "@wizard/protocol";
 import {
   isHandledEvent,
   isStrikeSystemAction,
+  reduceWizardEvent,
   translateSystemEvent,
-  translateWizardEvent,
-} from "./acl/index.ts";
+} from "./acl/reduce.ts";
 import type { LobbyDirectory } from "./adapters/httpLobbyDirectory.ts";
 import type { DialogueStore } from "./adapters/redisDialogueStore.ts";
 import { extractPublicLobbyId, outboundChannelFor } from "./channels.ts";
@@ -42,8 +42,10 @@ export function createDialogueWorker(deps: DialogueWorkerDeps): {
   const reactAndPublish = async (
     lobbyId: string,
     fact: ObjectiveFact,
+    resolvedLobby?: Awaited<ReturnType<LobbyDirectory["getLobby"]>>,
   ): Promise<void> => {
-    const lobby = await deps.lobbyDirectory.getLobby(lobbyId);
+    const lobby =
+      resolvedLobby ?? (await deps.lobbyDirectory.getLobby(lobbyId));
     if (!lobby) return;
 
     const reply = await deps.director.react(fact, lobby);
@@ -78,16 +80,10 @@ export function createDialogueWorker(deps: DialogueWorkerDeps): {
         if (parsed.action === "afk_replaced" || isStrike) {
           const lobby = await deps.lobbyDirectory.getLobby(lobbyId);
           if (!lobby) return;
-          const fact = translateSystemEvent(lobbyId, parsed, lobby);
-          if (!fact) return;
-
-          const reply = await deps.director.react(fact, lobby);
-          if (!reply) return;
-
-          await deps.publish(
-            outboundChannelFor(lobbyId, reply),
-            JSON.stringify(reply),
-          );
+          const fact = translateSystemEvent(parsed, lobby);
+          if (fact) {
+            await reactAndPublish(lobbyId, fact, lobby);
+          }
         }
         return;
       }
@@ -96,11 +92,7 @@ export function createDialogueWorker(deps: DialogueWorkerDeps): {
       if (!event || !isHandledEvent(event.action)) return;
 
       const current = await deps.store.getMatch(lobbyId);
-      const { nextState, action } = translateWizardEvent(
-        lobbyId,
-        current,
-        event,
-      );
+      const { nextState, action } = reduceWizardEvent(current, event);
 
       if (nextState === null) {
         await deps.store.clearMatch(lobbyId);
