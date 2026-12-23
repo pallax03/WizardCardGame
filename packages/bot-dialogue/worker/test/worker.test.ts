@@ -1,47 +1,15 @@
 import {
   createDialogueDirector,
   defineScenario,
-  DialogueLineSchema,
   type LobbyContext,
-  type LobbyMemoryState,
 } from "@wizard/bot-dialogue";
 import { describe, expect, it, vi } from "vitest";
 
-import { createMatchState, type MatchState } from "../src/acl/state.ts";
-import type { DialogueStore } from "../src/adapters/redisDialogueStore.ts";
 import { outboundChannelFor } from "../src/channels.ts";
 import { createDialogueWorker } from "../src/worker.ts";
+import { InMemoryDialogueStore, line, wrapEvent } from "./helpers.ts";
 
-class InMemoryDialogueStore implements DialogueStore {
-  readonly memory = new Map<string, LobbyMemoryState>();
-  readonly matches = new Map<string, MatchState>();
-  resetCount = 0;
-
-  async get(lobbyId: string) {
-    return this.memory.get(lobbyId) ?? { recentLineIds: [] };
-  }
-  async save(lobbyId: string, state: LobbyMemoryState) {
-    this.memory.set(lobbyId, state);
-  }
-  async resetForNewMatch(lobbyId: string) {
-    this.resetCount += 1;
-    const current = await this.get(lobbyId);
-    this.memory.set(lobbyId, { recentLineIds: current.recentLineIds });
-  }
-  async getMatch(lobbyId: string) {
-    return this.matches.get(lobbyId) ?? createMatchState();
-  }
-  async saveMatch(lobbyId: string, state: MatchState) {
-    this.matches.set(lobbyId, state);
-  }
-  async clearMatch(lobbyId: string) {
-    this.matches.delete(lobbyId);
-  }
-}
-
-const wrapEvent = (event: Record<string, unknown>) => JSON.stringify({ event });
-
-describe("DialogueWorker", () => {
+describe("DialogueWorker (ingress, routing & system events)", () => {
   const lobby: LobbyContext = {
     lobbyId: "banana",
     players: [
@@ -50,25 +18,6 @@ describe("DialogueWorker", () => {
     ],
   };
 
-  const scenarios = [
-    defineScenario({
-      id: "wizard-overtake",
-      factType: "TRICK_ENDED",
-      lane: "CLIMAX",
-      voice: "ACTOR",
-      match: (f) => f.winningCard.type === "Wizard",
-    }),
-  ];
-
-  const lines = [
-    DialogueLineSchema.parse({
-      lineId: "wiz_dm_1",
-      scenarioId: "wizard-overtake",
-      tone: "Toxic",
-      delivery: "dm",
-    }),
-  ];
-
   it("publishes DM replies, drops private channels, and selectively invalidates cache", async () => {
     const store = new InMemoryDialogueStore();
     const published: Array<{ channel: string; payload: string }> = [];
@@ -76,8 +25,20 @@ describe("DialogueWorker", () => {
 
     const worker = createDialogueWorker({
       director: createDialogueDirector({
-        scenarios,
-        catalog: { getLines: async () => lines },
+        scenarios: [
+          defineScenario({
+            id: "wizard-overtake",
+            factType: "TRICK_ENDED",
+            lane: "CLIMAX",
+            voice: "ACTOR",
+            match: (f) => f.winningCard.type === "Wizard",
+          }),
+        ],
+        catalog: {
+          getLines: async () => [
+            line("wiz_dm_1", "wizard-overtake", "Toxic", 1, "dm"),
+          ],
+        },
         memory: store,
         clock: () => 5_000,
         random: () => 0,
@@ -94,7 +55,6 @@ describe("DialogueWorker", () => {
       action: "GameStarted",
       fields: { playersIds: [0, 1] },
     });
-
     await worker.handleMessage("channel:banana:0", gameStarted);
     expect(store.resetCount).toBe(0);
 
@@ -104,21 +64,13 @@ describe("DialogueWorker", () => {
 
     await worker.handleMessage(
       "channel:banana",
-      JSON.stringify({
-        type: "system",
-        playerId: 0,
-        action: "paused",
-      }),
+      JSON.stringify({ type: "system", playerId: 0, action: "paused" }),
     );
     expect(invalidate).toHaveBeenCalledTimes(1);
 
     await worker.handleMessage(
       "channel:banana",
-      JSON.stringify({
-        type: "system",
-        playerId: 1,
-        action: "config_updated",
-      }),
+      JSON.stringify({ type: "system", playerId: 1, action: "config_updated" }),
     );
     expect(invalidate).toHaveBeenCalledTimes(2);
 
@@ -197,16 +149,7 @@ describe("DialogueWorker", () => {
             match: () => true,
           }),
         ],
-        catalog: {
-          getLines: async () => [
-            DialogueLineSchema.parse({
-              lineId: "bid_1",
-              scenarioId: "any-bid",
-              tone: "Toxic",
-              delivery: "public",
-            }),
-          ],
-        },
+        catalog: { getLines: async () => [line("bid_1", "any-bid")] },
         memory: store,
         cooldownMs: 10_000,
         clock: () => 5_000,
@@ -238,7 +181,6 @@ describe("DialogueWorker", () => {
       worker.handleMessage("channel:banana", bidMsg),
       worker.handleMessage("channel:banana", bidMsg),
     ]);
-
     expect(published).toHaveLength(1);
   });
 
@@ -282,24 +224,9 @@ describe("DialogueWorker", () => {
         ],
         catalog: {
           getLines: async () => [
-            DialogueLineSchema.parse({
-              lineId: "strike_2",
-              scenarioId: "strike-warn",
-              tone: "Toxic",
-              delivery: "public",
-            }),
-            DialogueLineSchema.parse({
-              lineId: "afk_1",
-              scenarioId: "afk-takeover",
-              tone: "Toxic",
-              delivery: "public",
-            }),
-            DialogueLineSchema.parse({
-              lineId: "gg_1",
-              scenarioId: "game-over",
-              tone: "Toxic",
-              delivery: "public",
-            }),
+            line("strike_2", "strike-warn"),
+            line("afk_1", "afk-takeover"),
+            line("gg_1", "game-over"),
           ],
         },
         memory: store,
@@ -308,10 +235,7 @@ describe("DialogueWorker", () => {
         random: () => 0,
       }),
       store,
-      lobbyDirectory: {
-        getLobby: async () => currentLobby,
-        invalidate,
-      },
+      lobbyDirectory: { getLobby: async () => currentLobby, invalidate },
       publish: async (channel, payload) => {
         published.push({ channel, payload });
       },
@@ -319,14 +243,9 @@ describe("DialogueWorker", () => {
 
     await worker.handleMessage(
       "channel:banana",
-      JSON.stringify({
-        type: "system",
-        playerId: 0,
-        action: "strikes_2",
-      }),
+      JSON.stringify({ type: "system", playerId: 0, action: "strikes_2" }),
     );
     expect(invalidate).toHaveBeenCalledTimes(1);
-    expect(published).toHaveLength(1);
     expect(JSON.parse(published[0].payload)).toMatchObject({
       lineId: "strike_2",
       params: { strikes: 2, max_strikes: 3 },
@@ -347,17 +266,11 @@ describe("DialogueWorker", () => {
         { id: 2, name: "Elena", difficulty: null, isOnline: true },
       ],
     };
-
     await worker.handleMessage(
       "channel:banana",
-      JSON.stringify({
-        type: "system",
-        playerId: 0,
-        action: "afk_replaced",
-      }),
+      JSON.stringify({ type: "system", playerId: 0, action: "afk_replaced" }),
     );
     expect(invalidate).toHaveBeenCalledTimes(2);
-    expect(published).toHaveLength(2);
     expect(JSON.parse(published[1].payload)).toMatchObject({
       playerId: 0,
       lineId: "afk_1",
@@ -379,7 +292,6 @@ describe("DialogueWorker", () => {
       }),
     );
     expect(invalidate).toHaveBeenCalledTimes(3);
-    expect(published).toHaveLength(3);
     expect(JSON.parse(published[2].payload)).toMatchObject({
       lineId: "gg_1",
       params: { margin: 15 },

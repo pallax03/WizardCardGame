@@ -53,6 +53,7 @@ const worker = createDialogueWorker({
   director,
   store,
   lobbyDirectory,
+  humanDelay: true,
   publish: async (channel, payload) => {
     await cmdClient.publish(channel, payload);
   },

@@ -1,4 +1,8 @@
-import type { DialogueDirector, ObjectiveFact } from "@wizard/bot-dialogue";
+import type {
+  DialogueDecision,
+  DialogueDirector,
+  ObjectiveFact,
+} from "@wizard/bot-dialogue";
 import { asPublicWizardEvent, parseServerEvent } from "@wizard/protocol";
 
 import {
@@ -10,7 +14,14 @@ import {
 import type { LobbyDirectory } from "./adapters/httpLobbyDirectory.ts";
 import type { DialogueStore } from "./adapters/redisDialogueStore.ts";
 import { extractPublicLobbyId, outboundChannelFor } from "./channels.ts";
+import {
+  computeReactionDelayMs,
+  createDeliveryScheduler,
+  type ScheduleFn,
+} from "./deliveryScheduler.ts";
 import { createKeyedQueue } from "./queue.ts";
+
+export { computeReactionDelayMs, type ScheduleFn };
 
 const CACHE_INVALIDATING_ACTIONS = new Set([
   "joined",
@@ -21,39 +32,111 @@ const CACHE_INVALIDATING_ACTIONS = new Set([
   "config_updated",
 ]);
 
+const TRAILING_SCORE_GAP = 20;
+
 export type DialogueWorkerDeps = {
   director: DialogueDirector;
   store: DialogueStore;
   lobbyDirectory: LobbyDirectory;
   publish: (channel: string, payload: string) => Promise<void>;
+  /** Enables human-like reaction delay + staleness check (on in prod/dev, off in sync unit tests). */
+  humanDelay?: boolean;
+  /** Minimum ms between delayed depth-0 publications (preventing same-batch collisions). */
+  antiCollisionMs?: number;
+  schedule?: ScheduleFn;
+  clock?: () => number;
+  random?: () => number;
   logger?: Pick<Console, "error">;
 };
 
+function buildBotSpokeFollowUp(
+  decision: DialogueDecision,
+  scoresByPlayer: Readonly<Record<string, number>>,
+): ObjectiveFact {
+  const actorScore = scoresByPlayer[String(decision.message.playerId)];
+  const allScores = Object.values(scoresByPlayer);
+  const actorIsTrailing =
+    actorScore !== undefined &&
+    allScores.length >= 2 &&
+    actorScore === Math.min(...allScores) &&
+    Math.max(...allScores) - actorScore >= TRAILING_SCORE_GAP;
+
+  return {
+    type: "BOT_SPOKE",
+    actorId: decision.message.playerId,
+    tone: decision.message.tone === "Toxic" ? "Toxic" : "Friendly",
+    tilt: decision.tilt,
+    scenarioId: decision.scenarioId,
+    lane: decision.lane,
+    ...(actorScore !== undefined ? { actorScore } : {}),
+    ...(actorIsTrailing ? { actorIsTrailing: true } : {}),
+  };
+}
+
 /**
  * Application orchestrator bridging public Redis Pub/Sub events, stateless ACL reduction,
- * `DialogueDirector`, and outbound `BotMessage` publishing.
+ * `DialogueDirector`, `DeliveryScheduler`, score-aware 1-hop replies, and outbound publishing.
  */
 export function createDialogueWorker(deps: DialogueWorkerDeps): {
   handleMessage(channel: string, rawPayload: string): Promise<void>;
 } {
   const logger = deps.logger ?? console;
   const queue = createKeyedQueue();
+  const humanDelay = deps.humanDelay ?? false;
+  const scheduler = createDeliveryScheduler({
+    queue,
+    antiCollisionMs: deps.antiCollisionMs,
+    schedule: deps.schedule,
+    clock: deps.clock,
+    random: deps.random,
+    logger,
+  });
+
+  const publishAndChain = async (
+    lobbyId: string,
+    fact: ObjectiveFact,
+    decision: DialogueDecision,
+    depth: 0 | 1,
+  ): Promise<void> => {
+    await decision.commit();
+    scheduler.markPublished(lobbyId);
+    await deps.publish(
+      outboundChannelFor(lobbyId, decision.message),
+      JSON.stringify(decision.message),
+    );
+
+    if (
+      depth === 0 &&
+      decision.message.destinationId === undefined &&
+      fact.type !== "GAME_ENDED" &&
+      fact.type !== "BOT_SPOKE"
+    ) {
+      const match = await deps.store.getMatch(lobbyId);
+      const followUp = buildBotSpokeFollowUp(decision, match.scoresByPlayer);
+      await reactAndPublish(lobbyId, followUp, undefined, 1);
+    }
+  };
 
   const reactAndPublish = async (
     lobbyId: string,
     fact: ObjectiveFact,
     resolvedLobby?: Awaited<ReturnType<LobbyDirectory["getLobby"]>>,
+    depth: 0 | 1 = 0,
   ): Promise<void> => {
     const lobby =
       resolvedLobby ?? (await deps.lobbyDirectory.getLobby(lobbyId));
     if (!lobby) return;
 
-    const reply = await deps.director.react(fact, lobby);
-    if (!reply) return;
+    const decision = await deps.director.reactWithDecision(fact, lobby);
+    if (!decision) return;
 
-    await deps.publish(
-      outboundChannelFor(lobbyId, reply),
-      JSON.stringify(reply),
+    if (!humanDelay) {
+      await publishAndChain(lobbyId, fact, decision, depth);
+      return;
+    }
+
+    scheduler.scheduleDelivery(lobbyId, fact.type, decision.lane, depth, () =>
+      publishAndChain(lobbyId, fact, decision, depth),
     );
   };
 
@@ -90,6 +173,19 @@ export function createDialogueWorker(deps: DialogueWorkerDeps): {
 
       const event = asPublicWizardEvent(parsed.event);
       if (!event || !isHandledEvent(event.action)) return;
+
+      if (
+        event.action === "GameStarted" ||
+        event.action === "GameCancelled" ||
+        event.action === "GameEnded"
+      ) {
+        scheduler.bumpGameEpoch(lobbyId);
+      } else if (
+        event.action === "BidPlaced" ||
+        event.action === "CardPlayed"
+      ) {
+        scheduler.bumpActionEpoch(lobbyId);
+      }
 
       const current = await deps.store.getMatch(lobbyId);
       const { nextState, action } = reduceWizardEvent(current, event);
