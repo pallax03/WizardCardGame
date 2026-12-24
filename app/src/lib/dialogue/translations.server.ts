@@ -4,7 +4,7 @@ import { unstable_cache } from "next/cache";
 export type SupportedDialogueLang = "it" | "en";
 
 const CACHE_REVALIDATE_SECONDS = 300;
-const CACHE_TAG = "bot-dialogue-translations";
+export const DIALOGUE_TRANSLATIONS_CACHE_TAG = "bot-dialogue-translations";
 
 async function fetchTranslationsFromSupabase(
   url: string,
@@ -37,10 +37,10 @@ async function fetchTranslationsFromSupabase(
 
 const getCachedTranslations = unstable_cache(
   fetchTranslationsFromSupabase,
-  [CACHE_TAG],
+  [DIALOGUE_TRANSLATIONS_CACHE_TAG],
   {
     revalidate: CACHE_REVALIDATE_SECONDS,
-    tags: [CACHE_TAG],
+    tags: [DIALOGUE_TRANSLATIONS_CACHE_TAG],
   },
 );
 
