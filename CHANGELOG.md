@@ -1,3 +1,12 @@
+## [2.6.0](https://github.com/pallax03/WizardCardGame/compare/v2.5.0...v2.6.0) (2026-12-24)
+
+### Features
+
+* **app:** add /studio interactive dialogue authoring UI ([21404e9](https://github.com/pallax03/WizardCardGame/commit/21404e92468668ad3b78e73c4b5bc9d537d91b8a))
+* **app:** add isolated dialogue-studio model and server layer ([f850af7](https://github.com/pallax03/WizardCardGame/commit/f850af7d671ebfc7375fd4a3247f59ac5ae21c0d))
+* **dialogue-core:** export shared catalog metadata for authoring UI ([ea01697](https://github.com/pallax03/WizardCardGame/commit/ea0169795ff718e98a642177f8f9a596cf5d1364))
+* **dialogue-db:** grant service_role write privileges for authoring UI ([d2b44bf](https://github.com/pallax03/WizardCardGame/commit/d2b44bf7a03f7dd21af77dcaf01b0af904ed8ef4))
+
 ## [2.5.0](https://github.com/pallax03/WizardCardGame/compare/v2.4.0...v2.5.0) (2026-12-23)
 
 ### Features
