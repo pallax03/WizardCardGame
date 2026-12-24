@@ -1,6 +1,6 @@
 ---
 title: 1. Introduction & Evolution
-description: Context of the Wizard card game, evolutionary history across courses, baseline problem diagnosis, and goals of the Software Process Engineering intervention.
+description: Context of the Wizard card game, multi-course evolution, and baseline problem diagnosis.
 ---
 
 import { Badge, Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
@@ -43,7 +43,7 @@ import { Badge, Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/
         A standard card is drawn. Its color sets the round's **`effectiveColor`**.
       </Card>
       <Card title="Trump.WizardResolved">
-        A Wizard is drawn. The dealer selects any of the 4 colors to become trump before bidding phase begins.
+        A Wizard is drawn. The dealer selects any of the 4 colors to become trump before the bidding phase begins.
       </Card>
       <Card title="Trump.Jester">
         A Jester is drawn. There is **no trump color** for the round (`effectiveColor = None`); only the following color wins tricks.
@@ -123,50 +123,47 @@ import { Badge, Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/
 
 ---
 
-## 1.2 Continuous Evolution: A Four-Act Project History
+## 1.2 Continuous Evolution Across Courses
 
-**WizardCardGame** follows a **Continuous Evolution** lifecycle across four university courses, preserving domain invariants while evolving architecture and DevOps processes:
+**WizardCardGame** evolves across four university courses, preserving domain invariants while hardening architecture and DevOps practices:
 
 <div class="active-step-3">
 <Steps>
-  1. **Act I: Programming and Development Paradigms**
+  1. **Programming and Development Paradigms**
      - Pure functional game engine (FSM) in Scala 3 (`wizardEngine`).
      - Symbolic AI bot solvers using **tuProlog** theories.
-     - Strict Hexagonal Architecture
+     - Strict Hexagonal core.
 
-  2. **Act II: Distributed Systems**
-     - Distributed **Redis adapters** (CAS Lua scripts, Pub/Sub, crash recovery).
-     - Vert.x REST endpoints (`HttpServerVerticle`, OpenAPI) and WebSockets (`WebSocketsVerticle`).
-     - Prototypal Next.js app (`app/`) for browser multiplayer sessions.
+  2. **Distributed Systems**
+     - Redis adapters (CAS, Pub/Sub, crash recovery).
+     - Vert.x REST/WebSocket server and prototypal Next.js client (`app/`).
 
-  3. **Act III: Software Process Engineering**
-     - Restructured 496 historical commits into 8 bisectable commits sealed with tag `v1.0.0`.
-     - Trunk-Based Development with GitHub Rulesets and Bot App automation.
-     - Multi-platform CI/CD (DRY Composite Actions, Ubuntu/macOS/Windows matrices).
-     - **`bot-dialogue`** Bounded Context in TypeScript on Supabase (PostgreSQL).
+  3. **Software Process Engineering**
+     - Scoped to the *DevOps, QA & Architecture Hardening* and *Bot Dialogue* milestones.
+     - Bisectable `v1.0.0` baseline and Trunk-Based governance.
+     - Automated CI/CD and the `bot-dialogue` Bounded Context.
 
-  4. **Act IV: Web Technologies**
-     - [Issue #127](https://github.com/pallax03/WizardCardGame/issues/127): frontend refactoring (splitting 4 monolithic files into Feature-Sliced modules with TDD).
-     - `app/` should implement user authentication with match history and some QoL.  
-       - (requirements to be defined soon)
-     - *Database per Bounded Context*: Schema isolation on Supabase (`bot_dialogue` vs. `public`/`auth`).
+  4. **Web Technologies**
+     - Feature-Sliced frontend refactor with TDD.
+     - Authentication and match history on isolated Supabase schemas (`public`/`auth`).
 </Steps>
 </div>
 
+:::caution[Audit after Distributed Systems: tag `1.0.0`]
+  - **DVCS Entropy**: Mixed, non-atomic commits and noisy branching between long-lived branches made history unbisectable.
+  - **CI/CD & QA Debt**: Duplicated single-OS workflows lacked path filters, coverage gates, static architecture checks, and versioned API specs.
+:::
+
+
+## 1.3 Future Evolutions
+
+<Card title="Operate & Monitor">
+  Close the DevOps loop beyond Deploy by exposing a `tapir-prometheus-metrics` endpoint scraped by **Prometheus**, visualizing latency, error, and MTTR dashboards/alerts in **Grafana**, and adding structured operations and documentation tracking.
+</Card>
+<Card title="Web App Refactoring & Contract Codegen">
+  Complete the decomposition of remaining monolithic frontend files in `app/` into Feature-Sliced modules with TDD to improve long-term maintainability and support future web features.
+
+  > Once refactored, auto-generate `@wizard/protocol` TypeScript contracts directly from Tapir's OpenAPI and AsyncAPI specs to eliminate manual schema sync.
+</Card>
+
 ---
-
-## 1.3 Diagnosis of Repo Problems
-
-An audit of the repository at the end of *Act II* (`v0.3.0`, 496 commits) revealed two critical areas of process debt:
-
-### Problem 1: DVCS Entropy and Unstructured Git History
-During the first two courses, Git was used primarily as a backup mechanism:
-- **496 Unstructured Commits**: Commits mixed unrelated changes or used non-standard messages (`wip`, `fix`).
-- **Inconsistent Branching**: 127 redundant merge commits between `master` and `develop`.
-
-### Problem 2: CI/CD Fragility, Redundancy, and Missing QA Metrics
-GitHub Actions workflows suffered from maintenance and portability shortcomings:
-- **Violation of DRY**: Copy-pasted setup steps across multiple workflows instead of Composite Actions.
-- **Single-Runner Fragility**: Pipelines ran exclusively on `ubuntu-latest`, missing macOS and Windows validation.
-- **Missing Path Filters**: Every CI run rebuilt both JVM and Node stacks even when only one workspace changed.
-- **Missing QA Metrics**: No automated test coverage reports or explicit API versioning (`/api/v1/...`).
