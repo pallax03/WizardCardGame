@@ -45,6 +45,22 @@ export default function Home() {
   >([]);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        !e.repeat &&
+        e.shiftKey &&
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "d"
+      ) {
+        e.preventDefault();
+        router.push("/studio");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [router]);
+
+  useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const lobbyId = searchParams.get("lobbyId");
     const saved = readSavedLobbies();
