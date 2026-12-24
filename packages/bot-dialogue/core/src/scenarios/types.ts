@@ -16,7 +16,8 @@ export type ActiveTone = z.infer<typeof ActiveToneSchema>;
 export type ScenarioLane = "CLIMAX" | "BANTER";
 
 /** Shared 1-UUID bark pools (no `{actor}`/`{target}` placeholders) reused across scenarios. */
-export type SharedPoolId = "shared-rage" | "shared-mock";
+export const SHARED_POOL_IDS = ["shared-rage", "shared-mock"] as const;
+export type SharedPoolId = (typeof SHARED_POOL_IDS)[number];
 
 /** Locale-agnostic 1:N line reference; actual text is resolved per player on the client. */
 export const DialogueLineSchema = z.object({
