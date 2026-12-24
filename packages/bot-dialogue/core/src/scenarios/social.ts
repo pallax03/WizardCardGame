@@ -14,6 +14,28 @@ const TAUNT_SCENARIOS = new Set([
   "poisoned-zero",
 ]);
 
+export type SocialChainRule = {
+  sources: readonly string[];
+  sourceTone?: "Friendly" | "Toxic";
+  replyTone?: "Friendly" | "Toxic";
+};
+
+/** Single source of truth mapping each 1-hop social scenario to the scenarios and tones that can trigger it. */
+export const SOCIAL_CHAIN_RULES: Readonly<Record<string, SocialChainRule>> = {
+  "bot-rank-roast": {
+    sources: [...TAUNT_SCENARIOS],
+  },
+  "bot-calm-down": {
+    sources: [...SELF_RAGE_SCENARIOS],
+    sourceTone: "Toxic",
+    replyTone: "Friendly",
+  },
+  "bot-pile-on": {
+    sources: [...SELF_PITY_SCENARIOS],
+    replyTone: "Toxic",
+  },
+};
+
 /**
  * 1-hop Bot <-> Bot social banter triggered by an in-memory `BOT_SPOKE` fact (`depth <= 1`).
  * Ordered most-specific -> most-general (first-match per lane).

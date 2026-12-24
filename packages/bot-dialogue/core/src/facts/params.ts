@@ -1,6 +1,52 @@
 import type { BotDialogueParams, Card, LobbyPlayer } from "@wizard/protocol";
 
-import type { ObjectiveFact } from "./types.ts";
+import type { ObjectiveFact, ObjectiveFactType } from "./types.ts";
+
+/** Flat `{snake_case}` placeholder keys emitted per fact type (+ runtime `grudge_count` from director). */
+export const FACT_PARAM_KEYS: Readonly<
+  Record<ObjectiveFactType, readonly string[]>
+> = {
+  BID_PLACED: ["bot_name", "actor", "bid", "round"],
+  CARD_PLAYED: [
+    "bot_name",
+    "actor",
+    "round",
+    "wizard_count",
+    "winning_card_kind",
+    "target",
+    "target_card_kind",
+    "target_card_rank",
+    "target_card_color",
+    "grudge_count",
+  ],
+  TRICK_ENDED: [
+    "bot_name",
+    "actor",
+    "round",
+    "winner_tricks_won",
+    "winner_bid",
+    "winning_card_kind",
+    "winning_card_rank",
+    "winning_card_color",
+    "target",
+    "target_card_kind",
+    "target_card_rank",
+    "target_card_color",
+    "grudge_count",
+  ],
+  ROUND_ENDED: [
+    "bot_name",
+    "actor",
+    "round",
+    "top_gain",
+    "worst_loss",
+    "target",
+  ],
+  GAME_ENDED: ["bot_name", "actor", "winner_score", "margin", "target"],
+  AFK_REPLACED: ["bot_name", "actor"],
+  BOT_SPOKE: ["bot_name", "actor", "actor_score"],
+  STRIKE_RECEIVED: ["bot_name", "actor", "strikes", "max_strikes"],
+};
 
 function appendCardParams(
   params: BotDialogueParams,

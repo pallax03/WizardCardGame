@@ -70,6 +70,20 @@ function isHumanPlayerId(
 const pickRandom = <T>(items: readonly T[], random: Random): T =>
   items[Math.min(Math.floor(random() * items.length), items.length - 1)];
 
+export type EscalationAxis = "tilt" | "grudge" | "strikes";
+
+/** Returns the emotional escalation axis governing intensity `1..3` for a scenario. */
+export function resolveEscalationAxis(
+  scenarioId: string,
+  factType?: ObjectiveFact["type"],
+): EscalationAxis {
+  if (scenarioId === "bot-robbed") return "grudge";
+  if (scenarioId === "strike-warning" || factType === "STRIKE_RECEIVED") {
+    return "strikes";
+  }
+  return "tilt";
+}
+
 /**
  * Resolves the intensity cap (1..3) per scenario axis:
  * - `"bot-robbed"` -> `emotion.grudgeOnActor`
@@ -81,10 +95,11 @@ export function resolveMaxIntensity(
   fact: ObjectiveFact,
   emotion: BotEmotionSnapshot,
 ): number {
-  if (scenarioId === "bot-robbed") {
+  const axis = resolveEscalationAxis(scenarioId, fact.type);
+  if (axis === "grudge") {
     return Math.min(3, Math.max(1, emotion.grudgeOnActor));
   }
-  if (fact.type === "STRIKE_RECEIVED") {
+  if (axis === "strikes" && fact.type === "STRIKE_RECEIVED") {
     return Math.min(3, Math.max(1, fact.strikes));
   }
   return Math.min(3, Math.max(1, emotion.tilt));
