@@ -1,0 +1,121 @@
+---
+interface Props {
+  heading?: string;
+  level?: 3 | 4;
+}
+
+const { heading = 'Architectural Decisions', level = 4 } = Astro.props;
+const Heading = level === 3 ? 'h3' : 'h4';
+---
+
+<div class="dg" data-decision-group>
+  <div class="dg__head">
+    <Heading class="dg__title">{heading}</Heading>
+    <button type="button" class="dg__toggle" aria-expanded="false">
+      <span class="dg__expand">Expand all</span>
+      <span class="dg__collapse">Collapse all</span>
+    </button>
+  </div>
+  <div class="dg__list">
+    <slot />
+  </div>
+</div>
+
+<script>
+  const w = window as Window & { __decisionGroupInit?: boolean };
+  if (!w.__decisionGroupInit) {
+    w.__decisionGroupInit = true;
+
+    document.addEventListener('click', (event) => {
+      const btn = (event.target as Element | null)?.closest<HTMLButtonElement>('.dg__toggle');
+      const group = btn?.closest<HTMLElement>('[data-decision-group]');
+      if (!btn || !group) return;
+      const expand = btn.getAttribute('aria-expanded') !== 'true';
+      group.querySelectorAll<HTMLDetailsElement>(':scope > .dg__list > details').forEach((d) => {
+        d.open = expand;
+      });
+      btn.setAttribute('aria-expanded', String(expand));
+    });
+
+    document.addEventListener(
+      'toggle',
+      (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLDetailsElement)) return;
+        const group = target.closest<HTMLElement>('[data-decision-group]');
+        const btn = group?.querySelector<HTMLButtonElement>(':scope > .dg__head > .dg__toggle');
+        if (!group || !btn) return;
+        const items = Array.from(group.querySelectorAll<HTMLDetailsElement>(':scope > .dg__list > details'));
+        btn.setAttribute('aria-expanded', String(items.length > 0 && items.every((d) => d.open)));
+      },
+      { capture: true },
+    );
+  }
+</script>
+
+<style>
+  :global(.sl-markdown-content) .dg {
+    margin-top: 1.2rem;
+  }
+
+  :global(.sl-markdown-content) .dg__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0 0 0.5rem;
+  }
+
+  :global(.sl-markdown-content) :is(h3, h4).dg__title {
+    margin: 0;
+  }
+
+  :global(.sl-markdown-content) button.dg__toggle {
+    appearance: none;
+    margin: 0;
+    padding: 0.22rem 0.55rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.35rem;
+    background: transparent;
+    font-family: var(--sl-font-mono);
+    font-size: 0.74rem;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--sl-color-gray-2);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  }
+
+  :global(.sl-markdown-content) button.dg__toggle:hover {
+    color: var(--sl-color-white);
+    border-color: color-mix(in srgb, var(--ctx-accent, var(--sl-color-accent-high)) 60%, var(--sl-color-gray-5));
+    background: var(--sl-color-bg-nav);
+  }
+
+  :global(.sl-markdown-content) button.dg__toggle:focus-visible {
+    outline: 2px solid var(--ctx-accent, var(--sl-color-accent-high));
+    outline-offset: 2px;
+  }
+
+  .dg__toggle[aria-expanded='true'] .dg__expand,
+  .dg__toggle[aria-expanded='false'] .dg__collapse {
+    display: none;
+  }
+
+  :global(.sl-markdown-content) .dg__list {
+    margin: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.sl-markdown-content) button.dg__toggle {
+      transition: none;
+    }
+  }
+
+  @media print {
+    :global(.sl-markdown-content) button.dg__toggle {
+      display: none;
+    }
+  }
+</style>
