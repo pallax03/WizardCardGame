@@ -172,3 +172,103 @@ starlight-tabs ul[role='tablist'] a[role='tab'] {
     animation: none;
   }
 }
+
+/* Center content container at all viewports (fixes left-alignment below 72rem) */
+.main-frame .content-panel .sl-container {
+  margin-inline: var(--sl-content-margin-inline, auto);
+}
+
+/* Keep sidebars trimmer on tablet/laptop viewports so content stays balanced */
+@media (min-width: 50rem) and (max-width: 96rem) {
+  :root {
+    --sl-sidebar-width: 15.5rem;
+  }
+}
+
+/* Symmetric 3-column layout above 72rem: left sidebar | centered content | right TOC */
+@media (min-width: 72rem) {
+  html[data-has-sidebar][data-has-toc] .main-frame .main-pane {
+    --sl-content-margin-inline: auto;
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+
+  html[data-has-sidebar][data-has-toc] .main-frame .right-sidebar-container {
+    flex-shrink: 0;
+    width: var(--sl-sidebar-width);
+  }
+
+  html[data-has-sidebar][data-has-toc] .main-frame .right-sidebar {
+    width: var(--sl-sidebar-width);
+  }
+}
+
+/* Center step numbers optically inside Starlight <Steps> circles */
+.sl-steps > li::before {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Make Starlight <Card> clickable when its title contains .card-link */
+.sl-markdown-content .card:has(> .title .card-link) {
+  position: relative;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.sl-markdown-content .card:has(> .title .card-link):hover {
+  border-color: var(--sl-card-border);
+  background-color: color-mix(in srgb, var(--sl-card-bg) 35%, var(--sl-color-black));
+}
+
+.sl-markdown-content .card .card-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.sl-markdown-content .card .card-link:is(:hover, :focus-visible) {
+  color: var(--sl-color-white);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.sl-markdown-content .card .card-link::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* Prevent Mermaid SVG clipping on long node labels and narrow viewports */
+.sl-markdown-content .mermaid {
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+  padding-block: 0.25rem;
+}
+
+.sl-markdown-content .mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.sl-markdown-content .mermaid svg foreignObject,
+.sl-markdown-content .mermaid svg .nodeLabel,
+.sl-markdown-content .mermaid svg .edgeLabel {
+  overflow: visible;
+}
+
+/* Render 3-card Starlight CardGrids as 3 balanced columns on desktop (excludes RequirementCard grids) */
+@media (min-width: 50rem) {
+  .sl-markdown-content .card-grid:has(> .card:nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+
+/* Keep inline badges optically aligned inside section headings */
+.sl-markdown-content :is(h3, h4) .sl-badge {
+  margin-inline-start: 0.45rem;
+  vertical-align: middle;
+}

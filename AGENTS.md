@@ -1,5 +1,5 @@
 # AGENTS Guide (Technical Report - `docs` Branch)
-This orphan branch (`docs`) hosts the **Software Process Engineering (SPE) Technical Report** built with **Astro Starlight** (`@astrojs/starlight` + `starlight-theme-terminal`), deployed to `https://pallax03.github.io/WizardCardGame/`.
+This orphan branch (`docs`) hosts the **Software Process Engineering (SPE) Technical Report** built with **Astro Starlight** (`@astrojs/starlight` + `starlight-theme-rapide`), deployed to `https://pallax03.github.io/WizardCardGame/`.
 
 > **Role**: Technical writer and documentation maintainer for the WizardCardGame SPE report.
 
