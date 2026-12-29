@@ -8,7 +8,7 @@ object QualityPlugin extends AutoPlugin {
   override def requires: Plugins = ScalafixPlugin && ScoverageSbtPlugin
 
   private val BasePkg = "io.github.pallax03.wizard"
-  private val AllProjects = Seq("root", "integration", "benchmarks")
+  private val AllProjects = Seq("root", "integration", "e2e", "benchmarks")
 
   private def acrossAll(cmd: String): String =
     AllProjects.map(p => s"$p / $cmd").mkString("; ")
@@ -27,7 +27,7 @@ object QualityPlugin extends AutoPlugin {
         "checkCoverage",
         s"${acrossAll("scalafmtCheckAll")}; scalafmtSbtCheck; ${acrossAll("scalafixAll --check")}; ${acrossAll("Test / compile")}; set root / coverageEnabled := true; root / test; root / coverageReport; set root / coverageEnabled := false"
       ) ++
-      addCommandAlias("testAll", "root / test; integration / test") ++
+      addCommandAlias("testAll", "root / test; integration / test; e2e / test") ++
       addCommandAlias(
         "benchmark",
         "benchmarks / runMain io.github.pallax03.wizard.arena.BotBenchmarkApp"
