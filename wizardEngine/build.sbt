@@ -18,6 +18,17 @@ lazy val integration = (project in file("integration"))
     coverageFailOnMinimum := false
   )
 
+lazy val e2e = (project in file("e2e"))
+  .enablePlugins(QualityPlugin)
+  .dependsOn(root % "compile->compile;test->test")
+  .settings(
+    name := "WizardCardGame-e2e",
+    scalaVersion := Dependencies.scala3,
+    libraryDependencies ++= Dependencies.testcontainers,
+    coverageEnabled := false,
+    coverageFailOnMinimum := false
+  )
+
 lazy val benchmarks = (project in file("benchmarks"))
   .enablePlugins(QualityPlugin)
   .dependsOn(root)
