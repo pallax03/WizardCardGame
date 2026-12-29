@@ -7,7 +7,7 @@ import { Badge, Card, CardGrid, FileTree, LinkCard, Steps, TabItem, Tabs } from 
 
 ## 4.1 Historical Repository Audit & The v1.0.0 Baseline
 
-An audit of the `WizardCardGame` repository after *Act II (Distributed Systems)* revealed **496 commits** with significant version-control debt:
+An audit of the `WizardCardGame` repository after *Distributed Systems* revealed **496 commits** with significant version-control debt:
 
 <CardGrid>
   <Card title="Development Commits" icon="pencil">
@@ -33,7 +33,9 @@ An audit of the `WizardCardGame` repository after *Act II (Distributed Systems)*
 </CardGrid>
 
 ### The Root Cause: Monolithic Initial Commit (`94d3f77`)
-When migrating the single-player engine from *Act I* ([`PPS-25-wizard`](https://github.com/pallax03/PPS-25-wizard)) to `WizardCardGame`, the project started with a single `Initial commit` (**101 files, 12,406 insertions**). It bundled an untested Next.js web client scaffold, transitional Nginx configs (later replaced by Caddy), and unverified CI YAMLs.
+When migrating the single-player engine from [`PPS-25-wizard`](https://github.com/pallax03/PPS-25-wizard) to `WizardCardGame`, the repository started with a single `Initial commit`.
+
+> **101 files, 12,406 insertions** bundling untested Next.js UI scaffolding, transitional Nginx configs (later replaced by Caddy), and unverified CI YAMLs.
 
 ### Reconstructing a Bisectable `v1.0.0` Baseline
 To ensure tools like **`git bisect run`** can locate regressions automatically, every commit in history must compile and pass tests. We restructured the pre-SPE history into **8 clean, atomic commits**:
@@ -60,7 +62,7 @@ To ensure tools like **`git bisect run`** can locate regressions automatically, 
 
 ## 4.2 Branching Strategy & Ruleset Governance
 
-**GitFlow** (`master`, `develop`, `releases/*`) was overkill for 1-2 devs and caused **127 merge commits** in Act II.
+**GitFlow** (`master`, `develop`, `releases/*`) was overkill for 1-2 devs and caused **127 merge commits** in earlier courses.
 > From `v1.0.0` onward, the repo runs on **two disconnected flows**.
 
 <CardGrid>
@@ -94,7 +96,7 @@ To ensure tools like **`git bisect run`** can locate regressions automatically, 
 </CardGrid>
 
 :::caution[Accepted Trade-Offs on docs]
-- **Zero-Bot Dependency Policy:** Dependencies stay locked in `package-lock.json` and updated manually on demand. 
+- **Zero-Bot Dependency Policy:** Dependencies stay locked in `package-lock.json` and updated manually on demand.
   > No noisy bot PRs for a static site with no runtime.
 :::
 
@@ -109,15 +111,15 @@ To ensure tools like **`git bisect run`** can locate regressions automatically, 
   :::tip[PR & CI Matrix]
     All matrix jobs must pass before any merge lands on `master`.
   :::
-  
+
   :::note[Release Bot]
     **Least privilege**: handles releases and tags, separated from human coding.
     > **No human admin in the bypass list.**
   :::
 
   :::caution[CODEOWNERS]
-    Ready for future devs.
-    > Now is disabled so **Renovate automerge** stays unblocked.
+    Ready for future contributors.
+    > Currently disabled so Renovate automerge stays unblocked; adding `renovate-approve` is planned as future work.
   :::
 </CardGrid>
 
@@ -132,63 +134,56 @@ Commits follow the **Conventional Commits** specification:
 
 - **Type Semantics**: `feat` triggers a `MINOR` release, `fix` triggers a `PATCH` release, and the `!` suffix (or `BREAKING CHANGE` footer) triggers a `MAJOR` release.
   > [See SemVer in Conventional Commits.](https://www.conventionalcommits.org/en/v1.0.0/#how-does-this-relate-to-semver)
-- **Scopes**: Optional tags refining a Bounded Area. They provide extra context when writing issues without relying on volatile package structures.
-  > No fixed standard is enforced; developers are encouraged to reuse existing tags so conventions emerge organically.
-- **Bounded Area**: Areas are partitioned across our Bounded Contexts and GitHub `area:*` labels, establishing clear architectural boundaries on which files a commit is allowed to touch:
+- **Scopes**: Optional tags refining a Bounded Area without relying on volatile package names.
+- **Bounded Area**: Partitioned across Bounded Contexts and GitHub `area:*` labels to define clear file boundaries:
 
 <Tabs>
   <TabItem label="area:engine">
-    <Badge text="Game Core Context (Scala 3 / JVM & tuProlog)" variant="tip" />
+    <Badge text="Game Core (Scala 3 / JVM & tuProlog)" variant="tip" />
 
     **Allowed Types**: `feat`, `fix`, `refactor`, `test`, `chore`
 
     <FileTree>
       - wizardEngine/
-        - src/main/scala/io/github/pallax03/wizard/
-          - Main.scala (composition root)
+        - src/main/scala/.../wizard/
+          - Main.scala
           - domain/
-            - model/ (pure game rules, entities, state)
-            - lobby/ (lobby aggregate, errors, events)
           - application/
-            - ports/inbound/ (ISP game engine ports)
-            - ports/outbound/ (state, pubsub, timer, bot queue, AI)
-            - services/ (pure use-case services)
-          - presentation/ (Circe & Tapir codecs)
+          - presentation/
           - adapters/
-            - inbound/ (http, ws, bot, timer)
-            - outbound/ (redis, tuProlog)
-        - integration/ (real tuProlog & containerized Redis tests)
-        - benchmarks/ (self-play AI arena)
+        - integration/
+        - e2e/
+        - benchmarks/
     </FileTree>
   </TabItem>
 
   <TabItem label="area:dialogue">
-    <Badge text="Bot Dialogue Context (TypeScript & PostgreSQL)" variant="note" />
+    <Badge text="Bot Dialogue (TypeScript & PostgreSQL)" variant="note" />
 
     **Allowed Types**: `feat`, `fix`, `refactor`, `test`, `chore`
 
     <FileTree>
+      - supabase/ (schema migrations & config)
       - packages/
-        - protocol/ (shared Zod wire schemas from wizardEngine)
+        - protocol/ (shared Zod contracts)
         - bot-dialogue/
-          - core/ (pure domain model)
-          - worker/ (ACL + Outbound in Redis Pub / Sub)
-          - db/ (Read-only PostgreSQL schema)
+          - core/ (pure domain)
+          - worker/ (ACL + Redis/Postgres adapters)
     </FileTree>
   </TabItem>
 
   <TabItem label="area:app">
-    <Badge text="Web App Context (Next.js)" variant="caution" />
+    <Badge text="Web App (Next.js)" variant="caution" />
 
     **Allowed Types**: `feat`, `fix`, `refactor`, `test`, `chore`
 
     <FileTree>
       - app/
         - src/
-          - app/ [(Next.js App Router pages)](https://nextjs.org/docs/app/getting-started/project-structure)
-          - features/ (Features-Sliced Design)
-          - lib/ (API clients & shared utilities)
-          - ui/ (reusable components from **Shadcn**)
+          - app/ (Next.js App Router)
+          - features/ (Feature-Sliced Design)
+          - lib/ (API clients & utilities)
+          - ui/ (shared Shadcn components)
     </FileTree>
   </TabItem>
 
@@ -201,20 +196,19 @@ Commits follow the **Conventional Commits** specification:
       - .github/
         - workflows/ (ci.yml, release.yml, deploy.yml)
         - actions/ (composite setup actions)
-      - wizardEngine/Dockerfile
-      - app/Dockerfile
+      - **/Dockerfile
       - compose.yml
       - Caddyfile
     </FileTree>
   </TabItem>
 
   <TabItem label="area:docs">
-    <Badge text="Documentation & Governance (Report & Manifests)" variant="note" />
+    <Badge text="Documentation & Governance" variant="note" />
 
     **Allowed Types**: `docs`, `chore`, `ci`
 
     <FileTree>
-      - report/ (Astro Starlight technical report on `docs` branch)
+      - report/ (Astro Starlight on `docs` branch)
       - AGENTS.md
       - AI-DECLARATION.md
       - README.md
@@ -226,19 +220,21 @@ Commits follow the **Conventional Commits** specification:
 
 ## 4.4 Branch Reconciliation: Squash vs. Rebase
 
-Following the principle that *"only what logically belongs together should be committed together"*, branch reconciliation is structured in two phases without arbitrary numerical commit limits:
+Following the principle that *"only what logically belongs together should be committed together"*, branch reconciliation follows two steps:
 
 1. **Local Interactive Cleanup (`git rebase -i origin/master`)**:
-   Executed strictly on the developer's unshared short-lived branch before integration (*never rebasing shared history*).
+   Executed strictly on the developer's unshared short-lived branch before integration (*never rebasing published or shared history*).
 2. **Pull Request Integration on `master`**:
-   - **Squash and Merge**: Collapses the branch into **1 atomic commit** on `master` for single-concern tasks.
-   - **Rebase and Merge**: Preserves individual commits when a feature branch is structured as sequential, self-contained architectural steps, maintaining fine-grained `git bisect` traceability.
+   - **Squash and Merge**: Collapses intermediate or exploratory commits into **1 atomic commit** on `master` for single-concern tasks.
+   - **Rebase and Merge**: Preserves individual commits when a feature branch is structured as sequential, self-contained architectural slices, keeping fine-grained `git bisect` traceability.
 
 :::note[Local Git Hooks]
-Local Git hooks managed by **Husky** enforce commit quality before push:
-  - `.husky/commit-msg` validates [Conventional Commits](https://www.conventionalcommits.org) via `@commitlint/config-conventional`
-  - `.husky/pre-commit` runs `lint-staged` for Prettier, ESLint, and `scalafmt` 
-    > [PR #215](https://github.com/pallax03/WizardCardGame/pull/215): explicitly bypassed in CI releases via `HUSKY=0` in `release.yml`.
+Local Git hooks managed by **Husky** enforce quality before commits reach the remote:
+- `.husky/commit-msg`: validates Conventional Commits via `@commitlint/config-conventional`.
+- `.husky/pre-commit`: runs `lint-staged` for Prettier, ESLint, and `scalafmt`.
+- `.husky/pre-push`: runs unified verification (`npm run check`).
+
+Hooks are bypassed for CI release commits via `HUSKY=0` in `release.yml`, and guarded via `husky || true` in `package.json` `prepare` so Vercel installs succeed cleanly.
 :::
 
 ---
@@ -249,17 +245,19 @@ Every change on `master` starts from a **GitHub Issue**:
 
 ```mermaid
 flowchart LR
-    A["1. Issue (task.yml)"] --> B["2. Branch: type/issue_id-desc"]
-    B --> C["3. Atomic Commits: type(scope): msg"]
-    C --> D["4. PR (Closes #id + CI Checks)"]
-    D --> E["Master Trunk"]
+  accTitle: Issue-Driven Development Workflow
+  accDescr: Five steps from GitHub Issue through feature branch, atomic commits, and pull request to master trunk.
+  A["1. Issue<br/>task.yml"] --> B["2. Branch<br/>type/id-desc"]
+  B --> C["3. Commits<br/>type(scope)"]
+  C --> D["4. PR<br/>Closes + CI"]
+  D --> E["Master<br/>Trunk"]
 ```
 
 <Tabs>
   <TabItem label="Slicing & Piggybacking">
     | Rule | Policy |
     | :--- | :--- |
-    | **Decomposition** | Epics split into atomic child tasks via GitHub Native **Sub-Issues** and `blocked by` dependencies. |
+    | **Decomposition** | Epics split into atomic child tasks via GitHub native **Sub-Issues** and `blocked by` dependencies. |
     | **Architectural Slicing** | **1 Issue = 1 PR**, sliced across layers (Domain -> Adapters -> UI). |
     | **DRY DoD** | Task-specific DoD lives in `task.yml`; global QA DoD lives once in the PR template and `AGENTS.md`. |
 
@@ -273,24 +271,61 @@ flowchart LR
   <TabItem label="Taxonomy & Hygiene">
     | Concern | Implementation |
     | :--- | :--- |
-    | **Issue Types** | Native GitHub types (`Bug`, `Task`, `Feature`). |
-    | **Labels** | (`triage`, `dependencies`, `released`) assigned automatically; `area:*` picked in the sidebar. |
+    | **Native GitHub Fields** | Issue Types (`Bug`, `Task`, `Feature`), **Milestones** separating SPE deliverables from other courses and personal work, Sub-Issues, and `blocked by` links. |
+    | **Labels** | `triage`, `dependencies`, and `released` assigned automatically; `area:*` picked in the sidebar. |
 
     :::danger[No Binary Bloat]
-    Binary or non-diffable files must never be committed, keeping the repository lightweight (avoiding Git LFS) with minimal static assets:
+    Binary or non-diffable files must never be committed, keeping the repository lightweight (avoiding Git LFS):
     - **`.gitignore`**: Excludes binaries, build artifacts, and local secrets; explicitly tracks `.env.example`, `AGENTS.md`, and `AI-DECLARATION.md`.
     - **`.gitattributes`**: Enforces `LF` for text files while preserving `CRLF` for Windows scripts.
     :::
   </TabItem>
-
-  <TabItem label="AI Guardrails">
-    Repository manifests ([`AGENTS.md`](https://agents.md/) and [`AI-DECLARATION.md`](https://ai-declaration.md/)) enforce transparent and bounded GenAI usage:
-
-    - **Disclosure**: GenAI assistance levels are declared explicitly in `AI-DECLARATION.md`.
-    - **Scope Discipline**: Coding agents must respect the bounded scopes in [Section 4.3](#43-conventional-commits--scope-taxonomy) and avoid speculative abstractions.
-    - **Atomic Git**: Monolithic commits are prohibited; agents follow the same issue-driven flow as humans.
-  </TabItem>
 </Tabs>
+
+---
+
+## 4.6 Process Retrospective
+
+Reviewing our own PR history exposed recurring slicing pitfalls and turned them into concrete workflow habits:
+
+<CardGrid>
+  <Card title="Separate Mechanical & Logic PRs">
+    <Badge text="Lesson" variant="caution" />
+
+    ---
+
+    Mixing directory moves (`git mv`) with port extraction in the engine refactor (`#262`, `#263`) produced noisy diffs that were hard to review and bisect. Later workspace renames (`#270`) were isolated as pure mechanical PRs with zero behavior changes.
+
+    > Keep file moves and logic changes in separate PRs so diffs stay reviewable.
+  </Card>
+  <Card title="Lock Specs Before Slicing">
+    <Badge text="Rework" variant="danger" />
+
+    ---
+
+    Slices backed by crisp boundaries (such as the worker walking skeleton `#274`) merged cleanly on the first pass, whereas early `bot-dialogue` PRs (`#244`, `#281`, `#293`) were opened while requirements were still fluid.
+
+    > Unresolved domain questions during coding translate directly into rework.
+  </Card>
+  <Card title="Early Playtesting vs. Churn">
+    <Badge text="Trade-Off" variant="note" />
+
+    ---
+
+    Shipping an early vertical slice to real playtesters exposed the [v1 -> v2 pivot](/WizardCardGame/03-ddd-architecture/#34-bot-dialogue-engine--authoring-model) far faster than paper design alone, at the deliberate cost of follow-up rework PRs.
+
+    > Accept short-term churn when real user feedback invalidates an architectural assumption early.
+  </Card>
+  <Card title="Abort & Reslice Oversized PRs">
+    <Badge text="Corrected" variant="success" />
+
+    ---
+
+    When mid-feature drafts grew too wide (`#300`, `#301`), we closed them before merge, locked the design first, and re-opened small, single-concern slices (`#305`-`#307`, `#310`).
+
+    > Discarding an oversized draft is cheaper than merging unreviewable history into trunk.
+  </Card>
+</CardGrid>
 
 <LinkCard
   title="Project Kanban Board"
