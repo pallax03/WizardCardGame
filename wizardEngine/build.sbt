@@ -13,6 +13,7 @@ lazy val integration = (project in file("integration"))
   .settings(
     name := "WizardCardGame-integration",
     scalaVersion := Dependencies.scala3,
+    libraryDependencies ++= Dependencies.testcontainers,
     coverageEnabled := false,
     coverageFailOnMinimum := false
   )

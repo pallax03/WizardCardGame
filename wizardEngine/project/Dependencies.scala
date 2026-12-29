@@ -31,4 +31,8 @@ object Dependencies {
     "com.tngtech.archunit" % "archunit" % "1.5.1" % Test,
     "com.softwaremill.sttp.tapir" %% "tapir-sttp-stub4-server" % tapir % Test
   )
+
+  val testcontainers: Seq[ModuleID] = Seq(
+    "org.testcontainers" % "testcontainers" % "2.0.5" % Test
+  )
 }
