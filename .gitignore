@@ -13,6 +13,9 @@ out/
 
 ### VS Code ###
 .vscode/
+.metals/
+.bloop/
+metals.sbt
 
 ### Mac OS ###
 .DS_Store
