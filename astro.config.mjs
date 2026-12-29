@@ -59,6 +59,7 @@ export default defineConfig({
             { label: '3. DDD & Architecture', slug: '03-ddd-architecture' },
             { label: '4. Development Process & DVCS', slug: '04-process-dvcs' },
             { label: '5. Build, QA & Multi-Platform', slug: '05-build-qa-multiplatform' },
+            { label: '6. CI/CD, Deployment & Governance', slug: '06-ci-cd-deployment' },
           ],
         },
         {

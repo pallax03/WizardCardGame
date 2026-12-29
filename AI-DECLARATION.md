@@ -8,6 +8,7 @@ processes:
   documentation-writing: assist
 components:
   src/content/docs/*: assist
+  src/components/*: pair
   src/styles/*: auto
   astro.config.mjs: assist
 ---

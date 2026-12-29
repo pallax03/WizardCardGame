@@ -1,0 +1,257 @@
+---
+title: 6. CI/CD, Deployment & Governance
+description: GitHub Actions workflow graph, SemVer releases, replica scaling, containerization, licensing, and GenAI disclosure.
+---
+
+import { Badge, Card, CardGrid, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+import Decision from '../../components/Decision.astro';
+import DecisionGroup from '../../components/DecisionGroup.astro';
+
+## 6.1 GitHub Actions Workflow Graph
+
+Three decoupled workflows share DRY Composite Actions (`.github/actions/setup-jvm`, `.github/actions/setup-node`):
+
+```mermaid
+flowchart TB
+  accTitle: GitHub Actions CI, Release, and Deploy Pipeline
+  accDescr: Path-filtered CI tracks for workflows, Node, and Engine feeding ci-gate, followed by semantic-release and selective Azure VM deployment.
+  Trigger["PR / push master<br/>Weekly Cron"] --> Changes["changes<br/>paths-filter"]
+
+  subgraph CI ["ci.yml"]
+    Changes -->|workflows| Lint["workflow-lint<br/>actionlint"]
+
+    subgraph NodeCI ["Node Track"]
+      NodeCheck["node-check<br/>Ubuntu"]
+      NodeInt["dialogue-worker<br/>integration"]
+      NodeOS["node-cross-os<br/>macOS / Win"]
+    end
+
+    subgraph EngCI ["Engine Track"]
+      EngCheck["engine-check<br/>sbt coverage"]
+      EngInt["engine-int<br/>Prolog & Redis"]
+      EngE2E["engine-e2e<br/>HTTP & WS"]
+      EngOS["engine-cross-os<br/>macOS / Win"]
+    end
+
+    Changes -->|node| NodeCI
+    Changes -->|engine| EngCI
+    Lint & NodeCI & EngCI --> Gate["ci-gate"]
+  end
+
+  subgraph REL ["release.yml (CI on master)"]
+    Gate -->|success| RelJob["release<br/>Bot App + SemVer"]
+  end
+
+  subgraph DEP ["deploy.yml (release published)"]
+    RelJob --> DepDiff["changes<br/>diff prev tag"]
+    DepDiff -->|db| Migrate["migrate<br/>supabase db push"]
+    DepDiff & Migrate -->|services| Deploy["deploy<br/>GHCR + Azure VM"]
+    DepDiff & Migrate & Deploy -.->|failure| Notify["notify-failure<br/>auto GitHub Issue"]
+  end
+```
+
+<Tabs>
+  <TabItem label="2-Speed Matrix & Gate">
+    <CardGrid>
+      <Card title="2-Speed Matrix & ci-gate" icon="rocket">
+        <Badge text="ubuntu -> macOS / Win" variant="tip" />
+
+        ---
+
+        **Pull requests**: path-filtered fast checks on `ubuntu-latest` for rapid feedback.
+        
+        **`master`, weekly cron, manual**: expands to `macos-latest` and `windows-latest` (`fail-fast: false`) for cross-OS verification.
+
+        > `ci-gate` aggregates all conditional jobs into one branch-protection check.
+      </Card>
+
+      <Card title="Fork PR Isolation" icon="approve-check">
+        <Badge text="Read-Only PRs" variant="success" />
+
+        ---
+
+        `ci.yml` runs strictly read-only with zero secrets.
+        
+        `release.yml` triggers only via `workflow_run` on `master` (never `pull_request`).
+
+        > Prevents secret exfiltration from external forks.
+      </Card>
+    </CardGrid>
+  </TabItem>
+
+  <TabItem label="Automated Releases">
+    <Steps>
+      1. **Trigger & Serialization**
+
+         Passing `CI` on `master` launches `release.yml` (`concurrency: release`, `cancel-in-progress: false`).
+
+      2. **Scoped Bot Token**
+
+         `actions/create-github-app-token` mints a short-lived GitHub App token, never exposed to PRs.
+
+      3. **SemVer Release**
+
+         `semantic-release` (`conventionalcommits`) computes the next SemVer tag, updates `CHANGELOG.md`, and publishes GitHub Releases honoring SemVer no-retract.
+    </Steps>
+  </TabItem>
+
+  <TabItem label="Deploy & DB Migrations">
+    <Steps>
+      1. **Diff & Migrate**
+
+         Diffs against the previous release tag; if `supabase/migrations/**` changed, `migrate` runs `supabase db push` before any service rollout.
+
+      2. **Selective GHCR Images**
+
+         Builds and pushes (`latest` + SemVer) only images whose paths changed (`engine`, `dialogue-worker`).
+
+      3. **SSH Rollout & Alerting**
+
+         `appleboy/ssh-action` executes `git pull --ff-only`, `docker compose pull`, `docker compose up -d --remove-orphans`, and Caddy reload; failures auto-open an `area:devops` issue.
+    </Steps>
+  </TabItem>
+</Tabs>
+
+---
+
+## 6.2 Deployment Architecture & Containerization
+
+Next.js runs on **Vercel**, while stateful and realtime backend services run via **Docker Compose** behind **Caddy** (automatic TLS, routing `/ws/v1/*` to `:5002` and `/*` to `:5001`).
+
+<CardGrid>
+  <Card title="wizard-engine" icon="seti:scala">
+    <Badge text="replicas >= 1" variant="success" /> <Badge text="Stateless" variant="tip" />
+
+    ---
+
+    HTTP/WS nodes (`ROLE=engine`) coordinated by **Redis Lua CAS** (`lobby:*`, `game:*`) and Redis Pub/Sub.
+
+    > Horizontally scalable behind Caddy with zero in-memory match state.
+  </Card>
+
+  <Card title="wizard-bot-worker" icon="puzzle">
+    <Badge text="replicas >= 1" variant="success" /> <Badge text="Streams" variant="note" />
+
+    ---
+
+    Consumes `tuProlog` turns from a **Redis Streams Consumer Group** (`XREADGROUP` + `XACK`), reclaiming crashed tasks via `XAUTOCLAIM`.
+
+    > Fault-tolerant and scalable.
+  </Card>
+</CardGrid>
+<Card title="bot-dialogue-worker" icon="seti:typescript">
+  <Badge text="replicas = 1" variant="caution" /> <Badge text="Fixed" variant="danger" />
+
+  ---
+
+  Subscribes via **Redis Pub/Sub** (`psubscribe`) with in-memory per-lobby FIFO queues, local caches, and uncoordinated `dialogue:*` writes.
+
+  > Scaling above 1 would duplicate lines without a consumer group.
+</Card>
+
+<DecisionGroup heading="Container Design" level={3}>
+  <Decision title="Image Build Strategy" tag="Multi-stage & Native TS">
+    - **`wizardEngine`**: 2-stage build (`sbt stage` -> slim Temurin JRE); one shared image boots either `ROLE=engine` or `ROLE=bot_worker`.
+    - **`bot-dialogue-worker`**: single-stage Node 24 Alpine with `--omit=dev`, executing `.ts` natively with zero build stage.
+    - **`app`**: multi-stage Next.js standalone image under `profiles: ["frontend"]` (local full-stack Docker only; production ships on Vercel).
+
+    > Keeps compilers and dev toolchains out of runtime images.
+  </Decision>
+
+  <Decision title="Runtime Hygiene & Persistence" tag="Docker Compose">
+    - Manifests (`build.sbt`, `project/`, `package*.json`) copy and resolve before `src/` to keep dependency layers warm.
+    - Exec-form `ENTRYPOINT`/`CMD` for clean `SIGTERM` handling, non-root `USER node` on Node images, and `EXPOSE` as metadata only.
+    - Named volumes (`redis-data`, `caddy_data`, `caddy_config`) preserve Redis snapshots and TLS certificates across redeploys.
+
+    > Fast rebuilds, graceful shutdowns, and durable state across redeploys.
+  </Decision>
+</DecisionGroup>
+
+---
+
+## 6.3 Licensing & FTO
+
+<CardGrid>
+  <Card title="GNU GPL-3.0 & Compatibility" icon="document">
+    <Badge text="Strong Copyleft" variant="tip" />
+
+    ---
+
+    Declared in [`LICENSE`](https://github.com/pallax03/WizardCardGame/blob/master/LICENSE) and inherited from [`PPS-25-wizard`](https://github.com/pallax03/PPS-25-wizard), keeping derivatives of the engine and `tuProlog` AI under strong copyleft terms.
+
+    > Runtime dependencies are permissive (`Apache-2.0`, `MIT`, `ISC`) or GPL-3.0-compatible weak copyleft (`LGPL-3.0`, `EPL-1.0` / `LGPL-2.1`).
+  </Card>
+
+  <Card title="IP & Trademark Boundary" icon="warning">
+    <Badge text="Non-Commercial / FTO" variant="caution" />
+
+    ---
+
+    GPL-3.0 covers only original academic and portfolio code, with zero commercial intent or copied assets.
+
+    > *Wizard* is a registered trademark of *Wizard Cards International, Inc.*, licensed to *U.S. Games Systems, Inc.* and *AMIGO*.
+  </Card>
+</CardGrid>
+
+{/* TODO: reference trademark disclaimer in README/footer once #126 and #191 are closed */}
+
+---
+
+## 6.4 GenAI Exploitation & Agent Skills
+
+Declared via [`AI-DECLARATION.md`](https://github.com/pallax03/WizardCardGame/blob/master/AI-DECLARATION.md) and [`report/AI-DECLARATION.md`](https://github.com/pallax03/WizardCardGame/blob/docs/AI-DECLARATION.md):
+
+<CardGrid>
+  <Card title="Ideation & Design">
+    <Badge text="none / hint" variant="note" />
+
+    ---
+
+    Problem framing is human-only; AI acts solely as a trade-off sounding board.
+
+    > Final architectural decisions stay human.
+  </Card>
+  <Card title="Core & Dialogue">
+    <Badge text="pair" variant="tip" />
+
+    ---
+
+    Domain logic, services, protocol contracts, and unit tests developed in pair.
+
+    > Manual refactoring and verification on every slice.
+  </Card>
+  <Card title="Integrations & UI">
+    <Badge text="copilot" variant="caution" />
+
+    ---
+
+    Inline completion for test harnesses, benchmarks, and frontend views (`app/`).
+
+    > Scoped outside core domain invariants.
+  </Card>
+  <Card title="CI/CD & Docs">
+    <Badge text="assist" variant="success" />
+
+    ---
+
+    YAML workflow syntax, build scripts, and report English refinement.
+
+    > Covers both `master` and `docs` branches.
+  </Card>
+</CardGrid>
+
+### Human-AI Workflow & Skills
+
+<CardGrid>
+  <Card title="Pair Flow & AI-Authored PRs" icon="comment">
+    The author drives issues, architecture, and trade-offs; the agent drafts atomic commits and PR descriptions from diffs and discussed choices.
+
+    > Every merge is reviewed and approved by the author.
+  </Card>
+
+  <Card title="Guardrails: AGENTS.md & ponytail" icon="approve-check">
+    `AGENTS.md` pins layer boundaries, branch hygiene, and local checks (`npm run check`); the `ponytail` skill prunes LLM over-engineering (dead abstractions, speculative DSLs).
+
+    > Keeps AI-assisted code minimal and aligned with project architecture.
+  </Card>
+</CardGrid>

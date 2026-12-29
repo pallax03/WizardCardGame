@@ -5,7 +5,7 @@ template: splash
 hero:
   tagline: Distributed multiplayer card game built with thoughtful architecture and automated DevOps workflows.
   image:
-    html: '<a href="https://wizardcardgame.vercel.app/" target="_blank" rel="noopener noreferrer" title="Play Wizard Online"><img src="https://raw.githubusercontent.com/pallax03/WizardCardGame/master/app/public/wizard_logo.svg" alt="Wizard Card Game Logo" width="380"/></a>'
+    html: '<a href="https://wizardcardgame.vercel.app/" target="_blank" rel="noopener noreferrer" title="Play Wizard Online"><img src="https://raw.githubusercontent.com/pallax03/WizardCardGame/master/app/public/wizard_logo.svg" alt="Wizard Card Game Logo" width="380" height="163"/></a>'
   actions:
     - text: Read Report
       link: /WizardCardGame/01-introduction/
@@ -32,7 +32,10 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
     Distributed state via **CAS**, Pub/Sub, **Fog of War**, and self-healing (AFK bot replacement & Checkpoint Recovery).
   </Card>
-  <Card title="Contextual Bot Personalities" icon="comment">
+  <Card
+    title='<a class="card-link" href="https://wizardcardgame.vercel.app/studio" target="_blank" rel="noopener noreferrer">Contextual Bot Personalities</a>'
+    icon="comment"
+  >
     > **Context Language + ACL**: translating events into `Facts`.
 
     Event-driven TypeScript worker (`@wizard/bot-dialogue-worker`) **reacting** with per-bot tones.
@@ -49,7 +52,7 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 <CardGrid>
   <LinkCard
     title="1. Introduction & Evolution"
-    description="Domain mechanics, 4-act multi-course evolution, and baseline problem diagnosis."
+    description="Domain mechanics, multi-course evolution, and baseline problem diagnosis."
     href="/WizardCardGame/01-introduction/"
   />
   <LinkCard
@@ -66,5 +69,15 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
     title="4. Development Process & DVCS"
     description="496-commit historical audit, bisectable v1.0.0 reconstruction, and Conventional Commits taxonomy."
     href="/WizardCardGame/04-process-dvcs/"
+  />
+  <LinkCard
+    title="5. Build Automation, QA & Multi-Platform"
+    description="Multi-platform partitioning, sbt/npm automation, static analysis, and Test Pyramid."
+    href="/WizardCardGame/05-build-qa-multiplatform/"
+  />
+  <LinkCard
+    title="6. CI/CD, Deployment & Governance"
+    description="GitHub Actions CI/CD, fork PR security, 1 GB Azure VM topology, GPL-3.0, and GenAI workflow."
+    href="/WizardCardGame/06-ci-cd-deployment/"
   />
 </CardGrid>
