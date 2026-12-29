@@ -11,17 +11,16 @@ import io.github.pallax03.wizard.util.WizardLogger
 
 import sttp.tapir.server.ServerEndpoint
 import sttp.tapir.server.interceptor.log.DefaultServerLog
-import sttp.tapir.server.metrics.prometheus.PrometheusMetrics
 import sttp.tapir.server.vertx.{VertxFutureServerInterpreter, VertxFutureServerOptions}
 
 /**
  * Vert.x HTTP server verticle mounting Tapir REST endpoints.
  *
  * Configures the HTTP server pipeline:
- *  - Routes: Binds declared Tapir domain endpoints, serves interactive Swagger UI documentation
- *    at `/docs` (in non-production environments), and exposes the `/metrics` Prometheus scraping endpoint.
- *  - Interceptors: Injects CORS, contextual SLF4J request logging, metrics collectors,
- *    and centralized exception handling via [[ApiSupport.exceptionHandler]].
+ *  - Routes: Binds declared Tapir domain endpoints and serves interactive Swagger UI documentation
+ *    at `/docs` (in non-production environments).
+ *  - Interceptors: Injects CORS, contextual SLF4J request logging, and centralized exception
+ *    handling via [[ApiSupport.exceptionHandler]].
  */
 class HttpServerVerticle(
     serverEndpoints: List[ServerEndpoint[Any, Future]],
@@ -31,18 +30,15 @@ class HttpServerVerticle(
   override def start(startPromise: VertxPromise[Void]): Unit =
     val router = Router.router(vertx)
 
-    val prometheusMetrics = PrometheusMetrics.default[Future]()
-
     val serverOptions = VertxFutureServerOptions.customiseInterceptors
       .corsInterceptor(sttp.tapir.server.interceptor.cors.CORSInterceptor.default[Future])
       .serverLog(serverLog)
       .exceptionHandler(ApiSupport.exceptionHandler)
-      .metricsInterceptor(prometheusMetrics.metricsInterceptor())
       .options
 
     val interpreter = VertxFutureServerInterpreter(serverOptions)
 
-    (serverEndpoints :+ prometheusMetrics.metricsEndpoint).foreach(interpreter.route(_)(router))
+    serverEndpoints.foreach(interpreter.route(_)(router))
 
     vertx
       .createHttpServer()

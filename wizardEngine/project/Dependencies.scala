@@ -23,7 +23,6 @@ object Dependencies {
     "com.softwaremill.sttp.tapir" %% "tapir-swagger-ui-bundle" % tapir,
     "com.softwaremill.sttp.tapir" %% "tapir-asyncapi-docs" % tapir,
     "com.softwaremill.sttp.apispec" %% "asyncapi-circe-yaml" % apispec,
-    "com.softwaremill.sttp.tapir" %% "tapir-prometheus-metrics" % tapir,
     "ch.qos.logback" % "logback-classic" % "1.6.8",
     "net.logstash.logback" % "logstash-logback-encoder" % "9.0",
     "org.scalatest" %% "scalatest" % "3.2.20" % Test,
