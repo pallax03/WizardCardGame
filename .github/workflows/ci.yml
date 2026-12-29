@@ -146,6 +146,20 @@ jobs:
         working-directory: ./wizardEngine
         run: sbt --batch "integration / test"
 
+  engine-e2e:
+    needs: changes
+    if: ${{ needs.changes.outputs.engine == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup JVM & sbt
+        uses: ./.github/actions/setup-jvm
+
+      - name: Run Engine System E2E Tests
+        working-directory: ./wizardEngine
+        run: sbt --batch "e2e / test"
+
   engine-cross-os:
     needs: changes
     if: ${{ github.event_name != 'pull_request' && needs.changes.outputs.engine == 'true' }}
@@ -174,6 +188,7 @@ jobs:
       - dialogue-worker-integration
       - engine-check
       - engine-integration
+      - engine-e2e
       - engine-cross-os
     if: always()
     runs-on: ubuntu-latest
