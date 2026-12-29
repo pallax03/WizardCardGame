@@ -20,7 +20,7 @@ import sttp.model.StatusCode
  *
  *  - Authenticates the player against [[LobbyStatePort.getAuthLobby]].
  *  - On success: Upgrades connection to WebSocket and invokes [[VertxWebSocketsAdapter.subscribeToLobbyEvents]].
- *  - On failure: Closes socket with the status code mapped via [[ApiSupport.statusCodeFor]].
+ *  - On failure: Closes socket with an RFC 6455 private-use code (`4000 + HTTP status`) via [[WebSocketsVerticle.closeCodeFor]].
  *  - Enforces a 60-second idle timeout.
  */
 class WebSocketsVerticle(
@@ -73,7 +73,22 @@ class WebSocketsVerticle(
                   .fireAndForget("ws subscribe")
               case Success(Left(err)) =>
                 val apiErr = ApiError.Lobby(err)
-                ws.close(ApiSupport.statusCodeFor(apiErr).code.toShort, apiErr.toJson).discard()
+                ws.close(
+                  WebSocketsVerticle.closeCodeFor(ApiSupport.statusCodeFor(apiErr)),
+                  apiErr.toJson
+                ).discard()
               case _ =>
-                ws.close(StatusCode.InternalServerError.code.toShort, "Internal Server Error")
-                  .discard()
+                ws.close(
+                  WebSocketsVerticle.closeCodeFor(StatusCode.InternalServerError),
+                  "Internal Server Error"
+                ).discard()
+
+object WebSocketsVerticle:
+  private val ApplicationCloseCodeBase: Int = 4000
+
+  /**
+   * Maps an HTTP [[StatusCode]] (e.g. 401, 404, 500) to an RFC 6455 private-use
+   * WebSocket close code in the `4000-4999` range (e.g. 4401, 4404, 4500).
+   */
+  def closeCodeFor(status: StatusCode): Short =
+    (ApplicationCloseCodeBase + status.code).toShort
