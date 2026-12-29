@@ -1,0 +1,310 @@
+---
+title: 5. Build Automation, QA & Multi-Platform
+description: Multi-platform partitioning, sbt & npm build automation, static analysis, ArchUnit, and test pyramid.
+---
+
+import { Badge, Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
+import Decision from '../../components/Decision.astro';
+import DecisionGroup from '../../components/DecisionGroup.astro';
+
+## 5.1 Multi-Platform Partitioning & Shared Contracts
+
+Multi-platform here means **distinct target runtimes** (**JVM** vs **Node.js**), not running the same JVM artifact across operating systems.
+
+<CardGrid>
+  <Card title="JVM Runtime (wizardEngine/)" icon="seti:scala">
+
+    Scala 3 core and Vert.x services emit versioned OpenAPI (`/api/v1`) and AsyncAPI (`/ws/v1`) contracts directly from route definitions.
+
+    > Sufficient to rebuild any new client from scratch.
+  </Card>
+
+  <Card title="Node.js (packages/ + app/)" icon="seti:typescript">
+
+    `npm workspaces` share `@wizard/protocol` wire schemas and `@wizard/bot-dialogue` logic across the dialogue worker and Next.js client.
+
+    > Single contract across TypeScript runtimes, zero duplicated contracts.
+  </Card>
+</CardGrid>
+
+---
+
+## 5.2 Build Automation, Versioning & Dependencies
+
+Root `npm run check` unifies both runtimes behind a single local and CI verification gate.
+
+<Tabs>
+  <TabItem label="Scala (sbt)">
+    <CardGrid>
+      <Card title="Declarative vs. Imperative">
+        `build.sbt` stays purely descriptive; aliases, compiler flags, and quality gates live in `project/QualityPlugin.scala`.
+
+        > `project/Dependencies.scala` stays flat for direct copy-paste and automated parsing.
+      </Card>
+
+      <Card title="Native Packager vs. Fat-JAR">
+        `sbt stage` (`JavaAppPackaging`) keeps dependency JARs separate in `lib/` and generates Unix/Windows start scripts in `bin/`, used directly as the Docker `ENTRYPOINT`.
+
+        > Eliminates fat-JAR merging and `assemblyMergeStrategy` conflicts.
+      </Card>
+    </CardGrid>
+
+    <Decision title="Inspect declarative wizardEngine/build.sbt" tag="sbt">
+      ```scala title="wizardEngine/build.sbt"
+      lazy val root = (project in file("."))
+        .enablePlugins(JavaAppPackaging, QualityPlugin)
+        .settings(
+          name := "WizardCardGame",
+          scalaVersion := Dependencies.scala3,
+          Compile / mainClass := Some("io.github.pallax03.wizard.Main"),
+          libraryDependencies ++= Dependencies.libraries
+        )
+
+      lazy val integration = (project in file("integration"))
+        .enablePlugins(QualityPlugin)
+        .dependsOn(root % "compile->compile;test->test")
+        .settings(
+          name := "WizardCardGame-integration",
+          scalaVersion := Dependencies.scala3,
+          libraryDependencies ++= Dependencies.testcontainers,
+          coverageEnabled := false,
+          coverageFailOnMinimum := false
+        )
+
+      lazy val e2e = (project in file("e2e"))
+        .enablePlugins(QualityPlugin)
+        .dependsOn(root % "compile->compile;test->test")
+        .settings(
+          name := "WizardCardGame-e2e",
+          scalaVersion := Dependencies.scala3,
+          libraryDependencies ++= Dependencies.testcontainers,
+          coverageEnabled := false,
+          coverageFailOnMinimum := false
+        )
+
+      lazy val benchmarks = (project in file("benchmarks"))
+        .enablePlugins(QualityPlugin)
+        .dependsOn(root)
+        .settings(
+          name := "WizardCardGame-benchmarks",
+          scalaVersion := Dependencies.scala3,
+          coverageEnabled := false,
+          coverageFailOnMinimum := false
+        )
+      ```
+    </Decision>
+  </TabItem>
+
+  <TabItem label="Node (npm)">
+    <Card title="npm Workspaces & Unified Gate">
+      Transitive dependencies are frozen in `package-lock.json` (`npm ci` in CI) across `app`, `packages/protocol`, and `packages/bot-dialogue/*`.
+
+      > One root command verifies both JVM and TypeScript stacks locally and in CI.
+    </Card>
+
+    ```json title="package.json"
+    {
+      "private": true,
+      "version": "0.0.0",
+      "scripts": {
+        "check": "npm run check:engine && npm run check:node",
+        "check:engine": "cd wizardEngine && sbt --batch checkCoverage",
+        "check:node": "npm run check --workspaces --if-present && vitest run --coverage",
+        "build:node": "npm run build --workspaces --if-present"
+      }
+    }
+    ```
+  </TabItem>
+
+  <TabItem label="Versioning & Updates">
+    <CardGrid>
+      <Card title="Tag-Driven Versioning" icon="rocket">
+        <Badge text="semantic-release + dynver" variant="tip" />
+
+        ---
+
+        `semantic-release` creates Git tags and releases from Conventional Commits on `master`; `sbt-dynver` derives JVM artifact versions from those same tags.
+
+        > Root `package.json` stays `0.0.0` (`private: true`) because services ship via Vercel and GHCR/Docker, not npm.
+      </Card>
+
+      <Card title="Reproducible Builds" icon="approve-check">
+        <Badge text="Pinned Toolchains" variant="success" />
+
+        ---
+
+        - **Toolchain**: `.node-version`, `project/build.properties`, and CI Composite Actions (`setup-node`, `setup-jvm`).
+        - **Dependencies**: `package-lock.json` (`npm ci`), explicit versions in `Dependencies.scala`, and pinned Docker tags.
+
+        > Same build locally and in CI with zero unpinned version ranges.
+      </Card>
+    </CardGrid>
+
+    <Card title="Dependency Updates" icon="puzzle">
+      <Badge text="Renovate (Weekly)" variant="note" />
+
+      ---
+
+      - **Batching & Cadence**: `group:allNonMajor`, `schedule:weekly`, Next.js grouping, and a single Dependency Dashboard.
+      - **Governance**: `build(deps)` semantic commits, `minimumReleaseAge: "7 days"`, and `platformAutomerge: true` respecting `ci-gate` and linear history.
+
+      > Keeps dependencies current without PR noise or unvetted day-zero releases.
+    </Card>
+  </TabItem>
+</Tabs>
+
+---
+
+## 5.3 Static Analysis & Architectural Fitness
+
+Formatting, compiler checks, linting, and architectural fitness run inside the same local and CI gate (`npm run check`).
+
+<CardGrid>
+  <Card title="JVM (Scala 3)" icon="seti:scala">
+    - **Style**: `scalafmt` braceless Scala 3.
+    - **Checks**: `-Werror`, `-Wunused:all`, `Compile`-only discard/statement checks, and `scalafix` banning `return`, `while`, `isInstanceOf`, and `;`.
+
+    > Enforced in `QualityPlugin.scala` before any test runs.
+  </Card>
+
+  <Card title="TypeScript & CI" icon="seti:typescript">
+    - **Code**: Prettier, ESLint, and `tsc --noEmit` across every workspace.
+    - **Workflows**: `actionlint` (`npm run lint:ci`) validates GitHub Actions YAML locally and in CI.
+
+    > Catches type drift and broken CI expressions before push.
+  </Card>
+</CardGrid>
+
+<DecisionGroup heading="Architectural Fitness" level={3}>
+  <Decision title="Domain Isolation" tag="domain.*">
+    `domain.model` &lt;- no `domain.lobby`, outer layers, or I/O | `domain.lobby` &lt;- no `application`, `presentation`, `adapters`, or I/O
+
+    - Blocks `io.vertx`, `io.circe`, `sttp.tapir`, `sttp.apispec`, and `alice.tuprolog` from leaking into domain packages.
+    - Keeps core card rules isolated from lobby orchestration and outer layers.
+
+    > Pure rules stay framework-free by automated verification, not convention.
+  </Decision>
+
+  <Decision title="Application Independence" tag="application/">
+    `application/` &lt;- ports & services only (no `adapters/`, `presentation/`, or I/O frameworks)
+
+    - Use-case services depend strictly on port traits rather than concrete Vert.x, Redis, or Prolog implementations.
+
+    > Keeps every service unit-testable with fast in-memory fakes.
+  </Decision>
+
+  <Decision title="Presentation & Adapter Boundaries" tag="presentation/ & adapters/">
+    - `presentation/` &lt;- no outbound adapters, Vert.x, or Prolog
+    - `presentation.domain` wire codecs stay decoupled from all adapters.
+    - `adapters.inbound` &lt;-/-&gt; `adapters.outbound`
+    - Inbound adapters cannot import outbound adapters or `io.vertx.redis`, and vice versa.
+
+    > Prevents transport glue from bypassing application ports.
+  </Decision>
+</DecisionGroup>
+
+---
+
+## 5.4 Test Pyramid & Coverage
+
+Every suite runs locally offline (`sbt testAll`, `vitest run`) and supports conflict-free parallel runs via ephemeral container ports and in-memory stubs.
+
+<Tabs>
+  <TabItem label="Unit">
+    <CardGrid>
+      <Card title="wizardEngine" icon="seti:scala">
+        Verifies pure game rules, FSM transitions, JSON codec round-trips, stubbed HTTP routes, and Hexagonal layer constraints (`ArchUnit`).
+
+        > Catches domain and architectural regressions in milliseconds with zero I/O.
+      </Card>
+
+      <Card title="Node & TypeScript" icon="seti:typescript">
+        Verifies `@wizard/protocol` wire schemas, deterministic dialogue selection (`Clock`/`Random` injected), and frontend feature models/stores.
+
+        > Deterministic feedback with zero real timers or sleeps.
+      </Card>
+    </CardGrid>
+  </TabItem>
+
+  <TabItem label="Integration & Benchmarks">
+    <CardGrid>
+      <Card title="Engine Integration" icon="seti:scala">
+        Tests real `tuProlog` inference alongside containerized Redis adapters (Lua CAS concurrency, checkpoint recovery, Pub/Sub Fog of War, Streams reclamation, and TTL keyspace timers).
+
+        > Verifies infrastructure semantics that in-memory fakes cannot faithfully reproduce.
+      </Card>
+
+      <Card title="Dialogue Worker" icon="seti:typescript">
+        Exercises worker adapters against ephemeral Redis and PostgreSQL (`bot_dialogue` schema) Testcontainers.
+
+        > Validates real SQL migrations, queries, and Pub/Sub wiring in parallel.
+      </Card>
+    </CardGrid>
+
+    <Card title="AI Self-Play Arena" icon="rocket">
+      <Badge text="benchmarks/" variant="caution" />
+
+      ---
+
+      Runs automated `tuProlog` self-play simulations to compare bot strategy strength and decision latency.
+
+      > Scoped to symbolic AI; pure dialogue matching needs no micro-benchmarks (YAGNI).
+    </Card>
+  </TabItem>
+
+  <TabItem label="System E2E">
+    <CardGrid>
+      <Card title="Lobby, Auth & Contracts" icon="approve-check">
+        Exercises lobby lifecycle, secret sanitization, RFC 6455 WebSocket auth rejection (`4401`), public vs DM chat isolation, and published OpenAPI/AsyncAPI specs.
+
+        > Guarantees security boundaries and transport contracts hold end-to-end.
+      </Card>
+
+      <Card title="Human Match Flow" icon="random">
+        Drives a full human round across HTTP commands and WebSocket streams, verifying private-hand Fog of War and Redis checkpoint persistence.
+
+        > Proves the complete gameplay loop across real transport and storage.
+      </Card>
+    </CardGrid>
+
+    <Card title="Distributed Bot Flow" icon="puzzle">
+      Orchestrates mixed human and bot turns asynchronously across Redis Streams and `tuProlog` through round scoring.
+
+      > Validates decoupled engine-to-worker coordination under real messaging.
+    </Card>
+
+    :::tip[Parallel-Safe System Harness]
+    Boots the real Vert.x composition root on `ServerSocket(0)` dynamic ports against an ephemeral Redis container, eliminating port collisions across local and CI runs (`sbt testAll`, `engine-e2e`).
+    :::
+  </TabItem>
+
+  <TabItem label="Coverage">
+    <CardGrid>
+      <Card title="JVM (Scoverage)" icon="seti:scala">
+        <Badge text=">= 75% Enforced Gate" variant="success" />
+
+        ---
+
+        **Guaranteed**: `checkCoverage` enforces statement coverage `>= 75%` across `domain/`, `application/`, `presentation/`, and testable adapters throughout the entire lifecycle.
+
+        **Excluded**: Thin I/O glue (`Main`, Vert.x verticles, transport DTOs, Redis/Prolog wrappers) is excluded because it is verified against real containers in `integration/` and `e2e/`.
+
+        > Avoids brittle mocks written solely to inflate unit metrics.
+      </Card>
+
+      <Card title="TypeScript (Vitest v8)" icon="seti:typescript">
+        <Badge text="Domain & Service Scope" variant="tip" />
+
+        ---
+
+        **Included**: `@wizard/protocol`, `@wizard/bot-dialogue` core/worker logic, and frontend feature models/stores, measured on every `npm run check:node` run.
+
+        **Excluded**: Redis/PostgreSQL adapter glue (verified via Testcontainers) and React JSX presentation components (deferred to the *Web Technologies* FSD/TDD refactor).
+
+        > Concentrates measurement on pure rules, contracts, and state logic.
+      </Card>
+    </CardGrid>
+
+    > *"Coverage tells you how much code is untested, not how much is tested."*
+  </TabItem>
+</Tabs>
