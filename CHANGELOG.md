@@ -1,3 +1,9 @@
+## [2.6.1](https://github.com/pallax03/WizardCardGame/compare/v2.6.0...v2.6.1) (2026-12-29)
+
+### Bug Fixes
+
+* **ws:** use valid RFC 6455 close codes on WebSocket auth rejection ([#315](https://github.com/pallax03/WizardCardGame/issues/315)) ([c3f5b54](https://github.com/pallax03/WizardCardGame/commit/c3f5b547fc2f47df13ed36dbcb3ad3ad72637194)), closes [#313](https://github.com/pallax03/WizardCardGame/issues/313)
+
 ## [2.6.0](https://github.com/pallax03/WizardCardGame/compare/v2.5.0...v2.6.0) (2026-12-24)
 
 ### Features
