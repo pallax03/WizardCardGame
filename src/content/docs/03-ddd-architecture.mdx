@@ -1,57 +1,79 @@
 ---
 title: 3. DDD & Architecture
-description: System overview, Bounded Contexts, wizardEngine Hexagonal refactoring, and bot-dialogue boundaries.
+description: Context Map, wizardEngine Hexagonal refactoring, strategic/tactical DDD models, and bot-dialogue architecture.
 ---
 
-import { Badge, Card, CardGrid } from '@astrojs/starlight/components';
+import {
+  Badge,
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  TabItem,
+  Tabs,
+} from "@astrojs/starlight/components";
+import ContextExplorer from "../../components/ContextExplorer.astro";
+import Decision from "../../components/Decision.astro";
+import DecisionGroup from "../../components/DecisionGroup.astro";
+import Glossary from "../../components/Glossary.astro";
+import Term from "../../components/Term.astro";
 
-## 3.1 System Architecture & Bounded Contexts
+## 3.1 Context Map & Bounded Contexts
 
 ```mermaid
 flowchart LR
-  App["Web App (Next.js)"] <-->|REST / WebSocket| Engine["wizardEngine (Scala / JVM)"]
-  Engine <-->|State & Pub/Sub| Redis[("Redis")]
-  Redis <-->|Bot Stream| BotAI["wizard-bot-worker (tuProlog)"]
-  Redis <-->|Public Events| Dialogue["bot-dialogue-worker (Node.js)"]
-  Dialogue -.->|Public Lobby API| Engine
-  Dialogue -->|Read-Only Catalog| DB[("Supabase (PostgreSQL)")]
-  App <-.->|Localized Lines| DB
-```
+  accTitle: Context Map and Bounded Contexts
+  accDescr: Upstream Game Core and Lobby, Published Language protocol, Downstream Bot Dialogue with ACL, and Next.js Web App.
+  subgraph CoreBC ["Game Core & Lobby<br/>(Upstream)"]
+    Engine["wizardEngine"]
+    RedisCore[("Redis<br/>lobby:*, game:*")]
+    Engine --- RedisCore
+  end
 
-<CardGrid>
-  <Card title="Game Core" icon="puzzle">
-    60-card *Wizard* rules, round FSM, scoring, and **tuProlog** AI solvers. (`wizardEngine/domain/model`)
-  </Card>
-  <Card title="Lobby & Matchmaking" icon="list-format">
-    Player lifecycle, per-bot tone config, and AFK replacement. (`wizardEngine/domain/lobby`)
-  </Card>
-  <Card title="Bot Dialogue" icon="comment">
-    Contextual bot reactions via `Facts`, with ephemeral Redis state. (`packages/bot-dialogue/`)
-  </Card>
-  <Card title="Web App" icon="laptop">
-    Next.js multiplayer UI, client-side localization, and upcoming admin authoring (`app/`).
-  </Card>
-</CardGrid>
+  Protocol["@wizard/protocol<br/>Published Language"]
+
+  subgraph DialogueBC ["Bot Dialogue<br/>(Downstream + ACL)"]
+    ACL["ACL<br/>reduceWizardEvent"]
+    DialogueCore["@wizard/bot-dialogue"]
+    RedisDlg[("Redis<br/>dialogue:*")]
+    Supa[("Supabase<br/>bot_dialogue")]
+    ACL --> DialogueCore
+    DialogueCore --- RedisDlg
+    DialogueCore --- Supa
+  end
+
+  subgraph WebBC ["Web App"]
+    App["Next.js"]
+  end
+
+  ACL <-->|"Sub: Public Events"| CoreBC
+  DialogueBC <-->|"Pub: Messages"| CoreBC
+  Engine -.->|"OpenAPI /api/v1<br/>AsyncAPI /ws/v1"| Protocol
+  Protocol -.-> DialogueBC
+  Protocol -.-> WebBC
+  Engine <-->|"REST / WebSocket"| App
+  Supa <-.->|"Translations"| App
+```
 
 ---
 
 ## 3.2 Architecture Hardening: `wizardEngine` Refactoring
 
-> See the [Bounded Areas taxonomy](/WizardCardGame/04-process-dvcs/#43-conventional-commits--scope-taxonomy) in Section 4.3.
-
 :::danger[Leaky Layers in `1.0.0`]
-  - `application/` actually held HTTP/WS/Redis adapters.
-  - `engine/` mixed pure domain with Redis/Prolog adapters.
-  - `util/` hid infrastructure clients.
-:::
-<CardGrid>
+
+- `application/` actually held HTTP/WS/Redis adapters.
+- `engine/` mixed pure domain with Redis/Prolog adapters.
+- `util/` hid infrastructure clients.
+  :::
+  <CardGrid>
   :::caution[Test isolation]
-    Separating pure `domain/` + `application/` from `adapters/` unlocked fast unit tests in **PR** vs containerized `integration/` in **master**.
+    Separating pure `domain/` + `application/` from `adapters/` unlocked fast in-memory unit tests alongside isolated containerized `integration/` and `e2e/` suites in CI.
   :::
 
-  :::note[Presentation Hygiene from Domain]
-    Decoupling `ApiError` from domain `LobbyError` turned HTTP routes into thin humble objects aligned with `/api/v1` **OpenAPI / Swagger** contracts.
-  :::
+:::note[Presentation Hygiene from Domain]
+Decoupling `ApiError` from domain `LobbyError` turned HTTP routes into thin humble objects aligned with `/api/v1` **OpenAPI / Swagger** contracts.
+:::
+
 </CardGrid>
 
 ```diff
@@ -70,7 +92,7 @@ flowchart LR
 + │   │   │   ├── ports/
 + │   │   │   │   ├── inbound/     # game/lobby use-case ports
 + │   │   │   │   └── outbound/    # state, pubsub, timer, bot queue, AI
-+ │   │   │   └── services/        # application flow (logic) using adapters
++ │   │   │   └── services/        # pure use-case orchestration
 + │   │   ├── presentation/        # wire codecs & transport DTOs
 + │   │   │   ├── domain/          # model/, lobby/
 + │   │   │   ├── http/            # HttpCodecs & OpenAPI /api/v1
@@ -81,8 +103,549 @@ flowchart LR
 + │   │       └── outbound/        # redis/, prolog/
 - │   └── test/                    # unit + Prolog/Redis mixed
 + │   └── test/                    # unit test + ArchUnit
-+ ├── integration/                 # containerized Redis & tuProlog
++ ├── integration/                 # tuProlog & containerized Redis suites
++ ├── e2e/                         # containerized HTTP & WebSocket system E2E
 + └── benchmarks/                  # self-play AI arena
 ```
 
 ---
+
+## 3.3 Subdomains, Ubiquitous Language & Internal DSLs
+
+Four bounded contexts partition the system along subdomain boundaries, sharing only opaque IDs (`PlayerId`, `LobbyId`).
+
+<ContextExplorer>
+  <div slot="core">
+    Pure 60-card FSM in `wizardEngine/domain/model/`. Zero I/O.
+
+    > Players exist only as opaque `PlayerId` values.
+
+    #### Ubiquitous Language
+
+    <Glossary>
+      <Term from="Player" to="PlayerId">
+        Opaque seat ID; game rules never see **auth secrets** or names.
+      </Term>
+
+      <Term from="Hand / Turn" to="Hand - Trick - Round">
+        Dealt cards, single seat play, and full deal of `N` tricks.
+      </Term>
+
+      <Term from="Bet - Trump" to="Bid - Trump">
+        Exact trick prediction and **trump-overriding** rules.
+      </Term>
+    </Glossary>
+
+    #### Model
+
+    <Card title="Pure Functional FSM">
+      Every move runs as a **deterministic state transition** on an immutable aggregate root:
+
+      `(GameState, GameAction)` -> `Either[Error, (GameState, Events)]`
+
+      > **Zero mutable state**, **zero I/O**, fully replayable.
+    </Card>
+
+    <DecisionGroup>
+      <Decision title="Hexagonal Architecture" tag="ArchUnit">
+        `domain/model/` &lt;- `application/ports` &lt;- `adapters/` (Redis, Vert.x, Prolog)
+
+        - `domain/model/` holds **zero I/O** and zero framework imports.
+        - Layer boundaries are enforced at build time by `ArchUnit` (`HexagonalArchSpec`).
+
+        > Adapters can swap or be mocked in tests without touching game rules.
+      </Decision>
+
+      <Decision title="Type-Safe Phases & Fog of War" tag="Sealed ADT">
+        `GameState[+C <: CoreState]` : `ServerCoreState` | `PlayerCoreState`
+
+        - Sealed ADT encodes valid game phases directly in the type system.
+        - Player projections structurally exclude hidden opponent hands.
+
+        > Out-of-phase moves and hand leaks become **compile-time** errors.
+      </Decision>
+
+      <Decision title="Async Future[T] vs Sync AIPort" tag="Ports">
+        - **I/O ports** return stdlib `scala.concurrent.Future`, bridged from Vert.x via `.asScala` at the adapter edge.
+        - **`AIPort`** stays strictly **synchronous** (`Option[...]`), with zero Promise overhead.
+
+        > The Vert.x event loop never blocks while `application/` stays framework-free.
+      </Decision>
+
+      <Decision title="Checkpoint Recovery & Fallback" tag="Fault Tolerance">
+        - `GameEngineService` checkpoints every `RoundScored` to restore state on `GameException`.
+        - `FallbackStrategy` always produces a legal move if Prolog fails or times out.
+
+        > No match can **deadlock** on an AI failure or corrupted mid-round transition.
+      </Decision>
+
+      <Decision title="Event Pipeline & Streams Worker" tag="Redis Streams">
+        `PubSub` -> `BotTaskQueue` -> `TurnTimer` -> `LobbyLifecycle`
+
+        - `GameEventDispatcher` executes side effects in a strict deterministic order.
+        - CPU-heavy bot turns run isolated in `ROLE=bot_worker` over Redis Streams (`XREADGROUP` + `XAUTOCLAIM`).
+
+        > Bot inference scales independently and crashed tasks reclaim automatically.
+      </Decision>
+    </DecisionGroup>
+
+    > Internal DSL composing domain types into fluent expressions is shown in [Section 1.1](/WizardCardGame/01-introduction/#11-the-domain-the-wizard-card-game).
+  </div>
+
+  <div slot="lobby">
+    Session lifecycle, presence, bot tones, and AFK recovery in `wizardEngine/domain/lobby/`.
+
+    > Secrets never leave this service.
+
+    #### Ubiquitous Language
+
+    <Glossary>
+      <Term from="Room / Match" to="Lobby">
+        Persistent session container backed by *Redis*.
+      </Term>
+
+      <Term from="PlayerId" to="Player">
+        Authenticated participant decorated with lobby metadata and `botTone`.
+      </Term>
+
+      <Term from="Timeout / Kick" to="Strike">
+        Progressive inactivity counter ending in `afk_replaced` bot takeover.
+      </Term>
+    </Glossary>
+
+    #### Model
+
+    <Card title="Lobby Aggregate">
+      `Lobby` is the **single entry point** to add, disconnect, or replace players: 
+
+      `Lobby` owns `Player (secret, strikes, tone)` + `GameConfiguration`
+
+      > Enforces **unique seats**, secret isolation, and atomic pause/resume.
+    </Card>
+
+    <DecisionGroup>
+      <Decision title="Optimistic Concurrency" tag="Redis Lua CAS">
+        Read -> Mutate -> Lua `EVAL` CAS (max 5 retries) -> `onCommit`
+
+        - Atomic Lua script shared across `lobby:*` and `game:*` without distributed locks.
+        - Side effects (Pub/Sub, timers, checkpoints) run only after CAS succeeds.
+
+        > Prevents **lost updates** while keeping Redis operations lock-free.
+      </Decision>
+
+      <Decision title="WebSocket Heartbeat & Presence" tag="20s / 60s">
+        Server `ping` (`20s`) -> `pong` timeout (`60s`) -> offline + pause
+
+        - Detects silent network drops faster than TCP keepalives.
+        - Flips player presence offline and arms the disconnect grace timer automatically.
+
+        > Matches pause cleanly instead of hanging on half-open sockets.
+      </Decision>
+
+      <Decision title="Distributed Supervisor" tag="Keyspace Timers">
+        Redis TTL expiry -> `TurnTimerVerticle` -> Strike -> `afk_replaced`
+
+        - Idle turns and disconnect windows live in Redis keyspace expirations, not JVM memory.
+        - Progressive strikes culminate in automatic bot takeover (`afk_replaced`).
+
+        > Supervision survives restarts and stays consistent across nodes.
+      </Decision>
+
+      <Decision title="Typed Errors -> HTTP Status" tag="Tapir / OpenAPI">
+        `LobbyError` / Recovery exception -> `ApiSupport` -> `400 / 401 / 404 / 500`
+
+        - Central Tapir `oneOf` mappings and `ExceptionHandler` translate domain errors to JSON.
+        - HTTP routes stay thin and aligned with generated OpenAPI schemas.
+
+        > Zero scattered status-code switches across endpoints.
+      </Decision>
+
+      <Decision title="Dual-Role Startup & Humble Verticles" tag="Vert.x">
+        `Main` (`ROLE=engine` | `bot_worker`) -> Factories -> Humble Verticles
+
+        - One artifact boots either HTTP/WS/Timer or Bot Worker verticles via `ROLE`.
+        - Verticles (`Http`, `WS`, `TurnTimer`, `BotManager`) stay thin **Humble Objects** delegating to services.
+
+        > Transport lifecycle stays strictly separated from business logic.
+      </Decision>
+    </DecisionGroup>
+
+    ```scala title="LobbyTestDSL.scala"
+    val lobby = (human(p1).offline.withStrikes(2) - bot(b1)).asLobby()
+    ```
+  </div>
+
+  <div slot="dialogue">
+    Event-driven chat worker in `packages/bot-dialogue/`.
+
+    > Completely decoupled from *Wizard* card rules.
+
+    #### Ubiquitous Language
+
+    <Glossary>
+      <Term from="Bot / Player" to="Speaker">
+        Active non-silent bot evaluated as `ACTOR`, `TARGET`, or `SPECTATOR`.
+      </Term>
+
+      <Term from="Raw Event / Steal" to="ObjectiveFact">
+        Neutral table fact from the ACL, free of **subjective labels**.
+      </Term>
+
+      <Term from="DB Rule / Priority" to="ScenarioDef - Lane">
+        Compile-time predicate classified as `CLIMAX` or `BANTER`.
+      </Term>
+    </Glossary>
+
+    #### Model
+
+    <Card title="Pure Stateless Director">
+      Evaluates each neutral fact against typed scenarios and picks **at most one reaction**:
+
+      `ObjectiveFact` -> `BotMessage (lineId + params)`
+
+      > Deterministic via injected `Clock` and `Random`.
+    </Card>
+
+    :::note[Model Integrity: Customer-Supplier + ACL + Database per Bounded Context]
+    ACL `reduceWizardEvent` translates upstream wire events into neutral `ObjectiveFact` with **zero *Wizard* rules**.
+    > Owns Redis `dialogue:*` and read-only Supabase `bot_dialogue`. 
+    :::
+
+    <DecisionGroup>
+      <Decision title="Per-Lobby Keyed FIFO Queue" tag="Concurrency">
+        `lobbyId` -> Serialized FIFO queue | Distinct lobbies -> Parallel
+
+        - Events inside one match execute strictly in arrival order.
+        - Separate matches never contend on each other's state.
+
+        > **Zero race conditions** on emotion and budget memory without a global bottleneck.
+      </Decision>
+
+      <Decision title="Deferred commit() & Staleness Epochs" tag="3 Epochs">
+        Delay -> Check (`game`, `action`, `publish`) + anti-collision -> `commit()`
+
+        - Delayed lines self-cancel if table state moved on before publish.
+        - Cooldowns, budgets, and Shuffle Bag update **only at publish time**.
+
+        > Cancelled reactions never waste a bot's banter budget.
+      </Decision>
+
+      <Decision title="RAM Catalog & Targeted Lobby Cache" tag="Read-Only DB">
+        - Postgres `bot_dialogue` loads into RAM under a **read-only** DB role.
+        - `LobbyDirectory` caches rosters and invalidates only on `joined`, `left`, `afk_replaced`, and `config_updated`.
+
+        > Fast turn-time reactions with minimal Redis and DB round-trips.
+      </Decision>
+
+      <Decision title="Pure ACL Reduction" tag="Zero Rules">
+        Wire `WizardEvent` -> `reduceWizardEvent` -> Neutral `ObjectiveFact`
+
+        - Isolates the worker from raw upstream wire payloads.
+        - Keeps only the minimal table projection needed to emit neutral facts.
+
+        > Duplicates **zero *Wizard* rules** inside the dialogue service.
+      </Decision>
+
+      <Decision title="Deterministic Core" tag="Clock & Random">
+        - `Clock` and `Random` are injected into the director factory.
+        - Zero `Date.now()`, `Math.random()`, or real timers live inside `core/`.
+
+        > Enables millisecond-exact unit tests without sleeps or flakiness.
+      </Decision>
+    </DecisionGroup>
+
+    <Tabs>
+      <TabItem label="Scenario DSL">
+        ```ts title="packages/bot-dialogue/core/src/scenarios/trick.ts"
+        defineScenario({
+          id: "bot-robbed",
+          factType: "TRICK_ENDED",
+          lane: (f) => (isContractKillingSteal(f.round, f.trickNumber, f.target) ? "CLIMAX" : "BANTER"),
+          voice: "TARGET",
+          match: (f, ctx) => f.winningCard.type !== "Wizard" && ctx.actorIsHuman && isHighCardTarget(f.round, f.trickNumber, f.target),
+        });
+        ```
+      </TabItem>
+
+      <TabItem label="BotMessage Payload">
+        ```ts title="packages/protocol/src/messages.ts"
+        {
+          type: "bot_message",
+          playerId: 2,
+          destinationId: 1, // optional: omitted = Pub, set = private DM
+          lineId: "bot-robbed-01",
+          params: { bot_name: "Bot", actor: "Marco", target: "Bot", winning_card_rank: 13, grudge_count: 2 },
+        }
+        ```
+      </TabItem>
+    </Tabs>
+  </div>
+
+  <div slot="web">
+    Next.js client (`app/`) and wire contracts (`packages/protocol/`).
+
+    > Reuses commodity infrastructure (Redis, Supabase, Caddy).
+
+    #### Ubiquitous Language
+
+    <Glossary>
+      <Term from="Bot Text" to="BotMessage">
+        Locale-agnostic `lineId + params` localized client-side via Supabase.
+      </Term>
+
+      <Term from="Server State" to="UI Projection">
+        Read-only table view filtered by **Fog of War** over REST/WS.
+      </Term>
+
+      <Term from="Custom Infra" to="Generic Services">
+        Commodity storage, catalog DB, and reverse proxy reused off the shelf.
+      </Term>
+    </Glossary>
+
+    #### Model
+
+    <Card title="Published Language">
+      One minimal **Zod schema package** defines the wire contract across TypeScript services:
+
+      `@wizard/protocol` shared by `Web App` + `Dialogue Worker`
+
+      > Client and worker stay decoupled from Scala internals.
+
+      [See Contracts on OpenAPI (local deploy: port 5001)](http://localhost:5001/docs).
+    </Card>
+
+    :::note[Model Integrity: Published Language]
+    `@wizard/protocol` shares only **typed Zod wire DTOs** across TypeScript services, keeping domain behavior strictly local to each service.
+    :::
+
+    <DecisionGroup>
+      <Decision title="Runtime Edge Validation" tag="Zod">
+        Untrusted WS JSON -> `parseServerEvent` (Zod) -> React state
+
+        - Every inbound WebSocket frame is validated before touching UI state.
+        - Malformed or unknown payloads are rejected safely at the boundary.
+
+        > Schema mismatches fail safely at the edge instead of crashing the table.
+      </Decision>
+
+      <Decision title="Fog of War by Channel Partitioning" tag="Pub/Sub">
+        - **Private channels** (per-player authenticated) carry hands and session secrets.
+        - **Public channels** (2-segment Pub/Sub) carry only **table-visible facts**.
+
+        > Neither opponents nor the dialogue worker can ever observe hidden hands.
+      </Decision>
+
+      <Decision title="Code-Generated OpenAPI & AsyncAPI" tag="Tapir">
+        Scala Tapir routes -> `/api/v1` (Swagger) + `/ws/v1` (AsyncAPI)
+
+        - Versioned specs generate directly from route and message definitions.
+        - Backend, web client, and worker share one verifiable contract source.
+
+        > Prevents **contract drift** across services.
+      </Decision>
+
+      <Decision title="Locale-Agnostic Backend & i18n" tag="it / en">
+        `extractFactParams` -> `BotMessage (lineId + params)` -> Client `renderTemplate(template, params)`
+
+        - Worker emits **all** fact-scoped `{snake_case}` variables defined in `FACT_PARAM_KEYS` (shared with `/studio` validation).
+        - Client resolves `translations[lineId]` (`it` / `en`) via Supabase with zero locale state on the server.
+
+        > Authors can edit copy or add new variables in `/studio` live with zero worker redeploys.
+      </Decision>
+
+      <Decision title="Split Edge & 1 GB Docker VM" tag="Vercel + Azure">
+        Next.js (Vercel Edge) &lt;-&gt; Caddy TLS -> Docker Compose (`1 GB` Azure VM)
+
+        - Stateless web frontend scales on **Vercel** while stateful services share a memory-capped VM.
+        - **Caddy** terminates TLS automatically in front of engine and worker containers.
+
+        > Keeps hosting cost minimal while preserving low-latency edge delivery.
+      </Decision>
+    </DecisionGroup>
+
+    ```ts title="packages/protocol/src/messages.ts"
+    const event = parseServerEvent(rawWsPayload);
+    // Chat | Bot | System | Game | null
+    ```
+  </div>
+</ContextExplorer>
+
+---
+
+## 3.4 Bot Dialogue Engine & Authoring Model
+
+<Steps>
+  1. **Constraints**
+
+     Reactive banter for silent bots required **zero turn latency**, strict **Fog of War**, and live copy edits without redeploying `wizardEngine`.
+
+  2. **v1 Prototype & Live Playtest**
+
+     Early playtests with friends exposed an **Inner-Platform Effect** in DB-stored `sift` JSONB rules: type drift from TypeScript facts, 3rd-person self-narration, and silence math muting early rounds.
+
+  3. **v2 Typed Pivot**
+
+     Split compile-time trigger predicates (`defineScenario` internal DSL) from a 2-table `it`/`en` text catalog (`lines` + `line_translations`) editable live in Dialogue Studio.
+</Steps>
+
+```mermaid
+flowchart LR
+  accTitle: Bot Dialogue Reaction Pipeline
+  accDescr: Seven-stage flow from WizardEvent over Redis Pub/Sub through ACL, Emotion, Scenario Dispatch, Line Picker, and Delivery Scheduler to BotMessage.
+  Evt["WizardEvent<br/>Redis Pub/Sub"] --> ACL["ACL<br/>ObjectiveFact"]
+  ACL --> Emo["Emotion<br/>Tilt / Grudge"]
+  Emo --> Disp["Scenario<br/>CLIMAX > BANTER"]
+  Disp --> Pick["Line Picker<br/>Intensity + Bag"]
+  Pick --> Sched["Scheduler<br/>Delay + Epochs"]
+  Sched --> Msg["BotMessage<br/>lineId + params"]
+```
+
+- **Ingest (`ACL`)**: Reduces public Redis Pub/Sub `WizardEvent` into neutral `ObjectiveFact`.
+- **Score & Pick (`Director`)**: Updates `Tilt`/`Grudge`, picks the top scenario, and draws a fresh line.
+- **Delay & Publish (`Scheduler`)**: Waits a natural reaction delay, checks staleness epochs, and commits budgets only on publish.
+
+### How the Engine Maps to Dialogue Studio
+
+<LinkCard
+  title="Open Dialogue Studio"
+  description="Live board to inspect scenarios, drag lines across Tone x Intensity, edit it/en templates, and preview Fallback pools and Linked replies."
+  href="https://wizardcardgame.vercel.app/studio"
+  target="_blank"
+  rel="noopener noreferrer"
+/>
+
+<Tabs>
+  <TabItem label="Scenarios & Priority">
+    <Card title="Voice">
+      Binds each `ObjectiveFact` to one speaker role: `Actor`, `Victim`, `Other bot`, or `Spectator`.
+
+      > Prevents bots from narrating their own moves in 3rd person.
+    </Card>
+
+    #### Priority Lanes <Badge text="Valve L4D" variant="tip" />
+
+    <CardGrid>
+      <Card title="CLIMAX (Priority)">
+        > Bypasses phase caps.
+      </Card>
+
+      <Card title="BANTER (Normal)">
+        > Respects phase caps.
+      </Card>
+
+      <Card title="DYNAMIC (Adaptive)">
+        > Promotes decisive plays to `CLIMAX`.
+      </Card>
+    </CardGrid>
+  </TabItem>
+
+  <TabItem label="Tone & Intensity">
+    <Card title="Tone & Selection">
+      Every line belongs to `Friendly` or `Toxic` (`Silent` bots stay mute).
+
+      > The picker always prefers the **highest unlocked intensity**.
+    </Card>
+
+    #### Escalation
+
+    <CardGrid>
+      <Card title="Tilt">
+        `Calm -> Annoyed -> Furious`
+
+        > General match frustration.
+      </Card>
+
+      <Card title="Grudge">
+        `1st -> 2nd -> 3rd+`
+
+        > Repeated steals by the same opponent.
+      </Card>
+
+      <Card title="Strikes">
+        `1st -> 2nd -> Final`
+
+        > Slow-turn inactivity warnings.
+      </Card>
+    </CardGrid>
+
+    > In `/studio`: drag lines across intensity columns or tones to tune escalation live.
+  </TabItem>
+
+  <TabItem label="Pub/DM & Templates">
+    <Card title="Save-Time Guard">
+      Studio validates every edit against `FACT_PARAM_KEYS` before persisting to Postgres.
+
+      > Unknown variables, malformed braces, or scenario-only tokens inside generic fallback pools are rejected immediately.
+    </Card>
+
+    #### Delivery & Variables
+
+    <CardGrid>
+      <Card title="Pub vs DM">
+        Targets public table chat (`Pub`) or a private human whisper (`DM` via `destinationId`).
+
+        > Never self-DM or leaked to other seats.
+      </Card>
+
+      <Card title="Client-Side Variables">
+        Uses scoped `{snake_case}` placeholders sent in `BotMessage.params`.
+
+        > Resolved per player in `it`/`en` via `renderTemplate`.
+      </Card>
+    </CardGrid>
+
+    > In `/studio`: click any line to edit `it`/`en` text, toggle `Pub`/`DM`, and preview variable substitution live.
+  </TabItem>
+
+  <TabItem label="Fallback & Shuffle Bag">
+    <Card title="Specificity First">
+      Fresh lines from the matched scenario always beat generic pool lines at the same intensity.
+
+      > Keeps reactions tightly tied to what actually happened on the table.
+    </Card>
+
+    #### Anti-Repetition <Badge text="Hades" variant="note" />
+
+    <CardGrid>
+      <Card title="Shuffle Bag">
+        Cross-rematch memory plus per-concept cooldowns.
+
+        > Prevents repetitive chatter across rounds and rematches.
+      </Card>
+
+      <Card title="Fallback Pools">
+        Linked shared pools matched at the same intensity.
+
+        > Used only once a scenario's specific lines are exhausted.
+      </Card>
+    </CardGrid>
+
+    > In `/studio`: each scenario card shows its linked `Fallback` pool right below its specific lines.
+  </TabItem>
+
+  <TabItem label="Pacing & Linked Replies">
+    <Card title="Hybrid Pacing">
+      Global anti-overlap cooldown and per-phase banter caps curb spam, while `CLIMAX` events bypass caps.
+
+      > Delayed reactions self-cancel via the staleness epochs in Section 3.3.
+    </Card>
+
+    #### Call & Response <Badge text="Ubisoft" variant="success" />
+
+    <CardGrid>
+      <Card title="Single Follow-Up">
+        A public utterance can spark at most **one** bot-to-bot reply.
+
+        > Guarantees zero dialogue loops.
+      </Card>
+
+      <Card title="Dynamic Banter">
+        Bots react directly to each other's tone and table standing.
+
+        > E.g. a `Friendly` bot calming a raging `Toxic` bot, or roasting a last-place trash-talker.
+      </Card>
+    </CardGrid>
+
+    > In `/studio`: violet `Linked replies` cards beneath a scenario show which follow-up reactions it can spark.
+  </TabItem>
+</Tabs>
