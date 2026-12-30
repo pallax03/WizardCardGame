@@ -1,12 +1,15 @@
 # AGENTS Guide
 **WizardCardGame** is a distributed multiplayer implementation of the *Wizard* trick-taking card game.
 
-> **BIBLE**: Refer to the [SPE Technical Report](https://pallax03.github.io/WizardCardGame/04-process-dvcs/#43-conventional-commits--scope-taxonomy) for Bounded Contexts, Hexagonal boundaries, and Conventional Commits scopes.
+> **BIBLE**: Refer to the [Technical Report](https://pallax03.github.io/WizardCardGame/04-process-dvcs/#43-conventional-commits--scope-taxonomy) for Bounded Contexts, Hexagonal boundaries, and Conventional Commits scopes.
 
 ## 1. Repository Structure
-- `wizardEngine/`: Scala 3 Hexagonal core engine (`domain/`, `application/`, `presentation/`, `adapters/`), `tuProlog` AI (`src/main/resources/prolog/`), Redis adapters, and Vert.x HTTP/WebSocket verticles.
+- `wizardEngine/`: Scala 3 Hexagonal core engine (`domain/`, `application/`, `presentation/`, `adapters/`), `tuProlog` AI (`src/main/resources/prolog/`), Redis adapters, and Vert.x HTTP/WebSocket verticles, plus `integration/`, `e2e/` (Testcontainers), and `benchmarks/` subprojects.
   Managed via `sbt`.
-- `app/`: TypeScript/React web app, managed via `npm`.
+- `app/`: Next.js / React TypeScript web app, managed via npm workspaces.
+- `packages/protocol/`: `@wizard/protocol` shared Zod protocol schemas.
+- `packages/bot-dialogue/`: `@wizard/bot-dialogue` (`core/`) and `@wizard/bot-dialogue-worker` (`worker/`).
+- `supabase/`: PostgreSQL schema (`bot_dialogue`), SQL migrations, and seeds.
 - `.github/`: GitHub Actions CI/CD workflows, composite actions, and structured Issue/PR templates.
 
 ## 2. Architecture & DDD Rules
@@ -21,14 +24,21 @@
    - **Non-blocker**: Open a separate Issue via `bug_report.yml` and leave the unrelated code untouched.
 
 ## 4. Verification Commands (Mandatory Before Every Commit)
-- **Unified Multi-Platform Check (Root)**: `npm run check`
-- **CI Workflow Lint (Root)**: `npm run lint:ci`
+- **Root**:
+  - Unified multi-platform check: `npm run check` (`check:engine` + `check:node`)
+  - Node/TS workspaces check: `npm run check:node`
+  - Node/TS production build: `npm run build:node`
+  - Auto-format across all stacks: `npm run format`
+  - CI workflow lint: `npm run lint:ci`
 - **JVM Backend (`wizardEngine/`)**:
   - Format, lint & fast unit tests: `cd wizardEngine && sbt check`
   - Format, lint, unit tests & coverage: `cd wizardEngine && sbt checkCoverage`
-  - Unit + integration tests: `cd wizardEngine && sbt testAll` (or `sbt "integration / test"`)
+  - Containerized integration tests: `cd wizardEngine && sbt "integration / test"`
+  - Containerized system E2E tests: `cd wizardEngine && sbt "e2e / test"`
+  - Unit + integration + E2E tests: `cd wizardEngine && sbt testAll`
+  - Benchmarks: `cd wizardEngine && sbt benchmark`
   - Auto-format & autofix: `cd wizardEngine && sbt format`
   - Stage runtime binary & dependencies: `cd wizardEngine && sbt stage`
-- **Web Client (`app/`)**:
-  - Lint & typecheck: `cd app && npm run check`
-  - Production build: `cd app && npm run build`
+- **Node/TS Workspaces (`app/`, `packages/*`)**:
+  - Check & build: `npm run check:node && npm run build:node`
+  - Dialogue worker PostgreSQL integration tests: `npm -w @wizard/bot-dialogue-worker run test:integration`

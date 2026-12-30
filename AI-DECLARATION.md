@@ -12,7 +12,11 @@ processes:
 components:
   wizardEngine/src/main/scala/*: pair
   wizardEngine/src/test/*: pair
+  wizardEngine/benchmarks/*: copilot
+  wizardEngine/integration/*: copilot
+  wizardEngine/e2e/*: copilot
   packages/*: pair
+  supabase/*: pair
   app/*: copilot
   .github/workflows/*: assist
 ---
