@@ -133,8 +133,9 @@ Root `npm run check` unifies both runtimes behind a single local and CI verifica
 
         ---
 
-        - **Toolchain**: `.node-version`, `project/build.properties`, and CI Composite Actions (`setup-node`, `setup-jvm`).
-        - **Dependencies**: `package-lock.json` (`npm ci`), explicit versions in `Dependencies.scala`, and pinned Docker tags.
+        **Toolchain**: `.node-version`, `project/build.properties`, and CI Composite Actions (`setup-node`, `setup-jvm`).
+        
+        **Dependencies**: `package-lock.json` (`npm ci`), explicit versions in `Dependencies.scala`, and pinned Docker tags.
 
         > Same build locally and in CI with zero unpinned version ranges.
       </Card>
@@ -161,15 +162,17 @@ Formatting, compiler checks, linting, and architectural fitness run inside the s
 
 <CardGrid>
   <Card title="JVM (Scala 3)" icon="seti:scala">
-    - **Style**: `scalafmt` braceless Scala 3.
-    - **Checks**: `-Werror`, `-Wunused:all`, `Compile`-only discard/statement checks, and `scalafix` banning `return`, `while`, `isInstanceOf`, and `;`.
+    **Style**: `scalafmt` braceless Scala 3.
+    
+    **Checks**: `-Werror`, `-Wunused:all`, `Compile`-only discard/statement checks, and `scalafix` banning `return`, `while`, `isInstanceOf`, and `;`.
 
     > Enforced in `QualityPlugin.scala` before any test runs.
   </Card>
 
   <Card title="TypeScript & CI" icon="seti:typescript">
-    - **Code**: Prettier, ESLint, and `tsc --noEmit` across every workspace.
-    - **Workflows**: `actionlint` (`npm run lint:ci`) validates GitHub Actions YAML locally and in CI.
+    **Code**: Prettier, ESLint, and `tsc --noEmit` across every workspace.
+    
+    **Workflows**: `actionlint` (`npm run lint:ci`) validates GitHub Actions YAML locally and in CI.
 
     > Catches type drift and broken CI expressions before push.
   </Card>

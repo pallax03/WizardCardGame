@@ -160,7 +160,6 @@ Next.js runs on **Vercel**, while stateful and realtime backend services run via
 
   <Decision title="Runtime Hygiene & Persistence" tag="Docker Compose">
     - Manifests (`build.sbt`, `project/`, `package*.json`) copy and resolve before `src/` to keep dependency layers warm.
-    - Exec-form `ENTRYPOINT`/`CMD` for clean `SIGTERM` handling, non-root `USER node` on Node images, and `EXPOSE` as metadata only.
     - Named volumes (`redis-data`, `caddy_data`, `caddy_config`) preserve Redis snapshots and TLS certificates across redeploys.
 
     > Fast rebuilds, graceful shutdowns, and durable state across redeploys.
