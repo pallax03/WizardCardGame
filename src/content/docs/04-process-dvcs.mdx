@@ -288,44 +288,43 @@ flowchart LR
 
 Reviewing our own PR history exposed recurring slicing pitfalls and turned them into concrete workflow habits:
 
-<CardGrid>
-  <Card title="Separate Mechanical & Logic PRs">
-    <Badge text="Lesson" variant="caution" />
+<Card title="Separate Mechanical & Logic PRs">
+  <Badge text="Lesson" variant="caution" />
 
-    ---
+  ---
 
-    Mixing directory moves (`git mv`) with port extraction in the engine refactor (`#262`, `#263`) produced noisy diffs that were hard to review and bisect. Later workspace renames (`#270`) were isolated as pure mechanical PRs with zero behavior changes.
+  Mixing directory moves with port extraction in the engine refactor ([#262](https://github.com/pallax03/WizardCardGame/pull/262), [#263](https://github.com/pallax03/WizardCardGame/pull/263)) produced noisy diffs that were hard to review and bisect.
 
-    > Keep file moves and logic changes in separate PRs so diffs stay reviewable.
-  </Card>
-  <Card title="Lock Specs Before Slicing">
-    <Badge text="Rework" variant="danger" />
+  Later workspace renames ([#270](https://github.com/pallax03/WizardCardGame/pull/270)) were isolated as pure mechanical PRs with zero behavior changes.
 
-    ---
+  > **Keep file moves and logic changes in separate PRs so diffs stay reviewable.**
+</Card>
 
-    Slices backed by crisp boundaries (such as the worker walking skeleton `#274`) merged cleanly on the first pass, whereas early `bot-dialogue` PRs (`#244`, `#281`, `#293`) were opened while requirements were still fluid.
+<Card title="Fluid Specs vs. Early Playtesting">
+  <Badge text="Trade-Off" variant="note" />
 
-    > Unresolved domain questions during coding translate directly into rework.
-  </Card>
-  <Card title="Early Playtesting vs. Churn">
-    <Badge text="Trade-Off" variant="note" />
+  ---
 
-    ---
+  Unlike well-scoped tasks such as the worker walking skeleton ([#274](https://github.com/pallax03/WizardCardGame/pull/274)), the initial `bot-dialogue` PRs ([#244](https://github.com/pallax03/WizardCardGame/pull/244), [#281](https://github.com/pallax03/WizardCardGame/pull/281), [#293](https://github.com/pallax03/WizardCardGame/pull/293)) were opened while requirements were still evolving.
 
-    Shipping an early vertical slice to real playtesters exposed the [v1 -> v2 pivot](/WizardCardGame/03-ddd-architecture/#34-bot-dialogue-engine--authoring-model) far faster than paper design alone, at the deliberate cost of follow-up rework PRs.
+  <Badge text="Con" variant="danger" /> Unclear upfront specs caused mid-feature rework and higher PR churn.
 
-    > Accept short-term churn when real user feedback invalidates an architectural assumption early.
-  </Card>
-  <Card title="Abort & Reslice Oversized PRs">
-    <Badge text="Corrected" variant="success" />
+  <Badge text="Pro" variant="success" /> Having a working prototype early enabled real playtesting and surfaced the [v1 -> v2 pivot](/WizardCardGame/03-ddd-architecture/#34-bot-dialogue-engine--authoring-model) far faster than paper design alone.
 
-    ---
+  > **Lock specs before slicing whenever requirements are stable; accept early churn only when real playtesting is needed to validate the design.**
+</Card>
 
-    When mid-feature drafts grew too wide (`#300`, `#301`), we closed them before merge, locked the design first, and re-opened small, single-concern slices (`#305`-`#307`, `#310`).
+<Card title="Self-Audit & Reslicing Turning Point">
+  <Badge text="Corrected" variant="success" />
 
-    > Discarding an oversized draft is cheaper than merging unreviewable history into trunk.
-  </Card>
-</CardGrid>
+  ---
+
+  After [#295](https://github.com/pallax03/WizardCardGame/pull/295), reviewing our earlier PR history alongside two oversized drafts ([#300](https://github.com/pallax03/WizardCardGame/pull/300), [#301](https://github.com/pallax03/WizardCardGame/pull/301)) exposed the exact patterns above.
+
+  We closed both drafts before merge, locked the defenitive design first, and applied these lessons across focused, single-concern slices ([#305](https://github.com/pallax03/WizardCardGame/pull/305), [#306](https://github.com/pallax03/WizardCardGame/pull/306), [#307](https://github.com/pallax03/WizardCardGame/pull/307), [#310](https://github.com/pallax03/WizardCardGame/pull/310)).
+
+  > **Continuous self-review turns past PR mistakes into cleaner future slices; discarding an oversized draft beats merging unreviewable history.**
+</Card>
 
 <LinkCard
   title="Project Kanban Board"
